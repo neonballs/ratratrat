@@ -28,12 +28,12 @@ var (
 
 // geometry (shared between input and draw)
 const (
-	setRowY  = 186
-	setRowH  = 52
-	setCtlX  = 470
-	setBtnW  = 120
-	setBtnH  = 40
-	setStep  = 46
+	setRowY = 186
+	setRowH = 52
+	setCtlX = 470
+	setBtnW = 120
+	setBtnH = 40
+	setStep = 46
 )
 
 func openSetup(mode int) {
@@ -111,8 +111,8 @@ func setupConfig() rr.Config {
 func setupHasTeam() bool { return setupMode == rr.MODE_CTF }
 
 // rows present for the current mode
-func setupHasBots() bool  { return setupMode != rr.MODE_WAVES }
-func setupHasFrag() bool  { return setupMode == rr.MODE_DM }
+func setupHasBots() bool { return setupMode != rr.MODE_WAVES }
+func setupHasFrag() bool { return setupMode == rr.MODE_DM }
 
 func setupRowCount() int {
 	n := 7 // difficulty + flashlight + darkness + fog + class + regen + start

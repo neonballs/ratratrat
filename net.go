@@ -17,21 +17,21 @@ type Input struct {
 
 // ActorState is one actor inside a snapshot.
 type ActorState struct {
-	ID        int
-	Pos       [3]float64
-	Vel       [3]float64
-	Yaw       float64
-	Pitch     float64
-	Health    int
-	Alive     bool
-	Weapon    int
-	Team      int
-	Frags     int
-	Deaths    int
-	Carrying  int
-	HurtFlash float64
-	Name      string
-	Color     [3]byte
+	ID         int
+	Pos        [3]float64
+	Vel        [3]float64
+	Yaw        float64
+	Pitch      float64
+	Health     int
+	Alive      bool
+	Weapon     int
+	Team       int
+	Frags      int
+	Deaths     int
+	Carrying   int
+	HurtFlash  float64
+	Name       string
+	Color      [3]byte
 	Collar     [3]byte
 	Flashlight bool
 	Class      int
@@ -69,23 +69,23 @@ type FlagState struct {
 
 // Snapshot is the full authoritative world state sent to clients.
 type Snapshot struct {
-	Tick    uint64
-	Mode    int
-	Time    float64
-	Wave    int
-	FragLim int
-	Winner  string
-	Over    bool
-	Scores  [2]int
-	Actors  []ActorState
-	Orbs    []OrbState
-	Gren    []GrenadeState
-	Lights  []LightState
-	Flags   [2]FlagState
-	Events  []Event
-	Msg     string
-	MsgT    float64
-	Feed    []FeedMsg
+	Tick       uint64
+	Mode       int
+	Time       float64
+	Wave       int
+	FragLim    int
+	Winner     string
+	Over       bool
+	Scores     [2]int
+	Actors     []ActorState
+	Orbs       []OrbState
+	Gren       []GrenadeState
+	Lights     []LightState
+	Flags      [2]FlagState
+	Events     []Event
+	Msg        string
+	MsgT       float64
+	Feed       []FeedMsg
 	Flashlight bool
 	Darkness   float64
 	Fog        float64
@@ -107,18 +107,18 @@ type FireState struct {
 // MakeSnapshot captures the current world state.
 func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 	s := Snapshot{
-		Tick:    tick,
-		Mode:    g.Mode,
-		Time:    g.Time,
-		Wave:    g.Wave,
-		FragLim: g.FragLim,
-		Winner:  g.Winner,
-		Over:    g.Over,
-		Scores:  g.Scores,
-		Events:  events,
-		Msg:     g.Msg,
-		MsgT:    g.MsgT,
-		Feed:    g.Feed,
+		Tick:       tick,
+		Mode:       g.Mode,
+		Time:       g.Time,
+		Wave:       g.Wave,
+		FragLim:    g.FragLim,
+		Winner:     g.Winner,
+		Over:       g.Over,
+		Scores:     g.Scores,
+		Events:     events,
+		Msg:        g.Msg,
+		MsgT:       g.MsgT,
+		Feed:       g.Feed,
 		Flashlight: g.Flashlight,
 		Darkness:   g.Darkness,
 		Fog:        g.Fog,
@@ -130,29 +130,29 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 	}
 	for _, a := range g.Actors {
 		s.Actors = append(s.Actors, ActorState{
-			ID:        a.ID,
-			Pos:       [3]float64{a.Pos.X, a.Pos.Y, a.Pos.Z},
-			Vel:       [3]float64{a.Vel.X, a.Vel.Y, a.Vel.Z},
-			Yaw:       a.Yaw,
-			Pitch:     a.Pitch,
-			Health:    a.Health,
-			Alive:     a.Alive,
-			Weapon:    a.Weapon,
-			Team:      a.Team,
-			Frags:     a.Frags,
-			Deaths:    a.Deaths,
-			Carrying:  a.Carrying,
-			HurtFlash: a.HurtFlash,
-			Name:      a.Name,
-			Color:     a.Color,
-			Collar:    a.Collar,
+			ID:         a.ID,
+			Pos:        [3]float64{a.Pos.X, a.Pos.Y, a.Pos.Z},
+			Vel:        [3]float64{a.Vel.X, a.Vel.Y, a.Vel.Z},
+			Yaw:        a.Yaw,
+			Pitch:      a.Pitch,
+			Health:     a.Health,
+			Alive:      a.Alive,
+			Weapon:     a.Weapon,
+			Team:       a.Team,
+			Frags:      a.Frags,
+			Deaths:     a.Deaths,
+			Carrying:   a.Carrying,
+			HurtFlash:  a.HurtFlash,
+			Name:       a.Name,
+			Color:      a.Color,
+			Collar:     a.Collar,
 			Flashlight: a.Flashlight,
-			Class:     a.Class,
-			MustPick:  a.MustPick,
-			Sliding:   a.Sliding,
-			MaxHealth: a.MaxHealth,
-			Loadout:   a.Loadout,
-			IsBot:     a.IsBot,
+			Class:      a.Class,
+			MustPick:   a.MustPick,
+			Sliding:    a.Sliding,
+			MaxHealth:  a.MaxHealth,
+			Loadout:    a.Loadout,
+			IsBot:      a.IsBot,
 		})
 	}
 	for _, o := range g.Orbs {

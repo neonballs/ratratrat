@@ -50,11 +50,11 @@ var litActive bool
 
 // screenLight is a point light projected to screen space (used by jump orbs).
 type screenLight struct {
-	sx, sy float64 // screen position
-	depth  float64 // camera-space depth of the light
-	radius float64 // world-space radius of illumination
+	sx, sy   float64 // screen position
+	depth    float64 // camera-space depth of the light
+	radius   float64 // world-space radius of illumination
 	strength float64
-	col    [3]byte
+	col      [3]byte
 }
 
 var orbLights []screenLight
@@ -553,7 +553,7 @@ func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, lights [4
 // ---------- post-processing ----------
 
 var (
-	lutBC   [256]byte
+	lutBC    [256]byte
 	bloomBuf []byte
 	bloomTmp []byte
 )
@@ -712,17 +712,17 @@ const (
 )
 
 var (
-	lightHalf   []float32 // half-resolution light factor buffer
-	lightHalfW  int
-	lightHalfH  int
-	lightRows   []uint8 // per half-row: 1 if any cell in it is lit
-	lightMinX   []int32 // per half-row: first and last lit column
-	lightMaxX   []int32
+	lightHalf  []float32 // half-resolution light factor buffer
+	lightHalfW int
+	lightHalfH int
+	lightRows  []uint8 // per half-row: 1 if any cell in it is lit
+	lightMinX  []int32 // per half-row: first and last lit column
+	lightMaxX  []int32
 	shadowGrid []float32 // coarse shadow factor per cell (1 = lit, 0 = blocked)
 	shadowW    int
 	shadowH    int
 	// screenF LUT: gaussian falloff indexed by r^2 (0..1)
-	screenLUT [1025]float32
+	screenLUT     [1025]float32
 	screenLUTOnce bool
 )
 

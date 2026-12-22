@@ -163,7 +163,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		return
 	}
 	msg, _ := json.Marshal(map[string]any{
-		"t": "input",
+		"t":   "input",
 		"yaw": in.Yaw, "pitch": in.Pitch,
 		"wx": in.WishX, "wy": in.WishY,
 		"j": in.Jump, "d": in.Dash, "f": in.Fire, "o": in.Orb, "g": in.Grenade,

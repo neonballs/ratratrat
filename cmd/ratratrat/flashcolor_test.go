@@ -2,8 +2,8 @@ package main
 
 import (
 	"image"
-	"math"
 	"image/png"
+	"math"
 	"math/rand"
 	"os"
 	"testing"

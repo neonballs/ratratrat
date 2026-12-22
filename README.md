@@ -74,7 +74,10 @@ N edits your name, A edits the server address, T cycles your team.
 
 ## Settings
 
-Press `S` in the main menu for the settings screen (three tabs):
+Press `5` in the main menu (or any time in game) for the settings screen.
+Four tabs — GAME, VIDEO, FX, CONTROLS — with a scrollable list (mouse wheel
+or arrow keys), a scrollbar, and a RESET DEFAULTS button (click twice to
+confirm):
 
 - **GAME** — field of view (60-130°), mouse sensitivity, zoom FOV, zoom
   speed (transition), zoom sensitivity, move FOV (widens with speed),
@@ -82,9 +85,9 @@ Press `S` in the main menu for the settings screen (three tabs):
 - **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
   and strength (the burst is also a light source)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720 /
-  1920x1080), window size (1280x720 or 1920x1080), pixel filter (smooth or
-  crisp nearest-neighbour), textures (sharp or blurry — blurry uses a
-  coarser mip and always bilinear-filters), sharpness (unsharp mask),
+  1920x1080), window size (1280x720 or 1920x1080), textures (sharp or
+  blurry), FPS counter, pixel filter (smooth or crisp), sharpness
+  (unsharp mask),
   brightness, contrast, saturation, bloom, vignette, scanlines,
   screen shake (0-2x; shake on being hit and a smaller kick when firing)
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade

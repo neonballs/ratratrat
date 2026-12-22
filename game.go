@@ -81,61 +81,61 @@ const (
 
 // Config describes how a game is created.
 type Config struct {
-	Mode       int
-	Bots       int
-	Difficulty int
-	FragLim    int
-	Team       int     // -1 auto, 0 red, 1 blue (CTF only)
-	Flashlight bool    // flashlight mode on/off (modifier)
-	Darkness   float64 // 0..1, darkens the baked lighting
-	Fog        float64 // 0..1, fog density
-	ClassMode  bool    // class mode modifier
-	NoNametags bool    // server-side: hide name tags for everyone
-	NoRegen    bool    // disable health regeneration
-	GrenadeType int    // -1 = players choose, else forced GREN_*
-	CustomLoadout []int // non-empty: replace the standard loadout (weapon ids)
+	Mode          int
+	Bots          int
+	Difficulty    int
+	FragLim       int
+	Team          int     // -1 auto, 0 red, 1 blue (CTF only)
+	Flashlight    bool    // flashlight mode on/off (modifier)
+	Darkness      float64 // 0..1, darkens the baked lighting
+	Fog           float64 // 0..1, fog density
+	ClassMode     bool    // class mode modifier
+	NoNametags    bool    // server-side: hide name tags for everyone
+	NoRegen       bool    // disable health regeneration
+	GrenadeType   int     // -1 = players choose, else forced GREN_*
+	CustomLoadout []int   // non-empty: replace the standard loadout (weapon ids)
 }
 
 type Game struct {
-	World      *World
-	Actors     []*Actor
-	Player     *Actor // local player (offline play only; nil on a server)
-	Mode       int
-	Orbs       []*Orb
-	Grenades   []*Grenade
-	Lights     []*Light
-	Beams      []*Beam
-	Parts      []*Particle
-	Flags      [2]*Flag
-	Time       float64
-	Wave       int
-	WaveT      float64
-	FragLim    int
-	Winner     string
-	Over       bool
-	Bots       int
-	Scores     [2]int
-	HitMark    float64
-	Feed       []FeedMsg
-	Msg        string
-	MsgT       float64
-	Rng        *rand.Rand
-	Events     []Event
-	Difficulty int
-	NextID     int
-	Shake      float64
-	ScoreFlash float64 // seconds left of the "team scored" banner
-	ScoreTeam  int     // team that last scored
-	Flashlight bool
-	Darkness   float64
-	Fog        float64
-	ClassMode  bool
-	Nametags   bool
-	NoRegen    bool
-	GrenadeType int   // forced grenade type, -1 = free choice
+	World         *World
+	Actors        []*Actor
+	Player        *Actor // local player (offline play only; nil on a server)
+	Mode          int
+	Orbs          []*Orb
+	Grenades      []*Grenade
+	Lights        []*Light
+	Beams         []*Beam
+	Parts         []*Particle
+	Flags         [2]*Flag
+	Time          float64
+	Wave          int
+	WaveT         float64
+	FragLim       int
+	Winner        string
+	Over          bool
+	Bots          int
+	Scores        [2]int
+	HitMark       float64
+	Feed          []FeedMsg
+	Msg           string
+	MsgT          float64
+	Rng           *rand.Rand
+	Events        []Event
+	Difficulty    int
+	NextID        int
+	Shake         float64
+	ScoreFlash    float64 // seconds left of the "team scored" banner
+	ScoreTeam     int     // team that last scored
+	Flashlight    bool
+	Darkness      float64
+	Fog           float64
+	ClassMode     bool
+	Nametags      bool
+	NoRegen       bool
+	GrenadeType   int   // forced grenade type, -1 = free choice
 	CustomLoadout []int // non-empty: overrides the standard loadout
-	Fires      []*FireArea
-	NoSim      bool // client view: skip bot AI / world simulation
+	Fires         []*FireArea
+	NoSim         bool // client view: skip bot AI / world simulation
 }
 
 func (g *Game) emit(kind string, p Vec3, actor int) {

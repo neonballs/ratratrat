@@ -69,5 +69,6 @@
       "classmode": false,
       "noregen": false
     }
-  }
+  },
+  "show_fps": false
 }

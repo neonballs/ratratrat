@@ -160,6 +160,7 @@ func updateMenuInput(dt float64) {
 		if menuSettingsHover {
 			settingsOpen = true
 			settingsTab = tabGame
+			settingsScrollRow = 0
 			return
 		}
 		if menuConnectHover {
@@ -174,6 +175,7 @@ func updateMenuInput(dt float64) {
 	if inpututil.IsKeyJustPressed(ebiten.Key5) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		settingsOpen = true
 		settingsTab = tabGame
+		settingsScrollRow = 0
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
@@ -368,6 +370,7 @@ func (a *App) Update() error {
 func openGameSettings() {
 	settingsOpen = true
 	settingsTab = tabGame
+	settingsScrollRow = 0
 	settingsDirty = false
 	if !netMode {
 		paused = true

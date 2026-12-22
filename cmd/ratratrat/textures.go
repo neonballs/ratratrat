@@ -374,7 +374,7 @@ func texHazard(seed int64) *Texture {
 	t := &Texture{}
 	for y := 0; y < TS; y++ {
 		for x := 0; x < TS; x++ {
-			stripe := ((x + y) / 8) % 2 == 0
+			stripe := ((x+y)/8)%2 == 0
 			if stripe {
 				setPx(t, x, y, [3]byte{228, 186, 44})
 			} else {

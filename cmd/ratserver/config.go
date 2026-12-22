@@ -210,7 +210,6 @@ func (c Config) Save(path string) error {
 	return os.WriteFile(path, []byte(b.String()), 0644)
 }
 
-
 // ---- named configs ----
 
 const configsDir = "configs"
@@ -274,7 +273,6 @@ func resolveConfig(arg string) (path string, name string) {
 	}
 	return p, arg
 }
-
 
 // parseLoadout parses "0,1,2,3" (or "standard"/"default" for empty).
 func parseLoadout(s string) []int {

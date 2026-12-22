@@ -199,7 +199,7 @@ func initSFX() {
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35
-		s += math.Sin(2*math.Pi*260*t)*0.2
+		s += math.Sin(2*math.Pi*260*t) * 0.2
 		return s * env(t, 0.75, 0.03)
 	})
 }

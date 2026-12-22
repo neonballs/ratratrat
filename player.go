@@ -30,20 +30,20 @@ type AIState struct {
 
 // Skill is a bot difficulty profile.
 type Skill struct {
-	SightRange float64 // max distance a bot can spot a target
-	FOVCos     float64 // cosine of half the horizontal FOV
-	TurnSpeed  float64 // radians/sec
-	ThinkMin   float64
-	ThinkMax   float64
-	AimCone    float64 // radians of aim error tolerated before firing
-	AimError   float64 // radians of random aim scatter per shot (0 = perfect)
-	Reaction   float64 // seconds of delay before firing after spotting
+	SightRange  float64 // max distance a bot can spot a target
+	FOVCos      float64 // cosine of half the horizontal FOV
+	TurnSpeed   float64 // radians/sec
+	ThinkMin    float64
+	ThinkMax    float64
+	AimCone     float64 // radians of aim error tolerated before firing
+	AimError    float64 // radians of random aim scatter per shot (0 = perfect)
+	Reaction    float64 // seconds of delay before firing after spotting
 	DashProb    float64 // per-frame chance to dash when engaged
 	JumpProb    float64 // per-jump-timer chance to jump
 	OrbProb     float64 // per-frame chance to fire a jump orb when engaged
 	GrenadeProb float64 // per-frame chance to lob a frag grenade when engaged
-	StrafeMin  float64
-	StrafeMax  float64
+	StrafeMin   float64
+	StrafeMax   float64
 }
 
 var Skills = [3]Skill{
@@ -56,54 +56,54 @@ var Skills = [3]Skill{
 }
 
 type Actor struct {
-	ID         int
-	Pos, Vel   Vec3
-	Yaw, Pitch float64
-	OnGround   bool
-	Health     int
-	Alive      bool
-	Weapon     int
-	Cool       [NUMW]float64
-	OrbCD      float64
-	DashCD     float64
-	GrenadeCD  float64
-	Respawn    float64
-	Frags      int
-	Deaths     int
-	Team       int
-	IsBot      bool
-	Name       string
-	Color      [3]byte
-	Collar     [3]byte // per-player collar colour
-	Carrying   int     // 0 none, 1 red flag, 2 blue flag
-	AI         AIState
-	HurtFlash  float64
-	Bob        float64
-	NetPrev    Vec3 // previous snapshot position (render interpolation)
-	NetTarget  Vec3 // latest snapshot position
-	Recoil     float64 // 0..1 viewmodel kick
-	Muzzle     float64 // seconds of muzzle flash left
-	Flashlight bool    // flashlight mode: own torch on/off
-	Class      int     // class index (-1 = standard loadout)
-	SpeedMult  float64 // movement speed multiplier (class)
-	MaxHealth  int     // max health for this class
-	Loadout    []int   // weapon ids by slot
-	HoldRespawn bool   // server: don't auto-respawn yet (player is picking a class)
+	ID          int
+	Pos, Vel    Vec3
+	Yaw, Pitch  float64
+	OnGround    bool
+	Health      int
+	Alive       bool
+	Weapon      int
+	Cool        [NUMW]float64
+	OrbCD       float64
+	DashCD      float64
+	GrenadeCD   float64
+	Respawn     float64
+	Frags       int
+	Deaths      int
+	Team        int
+	IsBot       bool
+	Name        string
+	Color       [3]byte
+	Collar      [3]byte // per-player collar colour
+	Carrying    int     // 0 none, 1 red flag, 2 blue flag
+	AI          AIState
+	HurtFlash   float64
+	Bob         float64
+	NetPrev     Vec3    // previous snapshot position (render interpolation)
+	NetTarget   Vec3    // latest snapshot position
+	Recoil      float64 // 0..1 viewmodel kick
+	Muzzle      float64 // seconds of muzzle flash left
+	Flashlight  bool    // flashlight mode: own torch on/off
+	Class       int     // class index (-1 = standard loadout)
+	SpeedMult   float64 // movement speed multiplier (class)
+	MaxHealth   int     // max health for this class
+	Loadout     []int   // weapon ids by slot
+	HoldRespawn bool    // server: don't auto-respawn yet (player is picking a class)
 	Dead        bool    // wave rats: finished dying, remove from the world
 	GrenadeType int     // which grenade this actor throws (GREN_*)
 	SinceHurt   float64 // seconds since last damage (drives regen)
 	RegenAcc    float64 // fractional health accumulator for regen
-	MustPick    bool   // class mode: must pick a class before spawning
-	BurstLeft   int    // shots left in the current burst
+	MustPick    bool    // class mode: must pick a class before spawning
+	BurstLeft   int     // shots left in the current burst
 
 	// slide (crouch-dash): squashes the body to a pancake and cuts friction
-	Sliding   bool
-	Slamming  bool    // driving down from an air slam
-	SlamLanded bool   // set on the frame a slam lands (read by the game)
-	SlideT    float64 // (legacy) unused
-	SlideCD   float64 // (legacy) unused: there is no slide cooldown
-	BodyH     float64 // current body height (PH when standing)
-	BodyR     float64 // current body radius (PR when standing)
+	Sliding    bool
+	Slamming   bool    // driving down from an air slam
+	SlamLanded bool    // set on the frame a slam lands (read by the game)
+	SlideT     float64 // (legacy) unused
+	SlideCD    float64 // (legacy) unused: there is no slide cooldown
+	BodyH      float64 // current body height (PH when standing)
+	BodyR      float64 // current body radius (PR when standing)
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {

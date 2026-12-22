@@ -24,8 +24,8 @@ type Input = rr.Input
 type Config = rr.Config
 
 const (
-	PR = rr.PR
-	PH = rr.PH
+	PR           = rr.PR
+	PH           = rr.PH
 	SLIDE_HEIGHT = rr.SLIDE_HEIGHT
 	SLIDE_RADIUS = rr.SLIDE_RADIUS
 
@@ -42,22 +42,22 @@ const (
 	W_KNIVES    = rr.W_KNIVES
 	W_STICKY    = rr.W_STICKY
 	W_MOLOTOV   = rr.W_MOLOTOV
-	W_SHOTGUN = rr.W_SHOTGUN
-	W_MGUN    = rr.W_MGUN
-	NUMW      = rr.NUMW
+	W_SHOTGUN   = rr.W_SHOTGUN
+	W_MGUN      = rr.W_MGUN
+	NUMW        = rr.NUMW
 )
 
 var (
 	weapons         = rr.Weapons
 	Classes         = rr.Classes
 	StandardLoadout = rr.StandardLoadout
-	SunDir  = rr.SunDir
-	V3      = rr.V3
+	SunDir          = rr.SunDir
+	V3              = rr.V3
 )
 
-func clamp(v, lo, hi float64) float64      { return rr.Clamp(v, lo, hi) }
-func lerp(a, b, t float64) float64         { return rr.Lerp(a, b, t) }
-func itoa(n int) string                    { return rr.Itoa(n) }
+func clamp(v, lo, hi float64) float64 { return rr.Clamp(v, lo, hi) }
+func lerp(a, b, t float64) float64    { return rr.Lerp(a, b, t) }
+func itoa(n int) string               { return rr.Itoa(n) }
 func stepActor(a *Actor, w *World, wish Vec3, jump bool, dt float64) {
 	rr.StepActor(a, w, wish, jump, dt)
 }

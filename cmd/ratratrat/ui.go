@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 
@@ -11,12 +12,12 @@ import (
 // ---------- low-level drawing helpers ----------
 
 var (
-	pxImg      *ebiten.Image
-	vignette   *ebiten.Image
-	scanlines  *ebiten.Image
-	uiTime     float64
-	textCache  = map[string]*ebiten.Image{}
-	uiInited   bool
+	pxImg     *ebiten.Image
+	vignette  *ebiten.Image
+	scanlines *ebiten.Image
+	uiTime    float64
+	textCache = map[string]*ebiten.Image{}
+	uiInited  bool
 )
 
 func initUI() {
@@ -191,6 +192,10 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	z := clamp(zoomAmount, 0, 1)
 	botOff := int(z * 130)
 	topOff := int(z * 110)
+
+	if settings.ShowFPS {
+		drawTextShadow(screen, fmt.Sprintf("%d FPS", int(ebiten.ActualFPS()+0.5)), SCRW-110, 8, 1.3, color.RGBA{200, 220, 255, 255})
+	}
 
 	// first-person viewmodel goes under the HUD panels
 	drawViewModel(g, screen)
@@ -635,9 +640,10 @@ func drawMenu(screen *ebiten.Image) {
 	// footer
 	fy := 600
 	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
-	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   LMB FIRE   RMB ZOOM   F ORB   G FRAG   T TORCH", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
-	drawTextCentered(screen, "1-2-3 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+42, 1.5, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   C SLIDE   LMB FIRE   RMB ZOOM   F ORB   G GRENADE   T TORCH", SCRW/2, fy+14, 1.35, color.RGBA{200, 200, 220, 255})
+	drawTextCentered(screen, "1-4 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+40, 1.4, color.RGBA{140, 140, 160, 255})
+	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+70, 1.35, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "RATRATRAT  v1.0", SCRW/2, fy+108, 1.2, color.RGBA{90, 90, 110, 255})
 
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))

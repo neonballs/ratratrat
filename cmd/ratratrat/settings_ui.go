@@ -62,21 +62,31 @@ func fmtF0(v float64) string { return fmt.Sprintf("%.0f", v) }
 // ---- geometry constants (shared by Update input handling and Draw) ----
 
 const (
-	tabX0     = 100
-	tabY      = 130
-	tabW      = 200
-	tabH      = 44
-	tabStep   = 220
-	rowStartY = 202
-	rowStep   = 44
-	panelBot  = 660
-	rowRight  = 1166
-	sliderX   = 470
-	sliderW   = 340
-	btnW      = 150
-	btnH      = 36
-	keyW      = 240
-	keyH      = 36
+	tabX0   = 100
+	tabY    = 130
+	tabW    = 200
+	tabH    = 44
+	tabStep = 220
+
+	panelX = 100
+	panelY = 190
+	panelW = 1080
+	panelH = 470
+
+	rowH        = 50 // fixed row height: nothing can overlap
+	contentTop  = panelY + 14
+	contentBot  = panelY + panelH - 14
+	visibleRows = (contentBot - contentTop) / rowH
+
+	sliderX  = 470
+	sliderW  = 340
+	btnW     = 150
+	btnH     = 36
+	keyW     = 240
+	keyH     = 36
+	rowRight = 1140
+
+	scrollBarW = 8
 )
 
 func gameRows() []setRow {
@@ -175,6 +185,14 @@ func videoRows() []setRow {
 				return 0
 			},
 			setIdx: func(i int) { settings.SmoothTextures = i == 1 }},
+		{kind: rowButtons, label: "FPS COUNTER", buttons: []string{"OFF", "ON"},
+			getIdx: func() int {
+				if settings.ShowFPS {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.ShowFPS = i == 1 }},
 		{kind: rowButtons, label: "PIXEL FILTER", buttons: []string{"SMOOTH", "CRISP"},
 			getIdx: func() int {
 				if settings.CrispPixels {
@@ -185,62 +203,62 @@ func videoRows() []setRow {
 			setIdx: func(i int) { settings.CrispPixels = i == 1 }},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "SHARPNESS", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.Sharpness },
-			set: func(v float64) { settings.Sharpness = v },
+			get:  func() float64 { return settings.Sharpness },
+			set:  func(v float64) { settings.Sharpness = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "BRIGHTNESS", lo: 0.5, hi: 1.5,
-			get: func() float64 { return settings.Brightness },
-			set: func(v float64) { settings.Brightness = v },
+			get:  func() float64 { return settings.Brightness },
+			set:  func(v float64) { settings.Brightness = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "CONTRAST", lo: 0.5, hi: 1.5,
-			get: func() float64 { return settings.Contrast },
-			set: func(v float64) { settings.Contrast = v },
+			get:  func() float64 { return settings.Contrast },
+			set:  func(v float64) { settings.Contrast = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "SATURATION", lo: 0.0, hi: 2.0,
-			get: func() float64 { return settings.Saturation },
-			set: func(v float64) { settings.Saturation = v },
+			get:  func() float64 { return settings.Saturation },
+			set:  func(v float64) { settings.Saturation = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "BLOOM", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.Bloom },
-			set: func(v float64) { settings.Bloom = v },
+			get:  func() float64 { return settings.Bloom },
+			set:  func(v float64) { settings.Bloom = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "VIGNETTE", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.Vignette },
-			set: func(v float64) { settings.Vignette = v },
+			get:  func() float64 { return settings.Vignette },
+			set:  func(v float64) { settings.Vignette = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "SCANLINES", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.Scanlines },
-			set: func(v float64) { settings.Scanlines = v },
+			get:  func() float64 { return settings.Scanlines },
+			set:  func(v float64) { settings.Scanlines = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "SCREEN SHAKE", lo: 0.0, hi: 2.0,
-			get: func() float64 { return settings.ShakeScale },
-			set: func(v float64) { settings.ShakeScale = v },
+			get:  func() float64 { return settings.ShakeScale },
+			set:  func(v float64) { settings.ShakeScale = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "FISHEYE", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.Fisheye },
-			set: func(v float64) { settings.Fisheye = v },
+			get:  func() float64 { return settings.Fisheye },
+			set:  func(v float64) { settings.Fisheye = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "RENDER THREADS", lo: 0, hi: 16,
-			get:  func() float64 { return float64(settings.Threads) },
-			set:  func(v float64) { settings.Threads = int(v + 0.5) },
+			get: func() float64 { return float64(settings.Threads) },
+			set: func(v float64) { settings.Threads = int(v + 0.5) },
 			disp: func(v float64) string {
 				n := int(v + 0.5)
 				if n == 0 {
@@ -277,26 +295,26 @@ func fxRows() []setRow {
 			setIdx: func(i int) { settings.DeathColorOn = i == 1 }},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "DEATH RED", lo: 0, hi: 255,
-			get: func() float64 { return float64(settings.DeathColor[0]) },
-			set: func(v float64) { settings.DeathColor[0] = int(v + 0.5) },
+			get:  func() float64 { return float64(settings.DeathColor[0]) },
+			set:  func(v float64) { settings.DeathColor[0] = int(v + 0.5) },
 			disp: fmtF0,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "DEATH GREEN", lo: 0, hi: 255,
-			get: func() float64 { return float64(settings.DeathColor[1]) },
-			set: func(v float64) { settings.DeathColor[1] = int(v + 0.5) },
+			get:  func() float64 { return float64(settings.DeathColor[1]) },
+			set:  func(v float64) { settings.DeathColor[1] = int(v + 0.5) },
 			disp: fmtF0,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "DEATH BLUE", lo: 0, hi: 255,
-			get: func() float64 { return float64(settings.DeathColor[2]) },
-			set: func(v float64) { settings.DeathColor[2] = int(v + 0.5) },
+			get:  func() float64 { return float64(settings.DeathColor[2]) },
+			set:  func(v float64) { settings.DeathColor[2] = int(v + 0.5) },
 			disp: fmtF0,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "DEATH STRENGTH", lo: 0.1, hi: 1.5,
-			get: func() float64 { return settings.DeathColorStrength },
-			set: func(v float64) { settings.DeathColorStrength = v },
+			get:  func() float64 { return settings.DeathColorStrength },
+			set:  func(v float64) { settings.DeathColorStrength = v },
 			disp: fmtF2,
 		}},
 	}
@@ -332,16 +350,39 @@ func btnWidth(n int) int {
 	return w
 }
 
-// rowStepFor returns the vertical step for a tab's rows so they fit the panel.
-func rowStepFor(n int) int {
-	step := rowStep
-	if n > 0 && rowStartY+(n-1)*step+40 > panelBot {
-		step = (panelBot - 8 - rowStartY) / n
-		if step < 30 {
-			step = 30
-		}
+// scroll state for the settings list (in rows)
+var (
+	settingsScrollRow int
+	settingsResetArm  float64 // >0: "click again to confirm reset"
+)
+
+func maxScrollRow() int {
+	n := len(settingsRows())
+	m := n - visibleRows
+	if m < 0 {
+		m = 0
 	}
-	return step
+	return m
+}
+
+func clampScroll() {
+	if settingsScrollRow < 0 {
+		settingsScrollRow = 0
+	}
+	if m := maxScrollRow(); settingsScrollRow > m {
+		settingsScrollRow = m
+	}
+}
+
+// rowY returns the screen y of row i (after scrolling).
+func rowY(i int) int {
+	return contentTop + (i-settingsScrollRow)*rowH
+}
+
+// rowVisible reports whether row i is fully inside the panel viewport.
+func rowVisible(i int) bool {
+	y := rowY(i)
+	return y >= contentTop && y+rowH <= contentBot
 }
 
 func hit(mx, my, x, y, w, h int) bool {
@@ -351,6 +392,9 @@ func hit(mx, my, x, y, w, h int) bool {
 // ---------- input (called from Update) ----------
 
 func updateSettingsInput() {
+	if settingsResetArm > 0 {
+		settingsResetArm -= 1.0 / 60.0
+	}
 	// key rebinding captures the next key press
 	if rebindAction != "" {
 		for _, k := range inpututil.AppendJustPressedKeys(nil) {
@@ -404,27 +448,65 @@ func handleSettingsMouse() {
 	leftDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	justClicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
 
+	// mouse wheel / arrow keys scroll the list
+	if _, wy := ebiten.Wheel(); wy != 0 {
+		settingsScrollRow -= int(wy)
+		clampScroll()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyDown) || inpututil.IsKeyJustPressed(ebiten.KeyPageDown) {
+		settingsScrollRow++
+		clampScroll()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyUp) || inpututil.IsKeyJustPressed(ebiten.KeyPageUp) {
+		settingsScrollRow--
+		clampScroll()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyHome) {
+		settingsScrollRow = 0
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnd) {
+		settingsScrollRow = maxScrollRow()
+	}
+
 	if justClicked {
 		// tabs
 		for i := range tabNames {
 			tx := tabX0 + i*tabStep
 			if hit(mx, my, tx, tabY, tabW, tabH) {
-				settingsTab = i
-				dragSlider = -1
+				if settingsTab != i {
+					settingsTab = i
+					settingsScrollRow = 0
+					dragSlider = -1
+				}
 				return
 			}
+		}
+		// reset defaults (click twice to confirm)
+		if hit(mx, my, resetBtnX, tabY, resetBtnW, tabH) {
+			if settingsResetArm > 0 {
+				settings = defaultSettings()
+				settingsResetArm = 0
+				settingsDirty = true
+				saveSettings()
+				applyResolution()
+			} else {
+				settingsResetArm = 3.0
+			}
+			return
 		}
 	}
 
 	rows := settingsRows()
-	step := rowStepFor(len(rows))
 	for i := range rows {
+		if !rowVisible(i) {
+			continue
+		}
 		r := &rows[i]
-		y := rowStartY + i*step
+		y := rowY(i)
 		switch r.kind {
 		case rowSlider:
 			s := r.slider
-			trackY := y + 8
+			trackY := y + 18
 			if justClicked && hit(mx, my, sliderX-12, trackY-10, sliderW+24, 34) {
 				dragSlider = i
 			}
@@ -443,19 +525,25 @@ func handleSettingsMouse() {
 				bw := btnWidth(len(r.buttons))
 				for j := range r.buttons {
 					bx := sliderX + j*(bw+10)
-					if hit(mx, my, bx, y-4, bw, btnH) {
+					if hit(mx, my, bx, y+7, bw, btnH) {
 						r.setIdx(j)
 						settingsDirty = true
 					}
 				}
 			}
 		case rowKey:
-			if justClicked && hit(mx, my, sliderX, y-4, keyW, keyH) {
+			if justClicked && hit(mx, my, sliderX, y+7, keyW, keyH) {
 				rebindAction = r.action
 			}
 		}
 	}
 }
+
+// reset button geometry (top-right of the tab row)
+const (
+	resetBtnW = 180
+	resetBtnX = tabX0 + 4*tabStep + 20
+)
 
 // ---------- drawing (called from Draw) ----------
 
@@ -489,24 +577,53 @@ func drawSettings(screen *ebiten.Image) {
 		strokeRect(screen, tx, tabY, tabW, tabH, 2, bd)
 		drawTextCentered(screen, name, tx+tabW/2, tabY+14, 1.8, tc)
 	}
+	// reset defaults (click twice to confirm)
+	{
+		armed := settingsResetArm > 0
+		hover := hit(mx, my, resetBtnX, tabY, resetBtnW, tabH)
+		bg := color.RGBA{24, 16, 20, 230}
+		bd := color.RGBA{120, 70, 80, 255}
+		tc := color.RGBA{220, 170, 170, 255}
+		if armed {
+			bg = color.RGBA{70, 22, 22, 245}
+			bd = colWarn
+			tc = color.RGBA{255, 230, 220, 255}
+		} else if hover {
+			bg = color.RGBA{44, 22, 26, 240}
+			bd = color.RGBA{200, 110, 110, 255}
+			tc = color.RGBA{255, 220, 220, 255}
+		}
+		fillRect(screen, resetBtnX, tabY, resetBtnW, tabH, bg)
+		strokeRect(screen, resetBtnX, tabY, resetBtnW, tabH, 2, bd)
+		label := "RESET DEFAULTS"
+		if armed {
+			label = "CLICK AGAIN!"
+		}
+		drawTextCentered(screen, label, resetBtnX+resetBtnW/2, tabY+14, 1.4, tc)
+	}
 
-	fillRect(screen, 100, 190, 1080, 470, color.RGBA{14, 14, 24, 235})
-	strokeRect(screen, 100, 190, 1080, 470, 2, color.RGBA{70, 70, 96, 255})
+	// panel
+	fillRect(screen, panelX, panelY, panelW, panelH, color.RGBA{14, 14, 24, 235})
+	strokeRect(screen, panelX, panelY, panelW, panelH, 2, color.RGBA{70, 70, 96, 255})
 
 	rows := settingsRows()
-	step := rowStepFor(len(rows))
+	clampScroll()
 	for i := range rows {
+		if !rowVisible(i) {
+			continue
+		}
 		r := &rows[i]
-		y := rowStartY + i*step
+		y := rowY(i)
+		fillRect(screen, panelX+16, y+rowH-1, panelW-32-scrollBarW, 1, color.RGBA{26, 26, 40, 255})
 		switch r.kind {
 		case rowHeader:
-			fillRect(screen, 130, y+10, 1020, 1, color.RGBA{70, 70, 96, 255})
+			fillRect(screen, panelX+20, y+rowH/2, panelW-40, 1, color.RGBA{70, 70, 96, 255})
 		case rowSlider:
 			s := r.slider
-			drawText(screen, s.label, 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
+			drawText(screen, s.label, panelX+30, y+12, 1.6, color.RGBA{220, 220, 235, 255})
 			frac := clamp((s.get()-s.lo)/(s.hi-s.lo), 0, 1)
 			trackH := 14
-			ty := y + 8
+			ty := y + 18
 			fillRect(screen, sliderX, ty, sliderW, trackH, color.RGBA{30, 30, 44, 240})
 			fillRect(screen, sliderX, ty, int(float64(sliderW)*frac), trackH, color.RGBA{255, 120, 60, 220})
 			bd := color.RGBA{90, 90, 120, 255}
@@ -516,18 +633,25 @@ func drawSettings(screen *ebiten.Image) {
 			strokeRect(screen, sliderX, ty, sliderW, trackH, 1, bd)
 			kx := sliderX + int(float64(sliderW)*frac)
 			fillRect(screen, kx-3, ty-4, 6, trackH+8, color.RGBA{250, 240, 230, 255})
-			drawText(screen, s.disp(s.get()), sliderX+sliderW+16, y+6, 1.5, color.RGBA{170, 220, 255, 255})
+			drawText(screen, s.disp(s.get()), sliderX+sliderW+16, y+12, 1.5, color.RGBA{170, 220, 255, 255})
+			// collar swatch on the last collar row
+			if settingsTab == tabGame && s.label == "COLLAR BLUE" {
+				c := settings.Collar
+				sx := sliderX + sliderW + 130
+				fillRect(screen, sx, y+9, 64, 26, color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255})
+				strokeRect(screen, sx, y+9, 64, 26, 2, color.RGBA{240, 240, 250, 255})
+			}
 		case rowButtons:
 			btnLabel := r.label
 			if btnLabel == "" {
-				btnLabel = "RESOLUTION"
+				btnLabel = "OPTION"
 			}
-			drawText(screen, btnLabel, 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
+			drawText(screen, btnLabel, panelX+30, y+12, 1.6, color.RGBA{220, 220, 235, 255})
 			cur := r.getIdx()
 			bw := btnWidth(len(r.buttons))
 			for j, b := range r.buttons {
 				bx := sliderX + j*(bw+10)
-				by := y - 4
+				by := y + 7
 				active := j == cur
 				hover := hit(mx, my, bx, by, bw, btnH)
 				bg := color.RGBA{22, 22, 36, 240}
@@ -552,9 +676,9 @@ func drawSettings(screen *ebiten.Image) {
 				}
 			}
 		case rowKey:
-			drawText(screen, controlLabel(r.action), 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
+			drawText(screen, controlLabel(r.action), panelX+30, y+12, 1.6, color.RGBA{220, 220, 235, 255})
 			kx := sliderX
-			ky := y - 4
+			ky := y + 7
 			hover := hit(mx, my, kx, ky, keyW, keyH)
 			waiting := rebindAction == r.action
 			bg := color.RGBA{22, 22, 36, 240}
@@ -574,20 +698,24 @@ func drawSettings(screen *ebiten.Image) {
 		}
 	}
 
-	// GAME tab: collar preview
-	if settingsTab == tabGame {
-		px, py := 1016, 400
-		fillRect(screen, px, py, 150, 150, color.RGBA{20, 20, 32, 240})
-		strokeRect(screen, px, py, 150, 150, 2, color.RGBA{90, 90, 120, 255})
-		drawTextCentered(screen, "COLLAR", px+75, py+10, 1.4, color.RGBA{150, 150, 170, 255})
-		c := settings.Collar
-		fillRect(screen, px+25, py+45, 100, 60, color.RGBA{uint8(c[0]), uint8(c[1]), uint8(c[2]), 255})
-		strokeRect(screen, px+25, py+45, 100, 60, 2, color.RGBA{240, 240, 250, 255})
-		drawTextCentered(screen, "USED ON YOUR RAT", px+75, py+120, 1.0, color.RGBA{120, 120, 140, 255})
-		drawTextCentered(screen, "IN CTF / WAVES SKIN IS TEAM", px+75, py+134, 0.9, color.RGBA{110, 110, 130, 255})
+	// scrollbar
+	if ms := maxScrollRow(); ms > 0 {
+		trackX := panelX + panelW - 6 - scrollBarW
+		trackY := contentTop
+		trackH := contentBot - contentTop
+		fillRect(screen, trackX, trackY, scrollBarW, trackH, color.RGBA{24, 24, 36, 255})
+		frac := float64(visibleRows) / float64(len(rows))
+		thumbH := int(float64(trackH) * frac)
+		if thumbH < 24 {
+			thumbH = 24
+		}
+		pos := float64(settingsScrollRow) / float64(ms)
+		thumbY := trackY + int(float64(trackH-thumbH)*pos)
+		fillRect(screen, trackX, thumbY, scrollBarW, thumbH, color.RGBA{120, 120, 160, 255})
+		drawText(screen, "SCROLL: WHEEL / ARROWS", panelX+30, panelY+panelH+8, 1.1, color.RGBA{110, 110, 130, 255})
 	}
 
-	drawTextCentered(screen, "SETTINGS ARE STORED IN settings.json", SCRW/2, 680, 1.3, color.RGBA{110, 110, 130, 255})
+	drawTextCentered(screen, "SETTINGS ARE STORED IN settings.json", SCRW/2, 688, 1.3, color.RGBA{110, 110, 130, 255})
 
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))

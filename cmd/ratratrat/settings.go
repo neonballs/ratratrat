@@ -10,26 +10,27 @@ import (
 
 // Settings is the user's client configuration, persisted to settings.json.
 type Settings struct {
-	FOV        float64 `json:"fov"`         // horizontal field of view, degrees
+	FOV         float64 `json:"fov"`         // horizontal field of view, degrees
 	Sensitivity float64 `json:"sensitivity"` // mouse sensitivity multiplier (1.0 = default)
-	Collar     [3]int  `json:"collar"`      // player collar RGB 0..255
+	Collar      [3]int  `json:"collar"`      // player collar RGB 0..255
 
-	Resolution string  `json:"resolution"` // "low" | "medium" | "high" | "native"
-	Threads    int     `json:"threads"`    // 0 = auto (all cores), else 1..16
-	Brightness float64 `json:"brightness"` // 0.5..1.5
-	Contrast   float64 `json:"contrast"`   // 0.5..1.5
-	Saturation float64 `json:"saturation"` // 0..2
-	Bloom      float64 `json:"bloom"`      // 0..1
-	Vignette   float64 `json:"vignette"`   // 0..1
-	Scanlines  float64 `json:"scanlines"`  // 0..1
+	Resolution         string  `json:"resolution"`          // "low" | "medium" | "high" | "native"
+	Threads            int     `json:"threads"`             // 0 = auto (all cores), else 1..16
+	Brightness         float64 `json:"brightness"`          // 0.5..1.5
+	Contrast           float64 `json:"contrast"`            // 0.5..1.5
+	Saturation         float64 `json:"saturation"`          // 0..2
+	Bloom              float64 `json:"bloom"`               // 0..1
+	Vignette           float64 `json:"vignette"`            // 0..1
+	Scanlines          float64 `json:"scanlines"`           // 0..1
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
-	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
-	ShakeScale         float64 `json:"shake_scale"`        // 0..2 screen-shake strength
-	Sharpness          float64 `json:"sharpness"`          // 0..1 unsharp mask strength
-	CrispPixels        bool    `json:"crisp_pixels"`       // nearest-neighbour screen scaling
-	SmoothTextures     bool    `json:"smooth_textures"`    // bilinear-filter textures at all distances
-	GrenadeType        int     `json:"grenade_type"`       // 0 frag, 1 sticky, 2 molotov
-	WindowSize         string  `json:"window"`             // "720" or "1080"
+	Fisheye            float64 `json:"fisheye"`             // 0..1 lens distortion
+	ShakeScale         float64 `json:"shake_scale"`         // 0..2 screen-shake strength
+	Sharpness          float64 `json:"sharpness"`           // 0..1 unsharp mask strength
+	CrispPixels        bool    `json:"crisp_pixels"`        // nearest-neighbour screen scaling
+	SmoothTextures     bool    `json:"smooth_textures"`     // bilinear-filter textures at all distances
+	GrenadeType        int     `json:"grenade_type"`        // 0 frag, 1 sticky, 2 molotov
+	ShowFPS            bool    `json:"show_fps"`            // draw an FPS counter
+	WindowSize         string  `json:"window"`              // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
 
@@ -73,17 +74,17 @@ func modeKey(m int) string {
 
 func defaultSettings() Settings {
 	return Settings{
-		FOV:         90,
-		Sensitivity: 1.0,
-		Collar:      [3]int{255, 200, 60},
-		Resolution:  "medium",
-		Threads:     0,
-		Brightness:  1.0,
-		Contrast:    1.0,
-		Saturation:  1.0,
-		Bloom:       0.25,
-		Vignette:    0.6,
-		Scanlines:   0.5,
+		FOV:                90,
+		Sensitivity:        1.0,
+		Collar:             [3]int{255, 200, 60},
+		Resolution:         "medium",
+		Threads:            0,
+		Brightness:         1.0,
+		Contrast:           1.0,
+		Saturation:         1.0,
+		Bloom:              0.25,
+		Vignette:           0.6,
+		Scanlines:          0.5,
 		FlashlightStrength: 0.85,
 		Fisheye:            0,
 		ShakeScale:         1.0,
@@ -91,6 +92,7 @@ func defaultSettings() Settings {
 		CrispPixels:        false,
 		SmoothTextures:     false,
 		GrenadeType:        0,
+		ShowFPS:            false,
 		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
@@ -100,23 +102,23 @@ func defaultSettings() Settings {
 		ZoomSpeed:          12,
 		ZoomSens:           0.55,
 		MoveFOV:            6,
-		Controls:    defaultControls(),
-		Presets:     map[string]SoloPreset{},
+		Controls:           defaultControls(),
+		Presets:            map[string]SoloPreset{},
 	}
 }
 
 func defaultControls() map[string]string {
 	return map[string]string{
-		"forward": "W",
-		"back":    "S",
-		"left":    "A",
-		"right":   "D",
-		"jump":    "Space",
-		"dash":    "Shift",
-		"grenade": "G",
-		"orb": "F",
+		"forward":    "W",
+		"back":       "S",
+		"left":       "A",
+		"right":      "D",
+		"jump":       "Space",
+		"dash":       "Shift",
+		"grenade":    "G",
+		"orb":        "F",
 		"flashlight": "T",
-		"slide": "C",
+		"slide":      "C",
 	}
 }
 
@@ -443,6 +445,10 @@ func loadSettings() {
 
 	if !decodeField(raw, "smooth_textures", &s.SmoothTextures) {
 		s.SmoothTextures = d.SmoothTextures
+		changed = true
+	}
+	if !decodeField(raw, "show_fps", &s.ShowFPS) {
+		s.ShowFPS = d.ShowFPS
 		changed = true
 	}
 	if !decodeField(raw, "crisp_pixels", &s.CrispPixels) {

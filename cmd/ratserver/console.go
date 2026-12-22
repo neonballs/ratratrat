@@ -433,7 +433,6 @@ func (s *Server) consoleBots(args []string) {
 	}
 }
 
-
 // consoleConfig handles "config load|save|new|del <name>".
 func (s *Server) consoleConfig(args []string) {
 	sub := strings.ToLower(args[0])

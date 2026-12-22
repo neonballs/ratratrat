@@ -40,9 +40,9 @@ type packet struct {
 }
 
 type Server struct {
-	cfg      Config
-	cfgPath  string
-	cfgName  string
+	cfg     Config
+	cfgPath string
+	cfgName string
 	conn    *net.UDPConn
 	game    *rr.Game
 	clients map[string]*client
@@ -56,16 +56,16 @@ type Server struct {
 }
 
 type inputMsg struct {
-	T     string  `json:"t"`
-	Yaw   float64 `json:"yaw"`
-	Pitch float64 `json:"pitch"`
-	WX    float64 `json:"wx"`
-	WY    float64 `json:"wy"`
-	J     bool    `json:"j"`
-	D     bool    `json:"d"`
-	F     bool    `json:"f"`
-	O     bool    `json:"o"`
-	G     bool    `json:"g"`
+	T      string  `json:"t"`
+	Yaw    float64 `json:"yaw"`
+	Pitch  float64 `json:"pitch"`
+	WX     float64 `json:"wx"`
+	WY     float64 `json:"wy"`
+	J      bool    `json:"j"`
+	D      bool    `json:"d"`
+	F      bool    `json:"f"`
+	O      bool    `json:"o"`
+	G      bool    `json:"g"`
 	W      int     `json:"w"`
 	FL     bool    `json:"fl"`
 	Collar [3]int  `json:"collar"`
@@ -94,23 +94,23 @@ func sanitizeName(n string) string {
 
 func newServer(cfg Config, cfgPath string) *Server {
 	g := rr.NewGameWith(rr.Config{
-		Mode:       modeFromString(cfg.Mode),
-		Bots:       cfg.Bots,
-		Difficulty: diffFromString(cfg.Difficulty),
-		FragLim:    cfg.FragLimit,
-		Flashlight: cfg.Flashlight,
-		Darkness:   cfg.Darkness,
-		Fog:        cfg.Fog,
-		ClassMode:  cfg.ClassMode,
-		NoNametags: !cfg.Nametags,
-		NoRegen:    !cfg.Regen,
-		GrenadeType: grenadeTypeFor(cfg.Grenade),
+		Mode:          modeFromString(cfg.Mode),
+		Bots:          cfg.Bots,
+		Difficulty:    diffFromString(cfg.Difficulty),
+		FragLim:       cfg.FragLimit,
+		Flashlight:    cfg.Flashlight,
+		Darkness:      cfg.Darkness,
+		Fog:           cfg.Fog,
+		ClassMode:     cfg.ClassMode,
+		NoNametags:    !cfg.Nametags,
+		NoRegen:       !cfg.Regen,
+		GrenadeType:   grenadeTypeFor(cfg.Grenade),
 		CustomLoadout: cfg.Loadout,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
-		cfg:      cfg,
-		cfgPath:  cfgPath,
-		cfgName:  strings.TrimSuffix(filepath.Base(cfgPath), ".cfg"),
+		cfg:     cfg,
+		cfgPath: cfgPath,
+		cfgName: strings.TrimSuffix(filepath.Base(cfgPath), ".cfg"),
 		game:    g,
 		clients: map[string]*client{},
 		nextCID: 1000,
@@ -244,7 +244,7 @@ func (s *Server) handlePacket(p packet) {
 		c.input = rr.Input{
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
 			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W, Flashlight: m.FL,
-			Slide: m.Slide,
+			Slide:       m.Slide,
 			GrenadeType: m.GT,
 		}
 		c.hasInput = true
@@ -321,17 +321,17 @@ func (s *Server) broadcast(snap rr.Snapshot) {
 
 func (s *Server) rebuild() {
 	g := rr.NewGameWith(rr.Config{
-		Mode:       modeFromString(s.cfg.Mode),
-		Bots:       s.cfg.Bots,
-		Difficulty: diffFromString(s.cfg.Difficulty),
-		FragLim:    s.cfg.FragLimit,
-		Flashlight: s.cfg.Flashlight,
-		Darkness:   s.cfg.Darkness,
-		Fog:        s.cfg.Fog,
-		ClassMode:  s.cfg.ClassMode,
-		NoNametags: !s.cfg.Nametags,
-		NoRegen:    !s.cfg.Regen,
-		GrenadeType: grenadeTypeFor(s.cfg.Grenade),
+		Mode:          modeFromString(s.cfg.Mode),
+		Bots:          s.cfg.Bots,
+		Difficulty:    diffFromString(s.cfg.Difficulty),
+		FragLim:       s.cfg.FragLimit,
+		Flashlight:    s.cfg.Flashlight,
+		Darkness:      s.cfg.Darkness,
+		Fog:           s.cfg.Fog,
+		ClassMode:     s.cfg.ClassMode,
+		NoNametags:    !s.cfg.Nametags,
+		NoRegen:       !s.cfg.Regen,
+		GrenadeType:   grenadeTypeFor(s.cfg.Grenade),
 		CustomLoadout: s.cfg.Loadout,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {

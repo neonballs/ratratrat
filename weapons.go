@@ -64,11 +64,11 @@ var StandardLoadout = []int{W_KNIFE, W_RAIL, W_SHOTGUN, W_MGUN}
 
 // ClassDef is one class in class mode: a main weapon plus stat modifiers.
 type ClassDef struct {
-	Name    string
-	Weapon  int
-	Health  float64 // max health multiplier
-	Speed   float64 // movement speed multiplier
-	Desc    string
+	Name   string
+	Weapon int
+	Health float64 // max health multiplier
+	Speed  float64 // movement speed multiplier
+	Desc   string
 	// PreferredRange is the distance a bot of this class likes to fight at.
 	PreferredRange float64
 }
@@ -89,7 +89,7 @@ var Classes = []ClassDef{
 // Health regeneration: after RegenDelay seconds without damage, health
 // climbs at RegenRate HP/s back to the actor's max health.
 const (
-	RegenDelay = 3.0 // seconds without taking damage before regen starts
+	RegenDelay = 3.0  // seconds without taking damage before regen starts
 	RegenRate  = 22.0 // HP per second once it starts
 )
 
