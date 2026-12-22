@@ -1,21 +1,22 @@
 {
   "fov": 130,
-  "sensitivity": 1,
+  "sensitivity": 0.9988235294117647,
   "collar": [
     255,
-    200,
-    60
+    108,
+    255
   ],
   "resolution": "native",
   "threads": 16,
-  "brightness": 1.1729166666666666,
-  "contrast": 1.15625,
-  "saturation": 0.5541666666666667,
+  "brightness": 1.5,
+  "contrast": 1.2823529411764705,
+  "saturation": 0.7058823529411765,
   "bloom": 0.34791666666666665,
   "vignette": 0.6,
   "scanlines": 0.2833333333333333,
   "flashlight_strength": 0.85,
   "fisheye": 0,
+  "shake_scale": 2,
   "nametags": true,
   "death_color_on": true,
   "death_color": [
@@ -23,11 +24,11 @@
     255,
     120
   ],
-  "death_color_strength": 0.8,
-  "zoom_fov": 65,
+  "death_color_strength": 1.5,
+  "zoom_fov": 79.19117647058823,
   "zoom_speed": 22.979166666666668,
   "zoom_sens": 0.55,
-  "move_fov": 2.916666666666667,
+  "move_fov": 7.705882352941177,
   "controls": {
     "back": "S",
     "dash": "Shift",
@@ -42,14 +43,14 @@
   },
   "presets": {
     "dm": {
-      "bots": 3,
+      "bots": 0,
       "difficulty": 0,
       "fraglim": 15,
       "team": 0,
-      "flashlight": true,
-      "darkness": 1,
-      "fog": 0.66875,
-      "classmode": true
+      "flashlight": false,
+      "darkness": 0,
+      "fog": 0,
+      "classmode": false
     }
   }
 }

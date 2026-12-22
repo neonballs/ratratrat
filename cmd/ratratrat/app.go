@@ -48,6 +48,7 @@ func startSoloWith(cfg rr.Config) {
 		netClient = nil
 	}
 	gameInst = rr.NewSoloGame(cfg, rng)
+	viewShake = 0
 	classPickArmed = true
 	netClassPick = -1
 	curFOV = settings.FOV
@@ -95,6 +96,7 @@ func startNet() {
 
 func backToMenu() {
 	paused = false
+	viewShake = 0
 	modeMenu = true
 	ebiten.SetCursorMode(ebiten.CursorModeVisible)
 	if netClient != nil {
@@ -518,6 +520,7 @@ func updateOffline(g *Game, dt float64) {
 		p.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
 	}
 	g.Update(dt)
+	decayViewShake(dt)
 	playEvents(g, g.DrainEvents(), p)
 	if p != nil && p.Alive {
 		classPickArmed = true
@@ -573,6 +576,7 @@ func updateNet(g *Game, dt float64) {
 	}
 	g.InterpActors(nc.Interp(), nc.ID())
 	g.Update(dt)
+	decayViewShake(dt)
 	if p != nil && p.MustPick {
 		// the server wants a fresh pick: forget the previous choice
 		netClassPick = -1
@@ -589,6 +593,16 @@ func updateNet(g *Game, dt float64) {
 }
 
 // playEvents turns simulation events into sounds, attenuated by distance.
+// decayViewShake fades the client-side shake out (about a quarter second).
+func decayViewShake(dt float64) {
+	if viewShake > 0 {
+		viewShake -= dt * 4.0
+		if viewShake < 0 {
+			viewShake = 0
+		}
+	}
+}
+
 // addViewShake raises the client-side shake (keeps the strongest).
 func addViewShake(v float64) {
 	if v > viewShake {
@@ -657,6 +671,13 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("throw", vol*0.5)
 		case "explode":
 			playSFX("explode", vol)
+			// explosions shake you based on how close they are, not globally
+			if p != nil {
+				d := p.Pos.Dist(e.Pos)
+				if d < 28 {
+					addViewShake(clamp(1-d/28, 0, 1) * 0.9)
+				}
+			}
 		case "wave":
 			playSFX("wave", 0.8)
 		}
@@ -823,8 +844,8 @@ func pauseClick() {
 // world points (name tags) to screen space.
 var hudCam *Camera
 
-// viewShake is a client-side camera shake (0..1) from being hit / firing,
-// decayed each frame. g.Shake (explosions) is added on top.
+// viewShake is a client-side camera shake (0..1) from being hit, firing, or
+// a nearby explosion. It decays every frame (see decayViewShake).
 var viewShake float64
 
 func renderGame(g *Game) {
@@ -843,7 +864,7 @@ func renderGame(g *Game) {
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
 	}
-	totalShake := g.Shake + viewShake
+	totalShake := viewShake
 	if totalShake > 1 {
 		totalShake = 1
 	}

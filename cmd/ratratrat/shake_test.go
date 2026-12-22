@@ -55,3 +55,43 @@ func TestShakeScaleSlider(t *testing.T) {
 		t.Errorf("default shake scale = %v", def.ShakeScale)
 	}
 }
+
+// The shake must fade back to zero on its own.
+func TestViewShakeDecays(t *testing.T) {
+	viewShake = 0.75
+	dt := 1.0 / 60.0
+	for i := 0; i < 30; i++ {
+		decayViewShake(dt)
+	}
+	if viewShake != 0 {
+		t.Errorf("shake did not decay to zero: %v", viewShake)
+	}
+	// and stays at zero
+	decayViewShake(dt)
+	if viewShake != 0 {
+		t.Errorf("shake went negative: %v", viewShake)
+	}
+}
+
+// Distant explosions must not shake the player; nearby ones should.
+func TestExplosionShakeIsDistanceBased(t *testing.T) {
+	loadSettings()
+	viewShake = 0
+	rng := rand.New(rand.NewSource(2))
+	g := rr.NewSoloGame(rr.Config{Mode: rr.MODE_DM, Bots: 0, Difficulty: 1, FragLim: 15}, rng)
+	p := g.Player
+
+	// far explosion (40 units away): no shake
+	viewShake = 0
+	playEvents(g, []rr.Event{{Kind: "explode", Pos: p.Pos.Add(rr.V3(40, 0, 0))}}, p)
+	if viewShake != 0 {
+		t.Errorf("far explosion shook the player: %v", viewShake)
+	}
+
+	// close explosion (3 units): strong shake
+	playEvents(g, []rr.Event{{Kind: "explode", Pos: p.Pos.Add(rr.V3(3, 0, 0))}}, p)
+	if viewShake < 0.5 {
+		t.Errorf("near explosion shake too weak: %v", viewShake)
+	}
+	t.Logf("near explosion shake=%v", viewShake)
+}
