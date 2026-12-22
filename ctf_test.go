@@ -123,3 +123,44 @@ func TestCTFDepositRequiresTouching(t *testing.T) {
 		t.Errorf("still carrying after capture: %d", p.Carrying)
 	}
 }
+
+// Blue cannot score while their own flag is away from home.
+func TestCTFCannotScoreWithoutOwnFlag(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 0, FragLim: 5}, rand.New(rand.NewSource(4)))
+	p := g.Player
+	p.Team = 1 // blue
+	g.SpawnAtForTest(p, g.World.BluBase)
+	// blue has the red flag, but blue's own flag is being carried by an enemy
+	redFlag := g.Flags[0]
+	redFlag.Carrier = p
+	redFlag.AtBase = false
+	p.Carrying = 1
+	enemy := g.Actors[0]
+	if enemy == p {
+		enemy = g.AddPlayerID(99, "ENEMY", 0)
+	}
+	enemy.Team = 0
+	g.SpawnAtForTest(enemy, g.World.RedBase)
+	blueFlag := g.Flags[1]
+	blueFlag.Carrier = enemy
+	blueFlag.AtBase = false
+	for i := 0; i < 10; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[1] != 0 {
+		t.Errorf("blue scored while their flag was taken: %d", g.Scores[1])
+	}
+	if p.Carrying != 1 {
+		t.Errorf("blue lost the flag while waiting: carrying=%d", p.Carrying)
+	}
+	// bring blue's flag home -> now the cap counts
+	blueFlag.Carrier = nil
+	blueFlag.AtBase = true
+	blueFlag.Pos = g.World.BluBase
+	for i := 0; i < 10; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[1] != 1 {
+		t.Errorf("blue did not score with their flag home: %d", g.Scores[1])
+	}
+}

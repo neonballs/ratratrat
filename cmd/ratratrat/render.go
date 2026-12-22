@@ -548,6 +548,9 @@ func postProcess() {
 	if flashlightOn {
 		applyFlashlight(settings.FlashlightStrength)
 	}
+	if settings.Sharpness > 0.01 {
+		applySharpen(settings.Sharpness)
+	}
 	bloom := settings.Bloom
 	if bloom > 0.01 {
 		applyBloom(bloom)
@@ -1066,6 +1069,52 @@ func applyFlashlight(strength float64) {
 				fb[o+0] = clampByte(float64(fb[o+0]) + 255*kk)
 				fb[o+1] = clampByte(float64(fb[o+1]) + 246*kk)
 				fb[o+2] = clampByte(float64(fb[o+2]) + 214*kk)
+			}
+		}
+	})
+}
+
+var sharpenTmp []byte
+
+// applySharpen runs a 3x3 unsharp mask over the frame (clarity / crispness).
+func applySharpen(amount float64) {
+	if len(sharpenTmp) != SW*SH*4 {
+		sharpenTmp = make([]byte, SW*SH*4)
+	}
+	copy(sharpenTmp, fb)
+	a := amount * 1.4
+	parallelFor(func(band, bands int) {
+		y0 := band * SH / bands
+		y1 := (band + 1) * SH / bands
+		for y := y0; y < y1; y++ {
+			ym := y - 1
+			if ym < 0 {
+				ym = 0
+			}
+			yp := y + 1
+			if yp >= SH {
+				yp = SH - 1
+			}
+			for x := 0; x < SW; x++ {
+				xm := x - 1
+				if xm < 0 {
+					xm = 0
+				}
+				xp := x + 1
+				if xp >= SW {
+					xp = SW - 1
+				}
+				o := (y*SW + x) * 4
+				for c := 0; c < 3; c++ {
+					// 4-neighbour average
+					s := float64(sharpenTmp[(ym*SW+x)*4+c]) +
+						float64(sharpenTmp[(yp*SW+x)*4+c]) +
+						float64(sharpenTmp[(y*SW+xm)*4+c]) +
+						float64(sharpenTmp[(y*SW+xp)*4+c])
+					avg := s * 0.25
+					v := float64(sharpenTmp[o+c])
+					fb[o+c] = clampByte(v + (v-avg)*a)
+				}
 			}
 		}
 	})

@@ -25,6 +25,9 @@ type Settings struct {
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
 	ShakeScale         float64 `json:"shake_scale"`        // 0..2 screen-shake strength
+	Sharpness          float64 `json:"sharpness"`          // 0..1 unsharp mask strength
+	CrispPixels        bool    `json:"crisp_pixels"`       // nearest-neighbour screen scaling
+	WindowSize         string  `json:"window"`             // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
 
@@ -82,6 +85,9 @@ func defaultSettings() Settings {
 		FlashlightStrength: 0.85,
 		Fisheye:            0,
 		ShakeScale:         1.0,
+		Sharpness:          0.35,
+		CrispPixels:        false,
+		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
 		DeathColor:         [3]int{80, 255, 120},
@@ -192,11 +198,13 @@ func resDims(name string) (int, int) {
 		return 854, 480
 	case "native":
 		return 1280, 720
+	case "fullhd":
+		return 1920, 1080
 	}
 	return 640, 360
 }
 
-var resNames = []string{"low", "medium", "high", "native"}
+var resNames = []string{"low", "medium", "high", "native", "fullhd"}
 
 // resIndex returns the index of a resolution name, or -1 if unknown.
 func resIndex(name string) int {
@@ -261,6 +269,8 @@ func sanitizeSettings(s *Settings, def Settings) bool {
 	fix(s.FlashlightStrength < 0 || s.FlashlightStrength > 1, func() { s.FlashlightStrength = def.FlashlightStrength })
 	fix(s.Fisheye < 0 || s.Fisheye > 1, func() { s.Fisheye = def.Fisheye })
 	fix(s.ShakeScale < 0 || s.ShakeScale > 2, func() { s.ShakeScale = def.ShakeScale })
+	fix(s.Sharpness < 0 || s.Sharpness > 1, func() { s.Sharpness = def.Sharpness })
+	fix(s.WindowSize != "720" && s.WindowSize != "1080", func() { s.WindowSize = def.WindowSize })
 	fix(s.DeathColorStrength < 0.05 || s.DeathColorStrength > 2, func() { s.DeathColorStrength = def.DeathColorStrength })
 	fix(s.ZoomFOV < 15 || s.ZoomFOV > 90, func() { s.ZoomFOV = def.ZoomFOV })
 	fix(s.ZoomSpeed < 2 || s.ZoomSpeed > 40, func() { s.ZoomSpeed = def.ZoomSpeed })
@@ -416,12 +426,21 @@ func loadSettings() {
 	num("flashlight_strength", &s.FlashlightStrength, 0, 1, d.FlashlightStrength)
 	num("fisheye", &s.Fisheye, 0, 1, d.Fisheye)
 	num("shake_scale", &s.ShakeScale, 0, 2, d.ShakeScale)
+	num("sharpness", &s.Sharpness, 0, 1, d.Sharpness)
 	num("death_color_strength", &s.DeathColorStrength, 0.05, 2, d.DeathColorStrength)
 	num("zoom_fov", &s.ZoomFOV, 15, 90, d.ZoomFOV)
 	num("zoom_speed", &s.ZoomSpeed, 2, 40, d.ZoomSpeed)
 	num("zoom_sens", &s.ZoomSens, 0.1, 1.5, d.ZoomSens)
 	num("move_fov", &s.MoveFOV, 0, 20, d.MoveFOV)
 
+	if !decodeField(raw, "crisp_pixels", &s.CrispPixels) {
+		s.CrispPixels = d.CrispPixels
+		changed = true
+	}
+	if !decodeField(raw, "window", &s.WindowSize) || (s.WindowSize != "720" && s.WindowSize != "1080") {
+		s.WindowSize = d.WindowSize
+		changed = true
+	}
 	if !decodeField(raw, "nametags", &s.Nametags) {
 		s.Nametags = d.Nametags
 		changed = true

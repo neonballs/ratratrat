@@ -69,6 +69,8 @@ const (
 	tabStep   = 220
 	rowStartY = 202
 	rowStep   = 44
+	panelBot  = 660
+	rowRight  = 1166
 	sliderX   = 470
 	sliderW   = 340
 	btnW      = 150
@@ -139,7 +141,7 @@ func gameRows() []setRow {
 
 func videoRows() []setRow {
 	return []setRow{
-		{kind: rowButtons, buttons: resNames,
+		{kind: rowButtons, label: "RESOLUTION", buttons: resNames,
 			getIdx: func() int {
 				i := resIndex(settings.Resolution)
 				if i < 0 {
@@ -148,6 +150,34 @@ func videoRows() []setRow {
 				return i
 			},
 			setIdx: func(i int) { settings.Resolution = resNames[i]; applyResolution() }},
+		{kind: rowButtons, label: "WINDOW", buttons: []string{"1280x720", "1920x1080"},
+			getIdx: func() int {
+				if settings.WindowSize == "1080" {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) {
+				if i == 1 {
+					settings.WindowSize = "1080"
+				} else {
+					settings.WindowSize = "720"
+				}
+			}},
+		{kind: rowButtons, label: "PIXEL FILTER", buttons: []string{"SMOOTH", "CRISP"},
+			getIdx: func() int {
+				if settings.CrispPixels {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.CrispPixels = i == 1 }},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "SHARPNESS", lo: 0.0, hi: 1.0,
+			get: func() float64 { return settings.Sharpness },
+			set: func(v float64) { settings.Sharpness = v },
+			disp: fmtF2,
+		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "BRIGHTNESS", lo: 0.5, hi: 1.5,
 			get: func() float64 { return settings.Brightness },
@@ -281,6 +311,28 @@ func settingsRows() []setRow {
 	return gameRows()
 }
 
+// btnWidth returns the width of a row of n buttons so they fit the panel.
+func btnWidth(n int) int {
+	const gap = 10
+	w := (rowRight - sliderX - (n-1)*gap) / n
+	if w > btnW {
+		w = btnW
+	}
+	return w
+}
+
+// rowStepFor returns the vertical step for a tab's rows so they fit the panel.
+func rowStepFor(n int) int {
+	step := rowStep
+	if n > 0 && rowStartY+(n-1)*step+40 > panelBot {
+		step = (panelBot - 8 - rowStartY) / n
+		if step < 30 {
+			step = 30
+		}
+	}
+	return step
+}
+
 func hit(mx, my, x, y, w, h int) bool {
 	return mx >= x && mx < x+w && my >= y && my < y+h
 }
@@ -354,9 +406,10 @@ func handleSettingsMouse() {
 	}
 
 	rows := settingsRows()
+	step := rowStepFor(len(rows))
 	for i := range rows {
 		r := &rows[i]
-		y := rowStartY + i*rowStep
+		y := rowStartY + i*step
 		switch r.kind {
 		case rowSlider:
 			s := r.slider
@@ -376,9 +429,10 @@ func handleSettingsMouse() {
 			}
 		case rowButtons:
 			if justClicked {
+				bw := btnWidth(len(r.buttons))
 				for j := range r.buttons {
-					bx := sliderX + j*(btnW+10)
-					if hit(mx, my, bx, y-4, btnW, btnH) {
+					bx := sliderX + j*(bw+10)
+					if hit(mx, my, bx, y-4, bw, btnH) {
 						r.setIdx(j)
 						settingsDirty = true
 					}
@@ -429,9 +483,10 @@ func drawSettings(screen *ebiten.Image) {
 	strokeRect(screen, 100, 190, 1080, 470, 2, color.RGBA{70, 70, 96, 255})
 
 	rows := settingsRows()
+	step := rowStepFor(len(rows))
 	for i := range rows {
 		r := &rows[i]
-		y := rowStartY + i*rowStep
+		y := rowStartY + i*step
 		switch r.kind {
 		case rowHeader:
 			fillRect(screen, 130, y+10, 1020, 1, color.RGBA{70, 70, 96, 255})
@@ -458,11 +513,12 @@ func drawSettings(screen *ebiten.Image) {
 			}
 			drawText(screen, btnLabel, 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
 			cur := r.getIdx()
+			bw := btnWidth(len(r.buttons))
 			for j, b := range r.buttons {
-				bx := sliderX + j*(btnW+10)
+				bx := sliderX + j*(bw+10)
 				by := y - 4
 				active := j == cur
-				hover := hit(mx, my, bx, by, btnW, btnH)
+				hover := hit(mx, my, bx, by, bw, btnH)
 				bg := color.RGBA{22, 22, 36, 240}
 				bd := color.RGBA{70, 70, 96, 255}
 				tc := color.RGBA{170, 170, 190, 255}
@@ -474,14 +530,14 @@ func drawSettings(screen *ebiten.Image) {
 					bd = color.RGBA{130, 130, 170, 255}
 					tc = color.RGBA{220, 220, 235, 255}
 				}
-				fillRect(screen, bx, by, btnW, btnH, bg)
-				strokeRect(screen, bx, by, btnW, btnH, 2, bd)
-				if settingsTab == tabVideo {
+				fillRect(screen, bx, by, bw, btnH, bg)
+				strokeRect(screen, bx, by, bw, btnH, 2, bd)
+				if settingsTab == tabVideo && len(r.buttons) > 2 {
 					w, h := resDims(b)
-					drawTextCentered(screen, b, bx+btnW/2, by+4, 1.4, tc)
-					drawTextCentered(screen, fmt.Sprintf("%dx%d", w, h), bx+btnW/2, by+20, 1.0, color.RGBA{130, 130, 150, 255})
+					drawTextCentered(screen, b, bx+bw/2, by+4, 1.2, tc)
+					drawTextCentered(screen, fmt.Sprintf("%dx%d", w, h), bx+bw/2, by+20, 0.9, color.RGBA{130, 130, 150, 255})
 				} else {
-					drawTextCentered(screen, b, bx+btnW/2, by+10, 1.5, tc)
+					drawTextCentered(screen, b, bx+bw/2, by+10, 1.4, tc)
 				}
 			}
 		case rowKey:

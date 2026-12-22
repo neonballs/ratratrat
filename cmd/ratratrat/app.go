@@ -201,7 +201,25 @@ func updateMenuInput(dt float64) {
 	}
 }
 
+// appliedWindow tracks the window size / filter we last pushed to Ebiten.
+var appliedWindow = ""
+
+// applyDisplaySettings pushes the window size and pixel filter from settings.
+func applyDisplaySettings() {
+	if appliedWindow != settings.WindowSize {
+		appliedWindow = settings.WindowSize
+		w, h := 1280, 720
+		if settings.WindowSize == "1080" {
+			w, h = 1920, 1080
+		}
+		ebiten.SetWindowSize(w, h)
+	}
+	// crisp = nearest-neighbour screen scaling (no blur on the pixel art)
+	ebiten.SetScreenFilterEnabled(!settings.CrispPixels)
+}
+
 func (a *App) Update() error {
+	applyDisplaySettings()
 	// window close button: save and quit
 	if ebiten.IsWindowBeingClosed() {
 		saveSettings()

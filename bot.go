@@ -354,7 +354,15 @@ func (g *Game) updateFlags(dt float64) {
 			if f.Team == 0 {
 				home = g.World.BluBase
 			}
-			if f.Carrier.Pos.Dist(home) < CaptureRadius {
+			// classic rule: you can only score while your own flag is home
+			ownFlag := g.Flags[1-f.Team]
+			ownHome := ownFlag == nil || (ownFlag.AtBase && ownFlag.Carrier == nil)
+			if ownFlag != nil && !ownHome && f.Carrier.Pos.Dist(home) < CaptureRadius {
+				if f.Carrier == g.Player {
+					g.setMsg("YOUR FLAG IS NOT HOME!")
+				}
+			}
+			if f.Carrier.Pos.Dist(home) < CaptureRadius && ownHome {
 				scorer := f.Carrier
 				scoringTeam := 0
 				if f.Team == 1 {

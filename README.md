@@ -81,7 +81,9 @@ Press `S` in the main menu for the settings screen (three tabs):
   collar colour (RGB)
 - **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
   and strength (the burst is also a light source)
-- **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
+- **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720 /
+  1920x1080), window size (1280x720 or 1920x1080), pixel filter (smooth or
+  crisp nearest-neighbour), sharpness (unsharp mask),
   brightness, contrast, saturation, bloom, vignette, scanlines,
   screen shake (0-2x; shake on being hit and a smaller kick when firing)
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
@@ -229,7 +231,9 @@ unchanged).
   YOU HAVE IT) and a hint; the HUD accent is your team colour. A capture
   flashes a big "<TEAM> SCORES!" / "YOUR TEAM SCORES!" banner with a fanfare.
   To score you must run the enemy flag literally into your own flag
-  (within 1.0 unit of your base — touching, not just close).
+  (within 1.0 unit of your base — touching, not just close) **and your own
+  flag must be at home** (classic rule — if your flag is taken or dropped
+  you cannot cap until it returns).
 
 CTF bots play the objective: they grab the enemy flag, run it home, chase
 whoever is carrying their own flag, and fight while doing it.
