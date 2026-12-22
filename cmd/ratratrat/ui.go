@@ -169,6 +169,12 @@ func bar(dst *ebiten.Image, x, y, w, h int, frac float64, fg color.RGBA) {
 
 func drawHUD(g *Game, screen *ebiten.Image) {
 	p := g.Player
+	if p == nil {
+		// player actor is missing (server dropped us; waiting to rejoin)
+		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{8, 7, 16, 200})
+		drawTextCentered(screen, "RECONNECTING...", SCRW/2, SCRH/2-20, 3, color.RGBA{250, 240, 230, 255})
+		return
+	}
 	acc := modeAccent(g.Mode)
 
 	// panels slide out of the way while zoomed (smoothed by zoomAmount)

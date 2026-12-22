@@ -241,6 +241,10 @@ func (a *App) Update() error {
 	// settings overlay in game (pauses offline play while open)
 	if settingsOpen {
 		updateSettingsInput()
+		if netMode && netClient != nil {
+			// keep the server connection alive (and push collar changes)
+			netClient.SendInput(rr.Input{Weapon: -1, Yaw: lastViewYaw, Pitch: lastViewPitch})
+		}
 		if !settingsOpen {
 			// closed: resume capture unless we are still in the pause menu
 			if !paused && ebiten.CursorMode() != ebiten.CursorModeCaptured {
@@ -337,11 +341,18 @@ func openGameSettings() {
 }
 
 // readInput builds one tick of input from keyboard + mouse.
+// lastView remembers the view angles so a missing player actor (e.g. while
+// reconnecting) does not snap the camera back to zero.
+var lastViewYaw, lastViewPitch float64
+
 func readInput(p *Actor) rr.Input {
 	in := rr.Input{Weapon: -1}
 	if p != nil {
 		in.Yaw = p.Yaw
 		in.Pitch = p.Pitch
+	} else {
+		in.Yaw = lastViewYaw
+		in.Pitch = lastViewPitch
 	}
 	if ebiten.CursorMode() == ebiten.CursorModeCaptured {
 		cx, cy := ebiten.CursorPosition()
@@ -359,6 +370,7 @@ func readInput(p *Actor) rr.Input {
 		in.Pitch -= dy * sens
 		in.Pitch = clamp(in.Pitch, -1.5, 1.5)
 	}
+	lastViewYaw, lastViewPitch = in.Yaw, in.Pitch
 	cy_, sy_ := math.Cos(in.Yaw), math.Sin(in.Yaw)
 	var wx, wy float64
 	if keyHeld(&settings, "forward") {
@@ -486,6 +498,8 @@ func updateOffline(g *Game, dt float64) {
 		if p.DashCD > dashWas {
 			playSFX("dash", 0.7)
 		}
+		// collar follows the settings live
+		p.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
 	}
 	g.Update(dt)
 	playEvents(g, g.DrainEvents(), p)

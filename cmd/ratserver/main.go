@@ -25,6 +25,10 @@ type client struct {
 	actor    *rr.Actor
 	collar   [3]byte
 	lastSeen time.Time
+	away     bool
+	awayAt   time.Time
+	frags    int
+	deaths   int
 	input    rr.Input
 	hasInput bool
 	joined   bool
@@ -62,8 +66,9 @@ type inputMsg struct {
 	F     bool    `json:"f"`
 	O     bool    `json:"o"`
 	G     bool    `json:"g"`
-	W     int     `json:"w"`
-	FL    bool    `json:"fl"`
+	W      int     `json:"w"`
+	FL     bool    `json:"fl"`
+	Collar [3]int  `json:"collar"`
 }
 
 func sanitizeName(n string) string {
@@ -169,14 +174,24 @@ func (s *Server) handlePacket(p packet) {
 			fmt.Printf("[+] %s joined  id=%d  %s\n", c.name, c.cid, key)
 		}
 		c.lastSeen = time.Now()
-		c.collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
+		if j.Collar != [3]int{} {
+			c.collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
+		}
+		if c.away {
+			// reconnect: same id, same score
+			c.away = false
+			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
+			c.actor.Collar = c.collar
+			c.actor.Frags = c.frags
+			c.actor.Deaths = c.deaths
+			fmt.Printf("[~] %s reconnected (id=%d)\n", c.name, c.cid)
+		}
 		if c.actor == nil {
 			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
 		}
 		c.actor.Collar = c.collar
 		c.joined = true
-		msg, _ := json.Marshal(map[string]any{"t": "welcome", "id": c.cid, "mode": s.game.Mode})
-		s.conn.WriteToUDP(msg, p.addr)
+		s.sendWelcome(c)
 	case "leave":
 		if c != nil {
 			s.removeClient(key, c, "left")
@@ -191,12 +206,37 @@ func (s *Server) handlePacket(p packet) {
 			return
 		}
 		c.lastSeen = time.Now()
+		if c.away {
+			// packet arrived again after a timeout: bring the player back
+			c.away = false
+			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
+			c.actor.Collar = c.collar
+			c.actor.Frags = c.frags
+			c.actor.Deaths = c.deaths
+			fmt.Printf("[~] %s reconnected (id=%d)\n", c.name, c.cid)
+			s.sendWelcome(c)
+		}
+		if m.Collar != [3]int{} {
+			nc := [3]byte{byte(m.Collar[0]), byte(m.Collar[1]), byte(m.Collar[2])}
+			if nc != c.collar {
+				c.collar = nc
+				if c.actor != nil {
+					c.actor.Collar = nc
+				}
+			}
+		}
 		c.input = rr.Input{
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
 			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W, Flashlight: m.FL,
 		}
 		c.hasInput = true
 	}
+}
+
+// sendWelcome tells a client its id and the current mode.
+func (s *Server) sendWelcome(c *client) {
+	msg, _ := json.Marshal(map[string]any{"t": "welcome", "id": c.cid, "mode": s.game.Mode})
+	s.conn.WriteToUDP(msg, c.addr)
 }
 
 // removeClient drops a client and its actor immediately.
@@ -209,8 +249,23 @@ func (s *Server) removeClient(key string, c *client, why string) {
 func (s *Server) step() {
 	dt := 1.0 / float64(s.cfg.TickRate)
 	for key, c := range s.clients {
-		if time.Since(c.lastSeen) > 5*time.Second {
-			s.removeClient(key, c, "timed out")
+		if !c.away && time.Since(c.lastSeen) > 5*time.Second {
+			// don't drop them: park the client so it can reconnect
+			if c.actor != nil {
+				c.frags = c.actor.Frags
+				c.deaths = c.actor.Deaths
+			}
+			s.game.RemoveActor(c.cid)
+			c.actor = nil
+			c.away = true
+			c.awayAt = time.Now()
+			fmt.Printf("[-] %s timed out (id=%d) — holding slot\n", c.name, c.cid)
+			continue
+		}
+		if c.away {
+			if time.Since(c.awayAt) > 60*time.Second {
+				s.removeClient(key, c, "gave up reconnecting")
+			}
 			continue
 		}
 		if c.actor != nil && c.actor.Alive && c.hasInput {

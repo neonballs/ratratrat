@@ -130,10 +130,26 @@ func (c *NetClient) Interp() float64 {
 	return t
 }
 
+// Stale reports that no snapshot has arrived for a while (server dropped us).
+func (c *NetClient) Stale() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.lastSnapTime.IsZero() {
+		return false
+	}
+	return time.Since(c.lastSnapTime) > 1500*time.Millisecond
+}
+
 func (c *NetClient) SendInput(in rr.Input) {
 	now := time.Now()
 	c.mu.Lock()
 	haveID := c.haveID
+	// if the server went quiet, re-join with the same identity
+	if haveID && !c.lastSnapTime.IsZero() && now.Sub(c.lastSnapTime) > 1500*time.Millisecond {
+		c.haveID = false
+		haveID = false
+		c.lastJoin = time.Now().Add(-time.Second)
+	}
 	c.mu.Unlock()
 	if !haveID {
 		if now.Sub(c.lastJoin) > 200*time.Millisecond {
@@ -152,6 +168,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		"wx": in.WishX, "wy": in.WishY,
 		"j": in.Jump, "d": in.Dash, "f": in.Fire, "o": in.Orb, "g": in.Grenade,
 		"w": in.Weapon, "fl": in.Flashlight,
+		"collar": [3]int{settings.Collar[0], settings.Collar[1], settings.Collar[2]},
 	})
 	c.conn.Write(msg)
 }

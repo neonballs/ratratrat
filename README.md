@@ -186,7 +186,13 @@ Bots pick a class on every spawn and fight at a distance suited to it.
 - Name tags float above every other player's head (hidden behind walls,
   fade with distance; class mode appends the class name).
 - Leaving a game (menu, quit) sends a `leave` packet, so the player drops
-  off the scoreboard immediately. Dropped connections time out after 5s.
+  off the scoreboard immediately.
+- Timeouts hold the player's slot: after 5s of silence the actor is removed
+  but the client record (id, frags, deaths, collar) is kept for 60s. The
+  next input or join packet reattaches the same actor with the same score.
+  The client re-joins automatically if the server goes quiet for 1.5s.
+- The collar colour is sent with every input packet, so changing it in the
+  settings menu updates it live for everyone.
 - Each player's collar colour is sent on join and shown to everyone.
 
 ## Networking
