@@ -37,7 +37,8 @@
     "jump": "Space",
     "left": "A",
     "orb": "F",
-    "right": "D"
+    "right": "D",
+    "slide": "C"
   },
   "presets": {
     "dm": {
@@ -48,7 +49,7 @@
       "flashlight": true,
       "darkness": 1,
       "fog": 0.66875,
-      "classmode": false
+      "classmode": true
     }
   }
 }
