@@ -795,8 +795,8 @@ func renderGame(g *Game) {
 				sx:     float64(SW)/2 + cc.X*cam.Focal*invz,
 				sy:     float64(SH)/2 - cc.Y*cam.Focal*invz,
 				depth:  cc.Z,
-				radius: 6.5,
-				strength: 1.5,
+				radius: 13.0,
+				strength: 1.9,
 				col:    [3]byte{120, 200, 255},
 			})
 		}

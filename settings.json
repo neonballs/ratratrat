@@ -15,10 +15,11 @@
   "vignette": 0.6,
   "scanlines": 0.2833333333333333,
   "flashlight_strength": 0.85,
+  "fisheye": 0,
   "zoom_fov": 65,
   "zoom_speed": 22.979166666666668,
   "zoom_sens": 0.55,
-  "move_fov": 15.916666666666666,
+  "move_fov": 2.916666666666667,
   "controls": {
     "back": "S",
     "dash": "Shift",

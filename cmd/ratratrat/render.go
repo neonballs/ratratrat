@@ -550,6 +550,79 @@ func postProcess() {
 	if bloom > 0.01 {
 		applyBloom(bloom)
 	}
+	if settings.Fisheye > 0.01 {
+		applyFisheye(settings.Fisheye)
+	}
+}
+
+var fisheyeTmp []byte
+
+// applyFisheye warps the frame with a barrel (fisheye) lens distortion.
+// amount 0..1; 0 is identity.
+func applyFisheye(amount float64) {
+	if len(fisheyeTmp) != SW*SH*4 {
+		fisheyeTmp = make([]byte, SW*SH*4)
+	}
+	copy(fisheyeTmp, fb)
+	k := clamp(amount, 0, 1) * 0.55
+	cx := float64(SW) * 0.5
+	cy := float64(SH) * 0.5
+	invW := 1 / cx
+	invH := 1 / cy
+	parallelFor(func(band, bands int) {
+		y0 := band * SH / bands
+		y1 := (band + 1) * SH / bands
+		for y := y0; y < y1; y++ {
+			v := (float64(y) - cy) * invH
+			for x := 0; x < SW; x++ {
+				u := (float64(x) - cx) * invW
+				r2 := u*u + v*v
+				// barrel: sample from closer to the centre so the middle
+				// magnifies and the edges compress
+				s := 1 / (1 + k*r2)
+				su := u*s*float64(cx) + cx
+				sv := v*s*float64(cy) + cy
+				// bilinear sample
+				x0 := int(math.Floor(su))
+				y0i := int(math.Floor(sv))
+				fx := su - float64(x0)
+				fy := sv - float64(y0i)
+				o := (y*SW + x) * 4
+				for c := 0; c < 3; c++ {
+					acc := 0.0
+					for dy := 0; dy < 2; dy++ {
+						for dx := 0; dx < 2; dx++ {
+							px := x0 + dx
+							py := y0i + dy
+							if px < 0 {
+								px = 0
+							}
+							if py < 0 {
+								py = 0
+							}
+							if px >= SW {
+								px = SW - 1
+							}
+							if py >= SH {
+								py = SH - 1
+							}
+							w := (1 - fx)
+							if dx == 1 {
+								w = fx
+							}
+							w *= (1 - fy)
+							if dy == 1 {
+								w = fy
+							}
+							acc += float64(fisheyeTmp[(py*SW+px)*4+c]) * w
+						}
+					}
+					fb[o+c] = clampByte(acc)
+				}
+				fb[o+3] = 255
+			}
+		}
+	})
 }
 
 // flashlightOn is set by the renderer when the local player's torch is lit.
@@ -606,10 +679,15 @@ func applyOrbLights() {
 					continue
 				}
 				// smooth falloff
-				f := 1 - dist2/r2
-				f = f * f
+				// wide, smooth falloff: inverse-square-ish, no hard edge
+				t := dist2 / r2
+				f := 1 / (1 + 8*t*t)
+				f -= 1.0 / 9.0 // reach exactly zero at the rim
+				if f < 0 {
+					f = 0
+				}
 				k := f * L.strength
-				if k <= 0.01 {
+				if k <= 0.004 {
 					continue
 				}
 				o := idx * 4

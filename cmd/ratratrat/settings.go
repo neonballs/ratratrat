@@ -23,6 +23,7 @@ type Settings struct {
 	Vignette   float64 `json:"vignette"`   // 0..1
 	Scanlines  float64 `json:"scanlines"`  // 0..1
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
+	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
 
 	ZoomFOV   float64 `json:"zoom_fov"`   // field of view while zoomed (degrees)
 	ZoomSpeed float64 `json:"zoom_speed"` // zoom in/out transition speed (per second)
@@ -69,6 +70,7 @@ func defaultSettings() Settings {
 		Vignette:    0.6,
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
+		Fisheye:            0,
 		ZoomFOV:            45,
 		ZoomSpeed:          12,
 		ZoomSens:           0.55,

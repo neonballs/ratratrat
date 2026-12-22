@@ -177,6 +177,12 @@ func videoRows() []setRow {
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
+			label: "FISHEYE", lo: 0.0, hi: 1.0,
+			get: func() float64 { return settings.Fisheye },
+			set: func(v float64) { settings.Fisheye = v },
+			disp: fmtF2,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
 			label: "RENDER THREADS", lo: 0, hi: 16,
 			get:  func() float64 { return float64(settings.Threads) },
 			set:  func(v float64) { settings.Threads = int(v + 0.5) },
