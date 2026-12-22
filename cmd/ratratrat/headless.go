@@ -13,13 +13,13 @@ func headlessShot(path string, mode int, frames int) {
 	initFog()
 	buildTextures()
 	rng := rand.New(rand.NewSource(7))
-	g := NewGame(mode, rng)
+	g := newGame(mode, rng)
 	// place player somewhere interesting
 	g.Player.Pos = V3(-10, -14, 0.2)
 	g.Player.Yaw = 0.6
 	g.Player.Pitch = -0.05
 	for i := 0; i < frames; i++ {
-		g.update(1.0 / 60.0)
+		g.Update(1.0 / 60.0)
 	}
 	// freeze the player view for the shot
 	g.Player.Yaw = 0.6
@@ -34,7 +34,7 @@ func headlessShot(path string, mode int, frames int) {
 		g.Player.Pitch = -0.12
 		b.Yaw = g.Player.Yaw + 2.4
 	}
-	g.render()
+	renderGame(g)
 	img := image.NewRGBA(image.Rect(0, 0, SW, SH))
 	for y := 0; y < SH; y++ {
 		for x := 0; x < SW; x++ {

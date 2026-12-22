@@ -1,4 +1,4 @@
-package main
+package ratratrat
 
 import "math"
 
@@ -42,3 +42,9 @@ func sgn(v float64) float64 {
 	}
 	return 0
 }
+
+// Clamp is the exported clamp helper.
+func Clamp(v, lo, hi float64) float64 { return clamp(v, lo, hi) }
+
+// Lerp is the exported lerp helper.
+func Lerp(a, b, t float64) float64 { return lerp(a, b, t) }

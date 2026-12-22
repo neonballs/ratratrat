@@ -239,19 +239,6 @@ func texFlag(seed int64) *Texture {
 
 var textures []*Texture
 
-const (
-	TEX_BRICK = iota
-	TEX_STONE
-	TEX_METAL
-	TEX_TECH
-	TEX_CONCRETE
-	TEX_DIRT
-	TEX_GRASS
-	TEX_HAZARD
-	TEX_FLOOR
-	TEX_FLAG
-)
-
 func buildTextures() {
 	textures = []*Texture{
 		texBrick(1), texStone(2), texMetal(3), texTech(4), texConcrete(5),

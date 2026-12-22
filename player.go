@@ -1,4 +1,4 @@
-package main
+package ratratrat
 
 import "math"
 
@@ -26,7 +26,7 @@ type WeaponDef struct {
 	Spread  float64
 }
 
-var weapons = [NUMW]WeaponDef{
+var Weapons = [NUMW]WeaponDef{
 	{"INSTAGIB", 2.0, 1000, 1, 0.0},
 	{"SHOTGUN", 0.85, 9, 8, 0.09},
 	{"MACHINEGUN", 0.085, 9, 1, 0.035},
@@ -46,9 +46,35 @@ type AIState struct {
 	Alert      float64 // seconds of memory left after losing sight
 	LastPos    Vec3    // last known position of the target
 	Sees       bool
+	React      float64 // seconds left before the bot may fire after acquiring
+}
+
+// Skill is a bot difficulty profile.
+type Skill struct {
+	SightRange float64 // max distance a bot can spot a target
+	FOVCos     float64 // cosine of half the horizontal FOV
+	TurnSpeed  float64 // radians/sec
+	ThinkMin   float64
+	ThinkMax   float64
+	AimCone    float64 // radians of aim error tolerated before firing
+	Reaction   float64 // seconds of delay before firing after spotting
+	DashProb   float64 // per-think chance to dash
+	JumpProb   float64 // per-jump-timer chance to jump
+	StrafeMin  float64
+	StrafeMax  float64
+}
+
+var Skills = [3]Skill{
+	// EASY
+	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, Reaction: 0.70, DashProb: 0.004, JumpProb: 0.30, StrafeMin: 0.9, StrafeMax: 1.8},
+	// NORMAL
+	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, Reaction: 0.30, DashProb: 0.015, JumpProb: 0.45, StrafeMin: 0.6, StrafeMax: 1.4},
+	// HARD
+	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, Reaction: 0.08, DashProb: 0.035, JumpProb: 0.60, StrafeMin: 0.4, StrafeMax: 1.0},
 }
 
 type Actor struct {
+	ID         int
 	Pos, Vel   Vec3
 	Yaw, Pitch float64
 	OnGround   bool
@@ -69,11 +95,16 @@ type Actor struct {
 	AI         AIState
 	HurtFlash  float64
 	Bob        float64
+	NetPrev    Vec3 // previous snapshot position (render interpolation)
+	NetTarget  Vec3 // latest snapshot position
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {
 	return V3(a.Pos.X-PR, a.Pos.Y-PR, a.Pos.Z), V3(a.Pos.X+PR, a.Pos.Y+PR, a.Pos.Z+PH)
 }
+
+// EyePos returns the eye position of the actor.
+func (a *Actor) EyePos() Vec3 { return a.eyePos() }
 
 func (a *Actor) eyePos() Vec3 {
 	return V3(a.Pos.X, a.Pos.Y, a.Pos.Z+EYE)
@@ -173,7 +204,7 @@ func friction(v *Vec3, dt float64) {
 }
 
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
-func stepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
+func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.OnGround {
 		friction(&a.Vel, dt)
 		accelerate(&a.Vel, wishDir, MAXSPD, 10, dt)

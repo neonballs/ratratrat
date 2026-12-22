@@ -1,0 +1,466 @@
+package main
+
+import (
+	"image/color"
+	"math"
+	"math/rand"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	rr "ratratrat"
+)
+
+var (
+	modeMenu     = true
+	gameInst     *Game
+	netClient    *NetClient
+	netMode      = false
+	mouseInit    = false
+	lastMX       = 0
+	lastMY       = 0
+	menuAddr     = "127.0.0.1:27656"
+	menuName     = "PLAYER"
+	menuTeam     = -1 // -1 auto, 0 red, 1 blue
+	menuEdit     = 0  // 0 none, 1 name, 2 address
+	menuStatus   = ""
+	menuStatusT  = 0.0
+	connectTries = 0
+)
+
+func menuSetStatus(s string) {
+	menuStatus = s
+	menuStatusT = 4.0
+}
+
+type App struct{}
+
+func startOffline(mode int) {
+	if netClient != nil {
+		netClient.Close()
+		netClient = nil
+	}
+	gameInst = newGame(mode, rng)
+	netMode = false
+	modeMenu = false
+	ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+	mouseInit = false
+}
+
+func startNet() {
+	nc, err := dialNet(menuAddr, menuName, menuTeam)
+	if err != nil {
+		menuSetStatus("CONNECT FAILED: " + err.Error())
+		return
+	}
+	if netClient != nil {
+		netClient.Close()
+	}
+	netClient = nc
+	netMode = true
+	gameInst = nil
+	modeMenu = false
+	mouseInit = false
+	connectTries = 0
+	ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+}
+
+func backToMenu() {
+	modeMenu = true
+	ebiten.SetCursorMode(ebiten.CursorModeVisible)
+	if netClient != nil {
+		netClient.Close()
+		netClient = nil
+	}
+	netMode = false
+	gameInst = nil
+}
+
+func updateMenuInput(dt float64) {
+	if menuStatusT > 0 {
+		menuStatusT -= dt
+	}
+	if menuEdit != 0 {
+		// text editing
+		chars := ebiten.AppendInputChars(nil)
+		for _, c := range chars {
+			if c >= 32 && c < 127 {
+				if menuEdit == 1 && len(menuName) < 14 {
+					menuName += string(c)
+				}
+				if menuEdit == 2 && len(menuAddr) < 40 {
+					menuAddr += string(c)
+				}
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyBackspace) {
+			if menuEdit == 1 && len(menuName) > 0 {
+				menuName = menuName[:len(menuName)-1]
+			}
+			if menuEdit == 2 && len(menuAddr) > 0 {
+				menuAddr = menuAddr[:len(menuAddr)-1]
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			menuEdit = 0
+		}
+		if menuEdit == 1 && strings.TrimSpace(menuName) == "" {
+			menuName = ""
+		}
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key1) {
+		startOffline(rr.MODE_DM)
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key2) {
+		startOffline(rr.MODE_CTF)
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key3) {
+		startOffline(rr.MODE_WAVES)
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key4) {
+		startNet()
+		return
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if menuConnectHover {
+			startNet()
+			return
+		}
+		if menuHover >= 0 && menuHover < 3 {
+			startOffline([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES}[menuHover])
+			return
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
+		menuEdit = 1
+		if menuName == "PLAYER" {
+			menuName = ""
+		}
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyA) {
+		menuEdit = 2
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyT) {
+		menuTeam++
+		if menuTeam > 1 {
+			menuTeam = -1
+		}
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		ebiten.SetCursorMode(ebiten.CursorModeVisible)
+		panic(ebiten.Termination)
+	}
+}
+
+func (a *App) Update() error {
+	dt := 1.0 / 60.0
+	if modeMenu {
+		uiTime += dt
+		updateMenuInput(dt)
+		return nil
+	}
+	if gameInst == nil {
+		// connecting / waiting for first snapshot
+		if netClient == nil {
+			backToMenu()
+			return nil
+		}
+		netClient.Pump()
+		netClient.SendInput(rr.Input{Weapon: -1}) // sends join until welcomed
+		if s := netClient.Latest(); s != nil {
+			g := rr.NewGameWith(rr.Config{Mode: s.Mode, Bots: 0}, rng)
+			g.NoSim = true
+			g.ApplySnapshot(*s, netClient.ID())
+			g.Player = g.ActorByID(netClient.ID())
+			gameInst = g
+		} else if netClient.Err() != "" {
+			menuSetStatus(netClient.Err())
+			backToMenu()
+			return nil
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			backToMenu()
+		}
+		return nil
+	}
+	g := gameInst
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if ebiten.CursorMode() == ebiten.CursorModeCaptured {
+			ebiten.SetCursorMode(ebiten.CursorModeVisible)
+		} else {
+			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+			mouseInit = false
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+		backToMenu()
+		return nil
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		if netMode {
+			backToMenu()
+		} else {
+			startOffline(g.Mode)
+		}
+		return nil
+	}
+	if netMode {
+		updateNet(g, dt)
+	} else {
+		updateOffline(g, dt)
+	}
+	return nil
+}
+
+// readInput builds one tick of input from keyboard + mouse.
+func readInput(p *Actor) rr.Input {
+	in := rr.Input{Weapon: -1}
+	if p != nil {
+		in.Yaw = p.Yaw
+		in.Pitch = p.Pitch
+	}
+	if ebiten.CursorMode() == ebiten.CursorModeCaptured {
+		cx, cy := ebiten.CursorPosition()
+		if !mouseInit {
+			lastMX, lastMY = cx, cy
+			mouseInit = true
+		}
+		dx := float64(cx - lastMX)
+		dy := float64(cy - lastMY)
+		lastMX, lastMY = cx, cy
+		in.Yaw -= dx * 0.0026
+		in.Pitch -= dy * 0.0026
+		in.Pitch = clamp(in.Pitch, -1.5, 1.5)
+	}
+	cy_, sy_ := math.Cos(in.Yaw), math.Sin(in.Yaw)
+	var wx, wy float64
+	if ebiten.IsKeyPressed(ebiten.KeyW) {
+		wx += cy_
+		wy += sy_
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyS) {
+		wx -= cy_
+		wy -= sy_
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyA) {
+		wx += -sy_
+		wy += cy_
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyD) {
+		wx += sy_
+		wy += -cy_
+	}
+	in.WishX, in.WishY = wx, wy
+	in.Jump = ebiten.IsKeyPressed(ebiten.KeySpace)
+	in.Dash = ebiten.IsKeyPressed(ebiten.KeyShift)
+	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+	in.Orb = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	if inpututil.IsKeyJustPressed(ebiten.Key1) {
+		in.Weapon = W_RAIL
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key2) {
+		in.Weapon = W_SHOTGUN
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key3) {
+		in.Weapon = W_MGUN
+	}
+	return in
+}
+
+func updateOffline(g *Game, dt float64) {
+	p := g.Player
+	in := readInput(p)
+	if p != nil {
+		wasGround := p.OnGround
+		dashWas := p.DashCD
+		g.StepPlayer(p, in, dt)
+		if in.Jump && wasGround {
+			playSFX("jump", 0.45)
+		}
+		if p.OnGround && !wasGround {
+			playSFX("land", 0.35)
+		}
+		if p.DashCD > dashWas {
+			playSFX("dash", 0.7)
+		}
+	}
+	g.Update(dt)
+	playEvents(g.DrainEvents(), p)
+}
+
+func updateNet(g *Game, dt float64) {
+	nc := netClient
+	nc.Pump()
+	p := g.Player
+	in := readInput(p)
+	if p != nil && p.Alive {
+		wasGround := p.OnGround
+		dashWas := p.DashCD
+		g.StepPlayer(p, in, dt)
+		if in.Jump && wasGround {
+			playSFX("jump", 0.45)
+		}
+		if p.OnGround && !wasGround {
+			playSFX("land", 0.35)
+		}
+		if p.DashCD > dashWas {
+			playSFX("dash", 0.7)
+		}
+	}
+	nc.SendInput(in)
+	if s := nc.Latest(); s != nil && s != nc.applied {
+		if s.Mode != g.Mode {
+			// server switched mode -> new map
+			ng := rr.NewGameWith(rr.Config{Mode: s.Mode, Bots: 0}, rng)
+			ng.NoSim = true
+			ng.ApplySnapshot(*s, nc.ID())
+			ng.Player = ng.ActorByID(nc.ID())
+			gameInst = ng
+			g = ng
+			p = g.Player
+			nc.applied = s
+			playEvents(s.Events, p)
+		} else {
+			g.ApplySnapshot(*s, nc.ID())
+			g.Player = g.ActorByID(nc.ID())
+			p = g.Player
+			nc.applied = s
+			playEvents(s.Events, p)
+		}
+	}
+	g.InterpActors(nc.Interp(), nc.ID())
+	g.Update(dt)
+}
+
+// playEvents turns simulation events into sounds, attenuated by distance.
+func playEvents(evs []Event, p *Actor) {
+	for _, e := range evs {
+		vol := 0.8
+		if p != nil {
+			d := p.Pos.Dist(e.Pos)
+			vol = clamp(1-d/70.0, 0, 1)
+			if e.Actor == p.ID {
+				vol = 1.0
+			}
+		}
+		switch e.Kind {
+		case "rail":
+			playSFX("rail", vol*0.8)
+		case "shotgun":
+			playSFX("shotgun", vol*0.9)
+		case "mgun":
+			playSFX("mgun", vol*0.6)
+		case "orb":
+			playSFX("orb", vol*0.5)
+		case "orbhit":
+			playSFX("orbhit", vol*0.9)
+		case "hurt":
+			playSFX("hurt", vol*0.7)
+		case "death":
+			playSFX("death", vol*0.8)
+		case "pickup":
+			playSFX("pickup", vol*0.8)
+		case "wave":
+			playSFX("wave", 0.8)
+		}
+	}
+}
+
+func (a *App) Draw(screen *ebiten.Image) {
+	if modeMenu {
+		drawMenu(screen)
+		return
+	}
+	if gameInst == nil {
+		screen.Fill(color.RGBA{12, 10, 22, 255})
+		drawTextCentered(screen, "CONNECTING TO "+menuAddr, SCRW/2, SCRH/2-10, 2, color.RGBA{230, 230, 245, 255})
+		drawTextCentered(screen, "ESC TO CANCEL", SCRW/2, SCRH/2+30, 1.5, color.RGBA{150, 150, 170, 255})
+		return
+	}
+	g := gameInst
+	renderGame(g)
+	screenImg.WritePixels(fb)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(SCRW)/SW, float64(SCRH)/SH)
+	screen.DrawImage(screenImg, op)
+	drawHUD(g, screen)
+	drawOverlays(screen)
+}
+
+// renderGame draws the world into the software framebuffer.
+func renderGame(g *Game) {
+	clearFrame()
+	p := g.Player
+	if p == nil || g.World == nil {
+		return
+	}
+	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch}
+	if !p.Alive {
+		cam.Pos.Z = p.Pos.Z + 0.5
+	}
+	cam.Setup()
+	for i := range g.World.Boxes {
+		drawBox(cam, g.World.Boxes[i])
+	}
+	for _, a := range g.Actors {
+		if !a.Alive || a == p {
+			continue
+		}
+		drawRat(cam, a, a.HurtFlash > 0)
+		if a.Health < 100 {
+			hx, hy, ok := projectPoint(cam, V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.55))
+			if ok && hx > -20 && hx < SW+20 && hy > -10 && hy < SH+10 {
+				ix, iy := int(hx), int(hy)
+				fillRectFB(ix-12, iy, 24, 3, [3]byte{10, 10, 14})
+				w := int(24 * float64(a.Health) / 100.0)
+				hc := [3]byte{90, 230, 110}
+				if a.Health < 40 {
+					hc = [3]byte{240, 80, 60}
+				}
+				fillRectFB(ix-12, iy, w, 3, hc)
+			}
+		}
+	}
+	if g.Mode == MODE_CTF {
+		for i := 0; i < 2; i++ {
+			f := g.Flags[i]
+			if f == nil {
+				continue
+			}
+			c := [3]byte{230, 60, 60}
+			if i == 1 {
+				c = [3]byte{70, 110, 240}
+			}
+			drawSolidBox(cam, V3(f.Pos.X-0.08, f.Pos.Y-0.08, f.Pos.Z), V3(f.Pos.X+0.08, f.Pos.Y+0.08, f.Pos.Z+2.4), c)
+		}
+	}
+	for _, o := range g.Orbs {
+		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})
+	}
+	for _, pt := range g.Parts {
+		drawSprite(cam, pt.Pos, 0.16, pt.Color)
+	}
+	for _, b := range g.Beams {
+		drawLine3D(cam, b.A, b.B, b.Color)
+	}
+}
+
+func drawSolidBox(cam *Camera, mn, mx Vec3, c [3]byte) {
+	t := solidTex(c)
+	old := textures
+	textures = []*Texture{t}
+	drawBox(cam, Box{Min: mn, Max: mx, Tex: 0})
+	textures = old
+}
+
+var _ = rand.New
+
+func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) { return SCRW, SCRH }

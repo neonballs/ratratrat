@@ -1,0 +1,315 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"math/rand"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	rr "ratratrat"
+)
+
+type client struct {
+	addr     *net.UDPAddr
+	cid      int
+	name     string
+	team     int
+	actor    *rr.Actor
+	lastSeen time.Time
+	input    rr.Input
+	hasInput bool
+	joined   bool
+}
+
+type packet struct {
+	addr *net.UDPAddr
+	data []byte
+}
+
+type Server struct {
+	cfg     Config
+	cfgPath string
+	conn    *net.UDPConn
+	game    *rr.Game
+	clients map[string]*client
+	nextCID int
+	tick    uint64
+	started time.Time
+	packets chan packet
+	console chan string
+	quit    chan struct{}
+	pendEv  []rr.Event
+}
+
+type inputMsg struct {
+	T     string  `json:"t"`
+	Yaw   float64 `json:"yaw"`
+	Pitch float64 `json:"pitch"`
+	WX    float64 `json:"wx"`
+	WY    float64 `json:"wy"`
+	J     bool    `json:"j"`
+	D     bool    `json:"d"`
+	F     bool    `json:"f"`
+	O     bool    `json:"o"`
+	W     int     `json:"w"`
+}
+
+func sanitizeName(n string) string {
+	n = strings.TrimSpace(n)
+	if n == "" {
+		return "PLAYER"
+	}
+	out := make([]rune, 0, len(n))
+	for _, r := range n {
+		if r >= 32 && r < 127 && len(out) < 14 {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return "PLAYER"
+	}
+	return string(out)
+}
+
+func newServer(cfg Config, cfgPath string) *Server {
+	g := rr.NewGameWith(rr.Config{
+		Mode:       modeFromString(cfg.Mode),
+		Bots:       cfg.Bots,
+		Difficulty: diffFromString(cfg.Difficulty),
+		FragLim:    cfg.FragLimit,
+	}, rand.New(rand.NewSource(time.Now().UnixNano())))
+	return &Server{
+		cfg:     cfg,
+		cfgPath: cfgPath,
+		game:    g,
+		clients: map[string]*client{},
+		nextCID: 1000,
+		started: time.Now(),
+		packets: make(chan packet, 1024),
+		console: make(chan string, 32),
+		quit:    make(chan struct{}),
+	}
+}
+
+func (s *Server) readLoop() {
+	buf := make([]byte, 65535)
+	for {
+		n, addr, err := s.conn.ReadFromUDP(buf)
+		if err != nil {
+			select {
+			case <-s.quit:
+				return
+			default:
+			}
+			continue
+		}
+		cp := make([]byte, n)
+		copy(cp, buf[:n])
+		select {
+		case s.packets <- packet{addr, cp}:
+		default:
+		}
+	}
+}
+
+func (s *Server) consoleLoop() {
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 1024*64), 1024*64)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		select {
+		case s.console <- line:
+		case <-s.quit:
+			return
+		}
+	}
+}
+
+func (s *Server) handlePacket(p packet) {
+	key := p.addr.String()
+	c := s.clients[key]
+	var head struct {
+		T string `json:"t"`
+	}
+	if err := json.Unmarshal(p.data, &head); err != nil {
+		return
+	}
+	switch head.T {
+	case "join":
+		var j struct {
+			Name string `json:"name"`
+			Team int    `json:"team"`
+		}
+		json.Unmarshal(p.data, &j)
+		if c == nil {
+			c = &client{addr: p.addr, cid: s.nextCID, name: sanitizeName(j.Name), team: j.Team}
+			s.nextCID++
+			s.clients[key] = c
+			fmt.Printf("[+] %s joined  id=%d  %s\n", c.name, c.cid, key)
+		}
+		c.lastSeen = time.Now()
+		if c.actor == nil {
+			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
+		}
+		c.joined = true
+		msg, _ := json.Marshal(map[string]any{"t": "welcome", "id": c.cid, "mode": s.game.Mode})
+		s.conn.WriteToUDP(msg, p.addr)
+	case "input":
+		if c == nil || !c.joined {
+			return
+		}
+		var m inputMsg
+		if err := json.Unmarshal(p.data, &m); err != nil {
+			return
+		}
+		c.lastSeen = time.Now()
+		c.input = rr.Input{
+			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
+			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Weapon: m.W,
+		}
+		c.hasInput = true
+	}
+}
+
+func (s *Server) step() {
+	dt := 1.0 / float64(s.cfg.TickRate)
+	for key, c := range s.clients {
+		if time.Since(c.lastSeen) > 10*time.Second {
+			s.game.RemoveActor(c.cid)
+			delete(s.clients, key)
+			fmt.Printf("[-] %s timed out\n", c.name)
+			continue
+		}
+		if c.actor != nil && c.actor.Alive && c.hasInput {
+			s.game.StepPlayer(c.actor, c.input, dt)
+		}
+	}
+	s.game.Update(dt)
+	s.tick++
+	ev := s.game.DrainEvents()
+	if len(ev) > 0 {
+		s.pendEv = append(s.pendEv, ev...)
+	}
+	snapEvery := s.cfg.TickRate / s.cfg.SnapRate
+	if snapEvery < 1 {
+		snapEvery = 1
+	}
+	if s.tick%uint64(snapEvery) == 0 {
+		snap := s.game.MakeSnapshot(s.tick, s.pendEv)
+		s.pendEv = nil
+		s.broadcast(snap)
+	}
+}
+
+func (s *Server) broadcast(snap rr.Snapshot) {
+	msg, err := json.Marshal(map[string]any{"t": "snap", "snap": snap})
+	if err != nil {
+		return
+	}
+	for _, c := range s.clients {
+		if c.joined {
+			s.conn.WriteToUDP(msg, c.addr)
+		}
+	}
+}
+
+func (s *Server) rebuild() {
+	g := rr.NewGameWith(rr.Config{
+		Mode:       modeFromString(s.cfg.Mode),
+		Bots:       s.cfg.Bots,
+		Difficulty: diffFromString(s.cfg.Difficulty),
+		FragLim:    s.cfg.FragLimit,
+	}, rand.New(rand.NewSource(time.Now().UnixNano())))
+	for _, c := range s.clients {
+		if c.joined {
+			c.actor = g.AddPlayerID(c.cid, c.name, c.team)
+		}
+	}
+	s.game = g
+	s.pendEv = nil
+}
+
+func main() {
+	cfgPath := flag.String("config", "ratserver.cfg", "path to server config")
+	port := flag.Int("port", 0, "override UDP port")
+	flag.Parse()
+
+	cfg, err := loadConfig(*cfgPath)
+	if err != nil {
+		fmt.Printf("no config at %s — writing defaults\n", *cfgPath)
+		cfg = defaultConfig()
+		cfg.Save(*cfgPath)
+	}
+	if *port != 0 {
+		cfg.Port = *port
+	}
+	if cfg.TickRate < 10 {
+		cfg.TickRate = 60
+	}
+	if cfg.SnapRate < 1 {
+		cfg.SnapRate = 20
+	}
+	if cfg.SnapRate > cfg.TickRate {
+		cfg.SnapRate = cfg.TickRate
+	}
+
+	s := newServer(cfg, *cfgPath)
+
+	addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", cfg.Port))
+	if err != nil {
+		fmt.Println("bad address:", err)
+		os.Exit(1)
+	}
+	conn, err := net.ListenUDP("udp", addr)
+	if err != nil {
+		fmt.Println("listen failed:", err)
+		os.Exit(1)
+	}
+	s.conn = conn
+	defer conn.Close()
+
+	go s.readLoop()
+	go s.consoleLoop()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+
+	fmt.Printf("==============================================\n")
+	fmt.Printf("  %s\n", cfg.Hostname)
+	fmt.Printf("  ratratrat server on udp :%d\n", cfg.Port)
+	fmt.Printf("  mode=%s  bots=%d (%s)  fraglimit=%d  tick=%dHz snap=%dHz\n",
+		cfg.Mode, cfg.Bots, cfg.Difficulty, cfg.FragLimit, cfg.TickRate, cfg.SnapRate)
+	fmt.Printf("  type 'help' for console commands\n")
+	fmt.Printf("==============================================\n")
+
+	ticker := time.NewTicker(time.Second / time.Duration(cfg.TickRate))
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-sig:
+			fmt.Println("\nshutting down")
+			close(s.quit)
+			return
+		case p := <-s.packets:
+			s.handlePacket(p)
+		case line := <-s.console:
+			if s.handleConsole(line) {
+				close(s.quit)
+				return
+			}
+		case <-ticker.C:
+			s.step()
+		}
+	}
+}

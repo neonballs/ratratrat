@@ -1,25 +1,26 @@
-package main
+package ratratrat
 
 import "math"
 
 // botCanSee reports whether b has line of sight to t (range + facing cone + LOS).
 func (g *Game) botCanSee(b, t *Actor) bool {
+	sk := Skills[g.Difficulty]
 	o := b.eyePos()
 	tp := t.eyePos()
 	d := tp.Sub(o)
 	dist := d.Len()
-	if dist > 40 {
+	if dist > sk.SightRange {
 		return false
 	}
 	if dist < 1e-4 {
 		return true
 	}
 	dir := d.Mul(1 / dist)
-	// horizontal field of view (~120 degrees total), but very close targets are always noticed
+	// horizontal field of view, but very close targets are always noticed
 	if dist > 5 {
 		hf := V3(math.Cos(b.Yaw), math.Sin(b.Yaw), 0)
 		hd := V3(d.X, d.Y, 0)
-		if hd.Len() > 0.01 && hf.Dot(hd.Norm()) < math.Cos(1.05) {
+		if hd.Len() > 0.01 && hf.Dot(hd.Norm()) < sk.FOVCos {
 			return false
 		}
 	}
@@ -37,7 +38,7 @@ func (g *Game) botValidTarget(b, a *Actor) bool {
 	}
 	switch g.Mode {
 	case MODE_WAVES:
-		return a == g.Player // rats only hunt the player
+		return !a.IsBot // rats hunt humans only
 	case MODE_CTF:
 		return a.Team != b.Team
 	}
@@ -45,19 +46,16 @@ func (g *Game) botValidTarget(b, a *Actor) bool {
 }
 
 func (g *Game) updateBot(b *Actor, dt float64) {
-	if !b.Alive {
-		b.Respawn -= dt
-		if b.Respawn <= 0 {
-			g.respawn(b)
-		}
-		return
-	}
+	sk := Skills[g.Difficulty]
 	if b.AI.Alert > 0 {
 		b.AI.Alert -= dt
 	}
+	if b.AI.React > 0 {
+		b.AI.React -= dt
+	}
 	b.AI.Think -= dt
 	if b.AI.Think <= 0 {
-		b.AI.Think = 0.2 + g.Rng.Float64()*0.2
+		b.AI.Think = sk.ThinkMin + g.Rng.Float64()*(sk.ThinkMax-sk.ThinkMin)
 
 		// --- perception: pick the nearest target we can actually see ---
 		var best *Actor
@@ -76,23 +74,20 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			}
 		}
 		if best != nil {
-			b.AI.Target = -1
-			for i, a := range g.Actors {
-				if a == best {
-					b.AI.Target = i
-				}
+			if b.AI.Target != best.ID {
+				b.AI.React = sk.Reaction
 			}
+			b.AI.Target = best.ID
 			b.AI.Alert = 3.0
 			b.AI.LastPos = best.Pos
 			b.AI.WanderTime = 0 // interrupt wandering
 		} else if b.AI.Alert <= 0 {
-			// lost them: forget
-			b.AI.Target = -1
+			b.AI.Target = 0
 		}
 
-		b.AI.StrafeTime -= 0.2
+		b.AI.StrafeTime -= sk.ThinkMin
 		if b.AI.StrafeTime <= 0 {
-			b.AI.StrafeTime = 0.6 + g.Rng.Float64()*1.2
+			b.AI.StrafeTime = sk.StrafeMin + g.Rng.Float64()*(sk.StrafeMax-sk.StrafeMin)
 			b.AI.StrafeDir = 1
 			if g.Rng.Intn(2) == 0 {
 				b.AI.StrafeDir = -1
@@ -113,14 +108,13 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		if b.AI.WanderTime <= 0 {
 			b.AI.WanderTime = 2.5 + g.Rng.Float64()*3.0
 			sp := g.World.Spawns[g.Rng.Intn(len(g.World.Spawns))]
-			// nudge the waypoint so they don't all stack on spawn points
 			b.AI.Wander = sp.Add(V3((g.Rng.Float64()-0.5)*10, (g.Rng.Float64()-0.5)*10, 0))
 		}
 	}
 
 	var tgt *Actor
-	if b.AI.Target >= 0 && b.AI.Target < len(g.Actors) {
-		if t := g.Actors[b.AI.Target]; t.Alive && g.botValidTarget(b, t) {
+	if b.AI.Target != 0 {
+		if t := g.ActorByID(b.AI.Target); t != nil && t.Alive && g.botValidTarget(b, t) {
 			tgt = t
 		}
 	}
@@ -142,12 +136,10 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		dist = math.Hypot(to.X, to.Y)
 		chasing = true
 	} else if b.AI.Alert > 0 && tgt != nil {
-		// hunt the last known position
 		to = b.AI.LastPos.Sub(b.Pos)
 		dist = math.Hypot(to.X, to.Y)
 		chasing = dist > 3
 	} else {
-		// wander toward a waypoint
 		to = b.AI.Wander.Sub(b.Pos)
 		dist = math.Hypot(to.X, to.Y)
 		chasing = dist > 2
@@ -163,14 +155,13 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	for dy < -math.Pi {
 		dy += 2 * math.Pi
 	}
-	b.Yaw += clamp(dy, -5*dt, 5*dt)
+	b.Yaw += clamp(dy, -sk.TurnSpeed*dt, sk.TurnSpeed*dt)
 	aimPitch := 0.0
 	if sees && tgt != nil {
 		aimPitch = math.Atan2(tgt.eyePos().Z-b.eyePos().Z, math.Hypot(to.X, to.Y))
 	}
-	b.Pitch += clamp(aimPitch-b.Pitch, -4*dt, 4*dt)
+	b.Pitch += clamp(aimPitch-b.Pitch, -sk.TurnSpeed*dt, sk.TurnSpeed*dt)
 
-	// wish direction: advance + strafe
 	fwd := V3(math.Cos(b.Yaw), math.Sin(b.Yaw), 0)
 	right := V3(math.Sin(b.Yaw), -math.Cos(b.Yaw), 0)
 	var wish Vec3
@@ -183,29 +174,28 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
 	}
-	// occasional jump + dash (only while engaged)
 	b.AI.JumpTimer -= dt
 	jump := false
 	if b.AI.JumpTimer <= 0 {
 		b.AI.JumpTimer = 0.8 + g.Rng.Float64()*1.8
-		jump = g.Rng.Float64() < 0.45
+		jump = g.Rng.Float64() < sk.JumpProb
 	}
-	stepActor(b, g.World, wish, jump, dt)
-	if b.DashCD <= 0 && sees && dist > 12 && g.Rng.Float64() < 0.02 {
+	StepActor(b, g.World, wish, jump, dt)
+	if b.DashCD <= 0 && sees && dist > 12 && g.Rng.Float64() < sk.DashProb {
 		b.Vel = b.Vel.Add(fwd.Mul(17))
 		b.DashCD = 1.0
 	}
 
-	// shoot only when we actually see the target and are roughly aimed at it
-	if sees && tgt != nil {
+	// shoot only when we actually see the target, have reacted, and are roughly aimed
+	if sees && tgt != nil && b.AI.React <= 0 {
 		aim := b.aimDir()
 		o := b.eyePos()
 		tp := tgt.eyePos()
 		d := tp.Sub(o)
 		dl := d.Len()
-		if dl > 1e-3 && dl < 45 {
+		if dl > 1e-3 && dl < sk.SightRange+12 {
 			ang := math.Acos(clamp(aim.Dot(d.Mul(1/dl)), -1, 1))
-			if ang < 0.35 {
+			if ang < sk.AimCone {
 				g.fireWeapon(b)
 			}
 		}
@@ -232,7 +222,6 @@ func (g *Game) updateFlags(dt float64) {
 				home = g.World.BluBase
 			}
 			if f.Carrier.Pos.Dist(home) < 4 {
-				// captured
 				scorer := f.Carrier
 				if f.Team == 1 {
 					g.Scores[0]++
@@ -254,7 +243,6 @@ func (g *Game) updateFlags(dt float64) {
 			}
 			continue
 		}
-		// pickup
 		for _, a := range g.Actors {
 			if !a.Alive || a.Carrying != 0 {
 				continue
@@ -270,11 +258,9 @@ func (g *Game) updateFlags(dt float64) {
 				} else {
 					a.Carrying = 2
 				}
+				g.emit("pickup", a.Pos, a.ID)
 				if a == g.Player {
 					g.setMsg("FLAG TAKEN")
-					playSFX("pickup", 0.8)
-				} else {
-					g.sfxAt("pickup", a.Pos, 0.5)
 				}
 				break
 			}
@@ -307,10 +293,17 @@ func (g *Game) updateWaves(dt float64) {
 		return
 	}
 	alive := 0
+	humans := 0
 	for _, a := range g.Actors {
 		if a.IsBot && a.Alive {
 			alive++
 		}
+		if !a.IsBot {
+			humans++
+		}
+	}
+	if humans == 0 {
+		return
 	}
 	if alive == 0 {
 		g.WaveT -= dt
@@ -322,26 +315,32 @@ func (g *Game) updateWaves(dt float64) {
 			}
 			for i := 0; i < n; i++ {
 				b := g.addBot(-1)
-				// stagger spawns by pushing them far
 				s := g.World.Spawns[g.Rng.Intn(len(g.World.Spawns))]
 				b.Pos = s
 				b.Weapon = g.Rng.Intn(NUMW)
 			}
-			g.setMsg("WAVE " + itoa(g.Wave))
-			playSFX("wave", 0.8)
+			g.setMsg("WAVE " + Itoa(g.Wave))
+			g.emit("wave", Vec3{}, 0)
 			g.WaveT = 3.0
 		}
 	}
 }
 
-func itoa(n int) string {
+func Itoa(n int) string {
 	if n == 0 {
 		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
 	}
 	s := ""
 	for n > 0 {
 		s = string(rune('0'+n%10)) + s
 		n /= 10
+	}
+	if neg {
+		s = "-" + s
 	}
 	return s
 }

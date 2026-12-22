@@ -1,4 +1,4 @@
-package main
+package ratratrat
 
 import (
 	"math"
@@ -8,6 +8,13 @@ import (
 type FeedMsg struct {
 	Text string
 	Life float64
+}
+
+// Event is a short-lived gameplay notification (used for sound + effects).
+type Event struct {
+	Kind  string
+	Pos   Vec3
+	Actor int
 }
 
 type Orb struct {
@@ -44,39 +51,50 @@ const (
 	MODE_WAVES
 )
 
-type Game struct {
-	World   *World
-	Actors  []*Actor
-	Player  *Actor
-	Mode    int
-	Orbs    []*Orb
-	Beams   []*Beam
-	Parts   []*Particle
-	Flags   [2]*Flag
-	Time    float64
-	Wave    int
-	WaveT   float64
-	FragLim int
-	Winner  string
-	Over    bool
-	Bots    int
-	Scores  [2]int
-	HitMark float64
-	Feed    []FeedMsg
-	Msg     string
-	MsgT    float64
-	Rng     *rand.Rand
+const (
+	DIFF_EASY = iota
+	DIFF_NORMAL
+	DIFF_HARD
+)
+
+// Config describes how a game is created.
+type Config struct {
+	Mode       int
+	Bots       int
+	Difficulty int
+	FragLim    int
 }
 
-func (g *Game) sfxAt(name string, p Vec3, base float64) {
-	if g.Player == nil {
-		return
-	}
-	d := g.Player.Pos.Dist(p)
-	v := base * clamp(1-d/70.0, 0, 1)
-	if v > 0.01 {
-		playSFX(name, v)
-	}
+type Game struct {
+	World      *World
+	Actors     []*Actor
+	Player     *Actor // local player (offline play only; nil on a server)
+	Mode       int
+	Orbs       []*Orb
+	Beams      []*Beam
+	Parts      []*Particle
+	Flags      [2]*Flag
+	Time       float64
+	Wave       int
+	WaveT      float64
+	FragLim    int
+	Winner     string
+	Over       bool
+	Bots       int
+	Scores     [2]int
+	HitMark    float64
+	Feed       []FeedMsg
+	Msg        string
+	MsgT       float64
+	Rng        *rand.Rand
+	Events     []Event
+	Difficulty int
+	NextID     int
+	NoSim      bool // client view: skip bot AI / world simulation
+}
+
+func (g *Game) emit(kind string, p Vec3, actor int) {
+	g.Events = append(g.Events, Event{Kind: kind, Pos: p, Actor: actor})
 }
 
 func (g *Game) setMsg(s string) {
@@ -84,37 +102,55 @@ func (g *Game) setMsg(s string) {
 	g.MsgT = 2.5
 }
 
-func NewGame(mode int, rng *rand.Rand) *Game {
-	g := &Game{Mode: mode, Rng: rng, FragLim: 15}
+func newBaseGame(mode int, rng *rand.Rand) *Game {
+	g := &Game{Mode: mode, Rng: rng, FragLim: 15, Difficulty: DIFF_NORMAL, NextID: 1}
 	switch mode {
-	case MODE_DM:
-		g.World = mapArena()
-		g.Bots = 7
 	case MODE_CTF:
 		g.World = mapCTF()
-		g.Bots = 7
-	case MODE_WAVES:
-		g.World = mapWaves()
-		g.Bots = 0
-	}
-	p := &Actor{IsBot: false, Name: "YOU", Color: [3]byte{80, 200, 120}, Alive: true, Health: 100}
-	g.Player = p
-	g.Actors = append(g.Actors, p)
-	g.spawnAt(p, g.World.Spawns[0])
-	if mode == MODE_CTF {
-		p.Team = 0
 		g.Flags[0] = &Flag{Pos: g.World.RedBase, AtBase: true, Team: 0}
 		g.Flags[1] = &Flag{Pos: g.World.BluBase, AtBase: true, Team: 1}
+	case MODE_WAVES:
+		g.World = mapWaves()
+		g.WaveT = 2.0
+	default:
+		g.World = mapArena()
+	}
+	return g
+}
+
+// NewGame builds an offline single-player game (local player + bots).
+func NewGame(mode int, rng *rand.Rand) *Game {
+	g := newBaseGame(mode, rng)
+	g.Difficulty = DIFF_NORMAL
+	p := g.AddPlayer("YOU", 0)
+	p.Color = [3]byte{80, 200, 120}
+	g.Player = p
+	g.Bots = 7
+	if mode == MODE_CTF {
 		for i := 0; i < g.Bots; i++ {
-			g.addBot(i%2)
+			g.AddBot(i % 2)
 		}
 	} else if mode == MODE_DM {
 		for i := 0; i < g.Bots; i++ {
-			g.addBot(-1)
+			g.AddBot(-1)
 		}
-	} else {
-		g.Wave = 0
-		g.WaveT = 2.0
+	}
+	return g
+}
+
+// NewGameWith builds a headless/server game with no local player.
+func NewGameWith(cfg Config, rng *rand.Rand) *Game {
+	g := newBaseGame(cfg.Mode, rng)
+	g.Difficulty = cfg.Difficulty
+	if cfg.FragLim > 0 {
+		g.FragLim = cfg.FragLim
+	}
+	for i := 0; i < cfg.Bots; i++ {
+		if cfg.Mode == MODE_CTF {
+			g.AddBot(i % 2)
+		} else {
+			g.AddBot(-1)
+		}
 	}
 	return g
 }
@@ -124,8 +160,93 @@ var botColors = [][3]byte{
 	{70, 200, 200}, {230, 120, 60}, {150, 220, 90}, {240, 240, 240},
 }
 
+// AddPlayer creates a human-controlled actor and spawns it.
+func (g *Game) AddPlayer(name string, team int) *Actor {
+	id := g.NextID
+	g.NextID++
+	return g.AddPlayerID(id, name, team)
+}
+
+// AddPlayerID creates a human actor with a caller-chosen ID (servers use a
+// stable client ID so it survives round restarts).
+func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
+	if name == "" {
+		name = "PLAYER"
+	}
+	if g.Mode == MODE_CTF && (team < 0 || team > 1) {
+		red, blue := 0, 0
+		for _, a := range g.Actors {
+			if a.Team == 0 {
+				red++
+			} else if a.Team == 1 {
+				blue++
+			}
+		}
+		if red <= blue {
+			team = 0
+		} else {
+			team = 1
+		}
+	}
+	if g.Mode != MODE_CTF {
+		team = -1
+	}
+	a := &Actor{
+		ID:    id,
+		Name:  name,
+		Team:  team,
+		Color: botColors[g.Rng.Intn(len(botColors))],
+	}
+	g.Actors = append(g.Actors, a)
+	g.spawnAt(a, g.pickSpawn(a))
+	return a
+}
+
+// RemoveBots deletes up to n bots (n < 0 removes them all). Returns how many.
+func (g *Game) RemoveBots(n int) int {
+	removed := 0
+	out := g.Actors[:0]
+	for _, a := range g.Actors {
+		if a.IsBot && (n < 0 || removed < n) {
+			removed++
+			continue
+		}
+		out = append(out, a)
+	}
+	g.Actors = out
+	return removed
+}
+
+// Say broadcasts a message to all players.
+func (g *Game) Say(s string) {
+	g.setMsg(s)
+}
+
+// RemoveActor deletes an actor by ID (used when a player disconnects).
+func (g *Game) RemoveActor(id int) bool {
+	for i, a := range g.Actors {
+		if a.ID == id {
+			if a.Carrying != 0 {
+				g.dropFlag(a)
+			}
+			g.Actors = append(g.Actors[:i], g.Actors[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Game) ActorByID(id int) *Actor {
+	for _, a := range g.Actors {
+		if a.ID == id {
+			return a
+		}
+	}
+	return nil
+}
+
 func (g *Game) addBot(team int) *Actor {
-	names := []string{"REX", "MOTH", "VOID", "KILO", "ZED", "RUST", "HALO", "BRICK"}
+	names := []string{"REX", "MOTH", "VOID", "KILO", "ZED", "RUST", "HALO", "BRICK", "SLAG", "PEST"}
 	used := map[string]bool{}
 	for _, o := range g.Actors {
 		used[o.Name] = true
@@ -138,15 +259,64 @@ func (g *Game) addBot(team int) *Actor {
 			break
 		}
 	}
-	b := &Actor{
-		IsBot: true, Alive: true, Health: 100,
-		Name:  pick,
-		Color: botColors[g.Rng.Intn(len(botColors))],
-		Team:  team,
+	if g.Mode == MODE_CTF && (team < 0 || team > 1) {
+		red, blue := 0, 0
+		for _, a := range g.Actors {
+			if a.Team == 0 {
+				red++
+			} else {
+				blue++
+			}
+		}
+		if red <= blue {
+			team = 0
+		} else {
+			team = 1
+		}
 	}
+	b := &Actor{
+		ID:     g.NextID,
+		IsBot:  true,
+		Alive:  true,
+		Health: 100,
+		Name:   pick,
+		Color:  botColors[g.Rng.Intn(len(botColors))],
+		Team:   team,
+	}
+	g.NextID++
 	g.Actors = append(g.Actors, b)
 	g.spawnAt(b, g.pickSpawn(b))
 	return b
+}
+
+// AddBot is the exported version used by the server console.
+func (g *Game) AddBot(team int) *Actor {
+	return g.addBot(team)
+}
+
+// SetDifficulty changes the difficulty of all existing bots.
+func (g *Game) SetDifficulty(d int) {
+	if d < 0 || d > 2 {
+		return
+	}
+	g.Difficulty = d
+}
+
+// SetTeam moves an actor to a team (CTF only).
+func (g *Game) SetTeam(id, team int) bool {
+	a := g.ActorByID(id)
+	if a == nil {
+		return false
+	}
+	if g.Mode != MODE_CTF {
+		return false
+	}
+	if a.Carrying != 0 {
+		g.dropFlag(a)
+	}
+	a.Team = team
+	g.spawnAt(a, g.pickSpawn(a))
+	return true
 }
 
 func (g *Game) pickSpawn(a *Actor) Vec3 {
@@ -201,11 +371,7 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	}
 	t.Health -= dmg
 	t.HurtFlash = 0.25
-	if t == g.Player {
-		playSFX("hurt", 0.8)
-	} else {
-		g.sfxAt("hurt", t.Pos, 0.5)
-	}
+	g.emit("hurt", t.Pos, t.ID)
 	if t.Health <= 0 {
 		t.Health = 0
 		t.Alive = false
@@ -215,18 +381,16 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 			by.Frags++
 			g.Feed = append(g.Feed, FeedMsg{Text: by.Name + "  >>  " + t.Name, Life: 4.0})
 		}
+		g.emit("death", t.Pos, t.ID)
 		if t.Carrying != 0 {
 			g.dropFlag(t)
 		}
-		if g.Mode == MODE_DM && by == g.Player && by.Frags >= g.FragLim {
+		if g.Mode == MODE_DM && by != nil && by != t && by.Frags >= g.FragLim {
 			g.Over = true
-			g.Winner = "YOU WIN"
+			g.Winner = by.Name + " WINS"
 		}
 		if t == g.Player {
 			g.setMsg("YOU DIED")
-			playSFX("death", 0.9)
-		} else {
-			g.sfxAt("death", t.Pos, 0.6)
 		}
 	}
 }
@@ -248,11 +412,10 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 		if g.Mode == MODE_CTF && a.Team == shooter.Team {
 			continue
 		}
-		if g.Mode == MODE_WAVES && shooter.IsBot && a != g.Player {
+		if g.Mode == MODE_WAVES && shooter.IsBot && a.IsBot {
 			continue // rats don't shoot each other
 		}
 		mn, mx := a.aabb()
-		// expand a little for generous hitbox
 		mn = mn.Sub(V3(0.12, 0.12, 0))
 		mx = mx.Add(V3(0.12, 0.12, 0))
 		t, _, ok := rayBox(o, dir, Box{Min: mn, Max: mx}, bestT)
@@ -302,22 +465,21 @@ func (g *Game) fireWeapon(a *Actor) {
 	if a.Cool[a.Weapon] > 0 {
 		return
 	}
-	w := &weapons[a.Weapon]
+	w := &Weapons[a.Weapon]
 	a.Cool[a.Weapon] = w.CD
 	switch a.Weapon {
 	case W_RAIL:
-		g.sfxAt("rail", a.Pos, 0.8)
+		g.emit("rail", a.Pos, a.ID)
 	case W_SHOTGUN:
-		g.sfxAt("shotgun", a.Pos, 0.9)
+		g.emit("shotgun", a.Pos, a.ID)
 	case W_MGUN:
-		g.sfxAt("mgun", a.Pos, 0.6)
+		g.emit("mgun", a.Pos, a.ID)
 	}
 	dir := a.aimDir()
 	if a.Weapon == W_RAIL {
 		g.hitscan(a, dir, w.Damage, w)
 		return
 	}
-	hitAny := false
 	for i := 0; i < w.Pellets; i++ {
 		d := dir
 		if w.Spread > 0 {
@@ -327,11 +489,8 @@ func (g *Game) fireWeapon(a *Actor) {
 				dir.Z+(g.Rng.Float64()-0.5)*w.Spread*2,
 			).Norm()
 		}
-		if g.hitscan(a, d, w.Damage, nil) {
-			hitAny = true
-		}
+		g.hitscan(a, d, w.Damage, nil)
 	}
-	_ = hitAny
 }
 
 func (g *Game) fireOrb(a *Actor) {
@@ -339,7 +498,7 @@ func (g *Game) fireOrb(a *Actor) {
 		return
 	}
 	a.OrbCD = 0.55
-	playSFX("orb", 0.5)
+	g.emit("orb", a.Pos, a.ID)
 	d := a.aimDir()
 	g.Orbs = append(g.Orbs, &Orb{
 		Pos:   a.eyePos().Add(d.Mul(0.6)),
@@ -351,14 +510,13 @@ func (g *Game) fireOrb(a *Actor) {
 
 // orbImpact applies a radial push (no damage) away from the impact point.
 func (g *Game) orbImpact(p Vec3) {
-	g.sfxAt("orbhit", p, 0.9)
+	g.emit("orbhit", p, 0)
 	g.sparks(p, 14)
 	g.beam(p, p.Add(V3(0, 0, 0.2)), [3]byte{120, 200, 255}, 0.2)
 	for _, a := range g.Actors {
 		if !a.Alive {
 			continue
 		}
-		// closest point on actor AABB to impact
 		mn, mx := a.aabb()
 		cp := V3(clamp(p.X, mn.X, mx.X), clamp(p.Y, mn.Y, mx.Y), clamp(p.Z, mn.Z, mx.Z))
 		d := cp.Sub(p)
@@ -367,16 +525,12 @@ func (g *Game) orbImpact(p Vec3) {
 			continue
 		}
 		dir := d.Norm()
-		// stronger the closer you are
 		strength := 20.0 * (1.0 - dist/11.0)
 		strength = math.Max(strength, 2.0)
-		// upward bias so you actually launch
 		dir.Z = math.Max(dir.Z, 0.35)
 		dir = dir.Norm()
 		a.Vel = a.Vel.Add(dir.Mul(strength))
-		if a == g.Player {
-			a.OnGround = false
-		}
+		a.OnGround = false
 	}
 }
 
@@ -403,4 +557,116 @@ func (g *Game) updateOrbs(dt float64) {
 		n = append(n, o)
 	}
 	g.Orbs = n
+}
+
+// StepPlayer applies one tick of human input to an actor.
+func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
+	if !a.Alive {
+		return
+	}
+	a.Yaw = in.Yaw
+	a.Pitch = clamp(in.Pitch, -1.5, 1.5)
+	if in.Weapon >= 0 && in.Weapon < NUMW {
+		a.Weapon = in.Weapon
+	}
+	wish := V3(in.WishX, in.WishY, 0)
+	if wish.Len() > 0.01 {
+		wish = wish.Norm()
+	}
+	StepActor(a, g.World, wish, in.Jump, dt)
+	if in.Dash && a.DashCD <= 0 {
+		f := a.facing()
+		a.Vel = a.Vel.Add(f.Mul(19))
+		if a.Vel.Z < 1.2 {
+			a.Vel.Z = 1.2
+		}
+		a.DashCD = 0.75
+		a.OnGround = false
+	}
+	if in.Fire {
+		g.fireWeapon(a)
+	}
+	if in.Orb {
+		g.fireOrb(a)
+	}
+}
+
+// Update advances the world: respawns, timers, bots, orbs, flags, waves, effects.
+// Human player movement is applied separately (StepPlayer) before calling this.
+func (g *Game) Update(dt float64) {
+	g.Time += dt
+	if g.MsgT > 0 {
+		g.MsgT -= dt
+	}
+	if g.HitMark > 0 {
+		g.HitMark -= dt
+	}
+	nf := g.Feed[:0]
+	for _, f := range g.Feed {
+		f.Life -= dt
+		if f.Life > 0 {
+			nf = append(nf, f)
+		}
+	}
+	g.Feed = nf
+	for _, a := range g.Actors {
+		for i := range a.Cool {
+			if a.Cool[i] > 0 {
+				a.Cool[i] -= dt
+			}
+		}
+		if a.OrbCD > 0 {
+			a.OrbCD -= dt
+		}
+		if a.DashCD > 0 {
+			a.DashCD -= dt
+		}
+		if a.HurtFlash > 0 {
+			a.HurtFlash -= dt
+		}
+		if !a.Alive && !g.NoSim {
+			a.Respawn -= dt
+			if a.Respawn <= 0 {
+				g.respawn(a)
+			}
+		}
+	}
+	if !g.NoSim {
+		for _, a := range g.Actors {
+			if a.IsBot && a.Alive {
+				g.updateBot(a, dt)
+			}
+		}
+		g.updateOrbs(dt)
+		g.updateFlags(dt)
+		g.updateWaves(dt)
+	}
+	nb := g.Beams[:0]
+	for _, b := range g.Beams {
+		b.Life -= dt
+		if b.Life > 0 {
+			nb = append(nb, b)
+		}
+	}
+	g.Beams = nb
+	np := g.Parts[:0]
+	for _, pt := range g.Parts {
+		pt.Life -= dt
+		pt.Vel.Z -= 14 * dt
+		pt.Pos = pt.Pos.Add(pt.Vel.Mul(dt))
+		if pt.Life > 0 {
+			np = append(np, pt)
+		}
+	}
+	g.Parts = np
+}
+
+// DrainEvents returns and clears the pending event queue.
+func (g *Game) DrainEvents() []Event {
+	if len(g.Events) == 0 {
+		return nil
+	}
+	ev := g.Events
+	g.Events = nil
+	return ev
 }

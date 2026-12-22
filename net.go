@@ -1,0 +1,221 @@
+package ratratrat
+
+// Input is one tick of client input sent to the server.
+type Input struct {
+	Yaw, Pitch   float64
+	WishX, WishY float64
+	Jump, Dash   bool
+	Fire, Orb    bool
+	Weapon       int
+}
+
+// ActorState is one actor inside a snapshot.
+type ActorState struct {
+	ID        int
+	Pos       [3]float64
+	Vel       [3]float64
+	Yaw       float64
+	Pitch     float64
+	Health    int
+	Alive     bool
+	Weapon    int
+	Team      int
+	Frags     int
+	Deaths    int
+	Carrying  int
+	HurtFlash float64
+	Name      string
+	Color     [3]byte
+	IsBot     bool
+}
+
+type OrbState struct {
+	Pos [3]float64
+}
+
+type FlagState struct {
+	Pos     [3]float64
+	AtBase  bool
+	Carrier int
+	Team    int
+}
+
+// Snapshot is the full authoritative world state sent to clients.
+type Snapshot struct {
+	Tick    uint64
+	Mode    int
+	Time    float64
+	Wave    int
+	FragLim int
+	Winner  string
+	Over    bool
+	Scores  [2]int
+	Actors  []ActorState
+	Orbs    []OrbState
+	Flags   [2]FlagState
+	Events  []Event
+	Msg     string
+	MsgT    float64
+	Feed    []FeedMsg
+}
+
+// MakeSnapshot captures the current world state.
+func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
+	s := Snapshot{
+		Tick:    tick,
+		Mode:    g.Mode,
+		Time:    g.Time,
+		Wave:    g.Wave,
+		FragLim: g.FragLim,
+		Winner:  g.Winner,
+		Over:    g.Over,
+		Scores:  g.Scores,
+		Events:  events,
+		Msg:     g.Msg,
+		MsgT:    g.MsgT,
+		Feed:    g.Feed,
+	}
+	for _, a := range g.Actors {
+		s.Actors = append(s.Actors, ActorState{
+			ID:        a.ID,
+			Pos:       [3]float64{a.Pos.X, a.Pos.Y, a.Pos.Z},
+			Vel:       [3]float64{a.Vel.X, a.Vel.Y, a.Vel.Z},
+			Yaw:       a.Yaw,
+			Pitch:     a.Pitch,
+			Health:    a.Health,
+			Alive:     a.Alive,
+			Weapon:    a.Weapon,
+			Team:      a.Team,
+			Frags:     a.Frags,
+			Deaths:    a.Deaths,
+			Carrying:  a.Carrying,
+			HurtFlash: a.HurtFlash,
+			Name:      a.Name,
+			Color:     a.Color,
+			IsBot:     a.IsBot,
+		})
+	}
+	for _, o := range g.Orbs {
+		s.Orbs = append(s.Orbs, OrbState{Pos: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z}})
+	}
+	for i := 0; i < 2; i++ {
+		f := g.Flags[i]
+		if f == nil {
+			continue
+		}
+		car := 0
+		if f.Carrier != nil {
+			car = f.Carrier.ID
+		}
+		s.Flags[i] = FlagState{
+			Pos:     [3]float64{f.Pos.X, f.Pos.Y, f.Pos.Z},
+			AtBase:  f.AtBase,
+			Carrier: car,
+			Team:    f.Team,
+		}
+	}
+	return s
+}
+
+// ApplySnapshot folds a server snapshot into the local view.
+// The actor with localID keeps its predicted position (softly corrected).
+func (g *Game) ApplySnapshot(s Snapshot, localID int) {
+	g.Mode = s.Mode
+	g.Time = s.Time
+	g.Wave = s.Wave
+	g.FragLim = s.FragLim
+	g.Winner = s.Winner
+	g.Over = s.Over
+	g.Scores = s.Scores
+	g.Msg = s.Msg
+	g.MsgT = s.MsgT
+	g.Feed = s.Feed
+
+	seen := map[int]bool{}
+	for _, as := range s.Actors {
+		seen[as.ID] = true
+		a := g.ActorByID(as.ID)
+		if a == nil {
+			a = &Actor{ID: as.ID}
+			a.Pos = V3(as.Pos[0], as.Pos[1], as.Pos[2])
+			a.NetPrev = a.Pos
+			a.NetTarget = a.Pos
+			g.Actors = append(g.Actors, a)
+		}
+		a.Name = as.Name
+		a.Color = as.Color
+		a.IsBot = as.IsBot
+		a.Team = as.Team
+		a.Health = as.Health
+		a.Alive = as.Alive
+		a.Weapon = as.Weapon
+		a.Frags = as.Frags
+		a.Deaths = as.Deaths
+		a.Carrying = as.Carrying
+		a.HurtFlash = as.HurtFlash
+		a.Yaw = as.Yaw
+		a.Pitch = as.Pitch
+		target := V3(as.Pos[0], as.Pos[1], as.Pos[2])
+		if as.ID == localID {
+			if !a.Alive || a.Pos.Dist(target) > 1.5 {
+				a.Pos = target
+				a.Vel = V3(as.Vel[0], as.Vel[1], as.Vel[2])
+			} else {
+				a.Pos = a.Pos.Add(target.Sub(a.Pos).Mul(0.25))
+			}
+			a.NetPrev = a.Pos
+			a.NetTarget = a.Pos
+		} else {
+			a.NetPrev = a.Pos
+			a.NetTarget = target
+		}
+	}
+	// drop actors no longer in the snapshot
+	for i := 0; i < len(g.Actors); {
+		if !seen[g.Actors[i].ID] {
+			g.Actors = append(g.Actors[:i], g.Actors[i+1:]...)
+		} else {
+			i++
+		}
+	}
+	// orbs
+	g.Orbs = g.Orbs[:0]
+	for _, os := range s.Orbs {
+		g.Orbs = append(g.Orbs, &Orb{Pos: V3(os.Pos[0], os.Pos[1], os.Pos[2])})
+	}
+	// flags
+	for i := 0; i < 2; i++ {
+		if g.Flags[i] == nil {
+			g.Flags[i] = &Flag{Team: i}
+		}
+		f := g.Flags[i]
+		f.Pos = V3(s.Flags[i].Pos[0], s.Flags[i].Pos[1], s.Flags[i].Pos[2])
+		f.AtBase = s.Flags[i].AtBase
+		f.Team = s.Flags[i].Team
+		f.Carrier = nil
+		if s.Flags[i].Carrier != 0 {
+			f.Carrier = g.ActorByID(s.Flags[i].Carrier)
+		}
+	}
+}
+
+// InterpActors blends remote actors between the previous and latest snapshot.
+// t is 0..1 progress through the snapshot interval.
+func (g *Game) InterpActors(t float64, localID int) {
+	if t < 0 {
+		t = 0
+	}
+	if t > 1 {
+		t = 1
+	}
+	for _, a := range g.Actors {
+		if a.ID == localID {
+			continue
+		}
+		a.Pos = V3(
+			lerp(a.NetPrev.X, a.NetTarget.X, t),
+			lerp(a.NetPrev.Y, a.NetTarget.Y, t),
+			lerp(a.NetPrev.Z, a.NetTarget.Z, t),
+		)
+	}
+}

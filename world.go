@@ -1,6 +1,19 @@
-package main
+package ratratrat
 
 import "math"
+
+const (
+	TEX_BRICK = iota
+	TEX_STONE
+	TEX_METAL
+	TEX_TECH
+	TEX_CONCRETE
+	TEX_DIRT
+	TEX_GRASS
+	TEX_HAZARD
+	TEX_FLOOR
+	TEX_FLAG
+)
 
 type Box struct {
 	Min, Max Vec3

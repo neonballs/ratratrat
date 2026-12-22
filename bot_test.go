@@ -1,4 +1,4 @@
-package main
+package ratratrat
 
 import (
 	"math"
@@ -7,12 +7,10 @@ import (
 )
 
 func TestWavesBotsOnlyHuntPlayer(t *testing.T) {
-	initFog()
-	buildTextures()
 	rng := rand.New(rand.NewSource(3))
 	g := NewGame(MODE_WAVES, rng)
 	for i := 0; i < 600 && len(g.Actors) < 4; i++ {
-		g.update(1.0 / 60.0)
+		g.Update(1.0 / 60.0)
 	}
 	if len(g.Actors) < 4 {
 		t.Fatalf("no bots spawned, actors=%d", len(g.Actors))
@@ -20,7 +18,7 @@ func TestWavesBotsOnlyHuntPlayer(t *testing.T) {
 	prevBotDeaths := 0
 	prevPlayerFrags := 0
 	for i := 0; i < 60*30; i++ {
-		g.update(1.0 / 60.0)
+		g.Update(1.0 / 60.0)
 		botDeaths := 0
 		for _, a := range g.Actors {
 			if a.IsBot {
@@ -37,8 +35,6 @@ func TestWavesBotsOnlyHuntPlayer(t *testing.T) {
 }
 
 func TestBotsNeedSight(t *testing.T) {
-	initFog()
-	buildTextures()
 	rng := rand.New(rand.NewSource(5))
 	g := NewGame(MODE_DM, rng)
 	b := g.Actors[1]

@@ -1,0 +1,48 @@
+package main
+
+import (
+	"math/rand"
+
+	rr "ratratrat"
+)
+
+// Aliases into the shared simulation package so the renderer code stays terse.
+type Vec3 = rr.Vec3
+type Actor = rr.Actor
+type Game = rr.Game
+type World = rr.World
+type Box = rr.Box
+type Orb = rr.Orb
+type Flag = rr.Flag
+type Beam = rr.Beam
+type Particle = rr.Particle
+type FeedMsg = rr.FeedMsg
+type Event = rr.Event
+type WeaponDef = rr.WeaponDef
+type Snapshot = rr.Snapshot
+type Input = rr.Input
+type Config = rr.Config
+
+const (
+	MODE_DM    = rr.MODE_DM
+	MODE_CTF   = rr.MODE_CTF
+	MODE_WAVES = rr.MODE_WAVES
+
+	W_RAIL    = rr.W_RAIL
+	W_SHOTGUN = rr.W_SHOTGUN
+	W_MGUN    = rr.W_MGUN
+	NUMW      = rr.NUMW
+)
+
+var (
+	weapons = rr.Weapons
+	V3      = rr.V3
+)
+
+func clamp(v, lo, hi float64) float64      { return rr.Clamp(v, lo, hi) }
+func lerp(a, b, t float64) float64         { return rr.Lerp(a, b, t) }
+func itoa(n int) string                    { return rr.Itoa(n) }
+func stepActor(a *Actor, w *World, wish Vec3, jump bool, dt float64) {
+	rr.StepActor(a, w, wish, jump, dt)
+}
+func newGame(mode int, rng *rand.Rand) *Game { return rr.NewGame(mode, rng) }

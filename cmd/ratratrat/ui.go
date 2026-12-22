@@ -6,7 +6,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 // ---------- low-level drawing helpers ----------
@@ -18,7 +17,6 @@ var (
 	uiTime     float64
 	textCache  = map[string]*ebiten.Image{}
 	uiInited   bool
-	menuHover  = -1
 )
 
 func initUI() {
@@ -169,7 +167,7 @@ func bar(dst *ebiten.Image, x, y, w, h int, frac float64, fg color.RGBA) {
 	strokeRect(dst, x, y, w, h, 1, color.RGBA{70, 70, 96, 255})
 }
 
-func (g *Game) drawHUD(screen *ebiten.Image) {
+func drawHUD(g *Game, screen *ebiten.Image) {
 	p := g.Player
 	acc := modeAccent(g.Mode)
 
@@ -345,7 +343,7 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 	}
 
 	// kill feed (top-center-ish right)
-	feedY := 140
+	feedY := 200
 	for _, f := range g.Feed {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)
 		drawTextCentered(screen, f.Text, SCRW-160, feedY, 1.2, color.RGBA{240, 240, 250, a})
@@ -389,12 +387,27 @@ type menuCard struct {
 	accent     color.RGBA
 }
 
+var (
+	menuHover        = -1
+	menuConnectHover = false
+)
+
 func menuCards() []menuCard {
 	return []menuCard{
-		{100, 300, 340, 200, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL ARENA", "7 RATS - FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
-		{470, 300, 340, 200, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "STEAL THE FLAG - 5 CAPS"}, color.RGBA{90, 140, 255, 255}},
-		{840, 300, 340, 200, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "EACH WAVE BRINGS MORE RATS"}, color.RGBA{120, 230, 120, 255}},
+		{100, 240, 340, 160, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL ARENA", "FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
+		{470, 240, 340, 160, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "STEAL THE FLAG - 5 CAPS"}, color.RGBA{90, 140, 255, 255}},
+		{840, 240, 340, 160, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "EACH WAVE BRINGS MORE RATS"}, color.RGBA{120, 230, 120, 255}},
 	}
+}
+
+func teamLabel(t int) string {
+	switch t {
+	case 0:
+		return "RED"
+	case 1:
+		return "BLUE"
+	}
+	return "AUTO"
 }
 
 func drawMenu(screen *ebiten.Image) {
@@ -408,17 +421,14 @@ func drawMenu(screen *ebiten.Image) {
 		b := byte(lerp(40, 18, t))
 		fillRect(screen, 0, i*SCRH/bands, SCRW, SCRH/bands+1, color.RGBA{r, g, b, 255})
 	}
-	// moving accent scanline behind title
 	scanY := int(math.Mod(uiTime*90, SCRH))
 	fillRect(screen, 0, scanY, SCRW, 3, color.RGBA{255, 120, 60, 22})
 
 	// title
-	drawTextCenteredShadow(screen, "RATRATRAT", SCRW/2, 96, 7, color.RGBA{250, 240, 230, 255})
-	// accent underline
-	fillRect(screen, SCRW/2-260, 216, 520, 4, color.RGBA{255, 120, 60, 255})
-	drawTextCentered(screen, "LOW-POLY RAT ARENA SHOOTER", SCRW/2, 232, 2, color.RGBA{190, 190, 210, 255})
+	drawTextCenteredShadow(screen, "RATRATRAT", SCRW/2, 50, 6.5, color.RGBA{250, 240, 230, 255})
+	fillRect(screen, SCRW/2-260, 158, 520, 4, color.RGBA{255, 120, 60, 255})
+	drawTextCentered(screen, "LOW-POLY RAT ARENA SHOOTER", SCRW/2, 172, 2, color.RGBA{190, 190, 210, 255})
 
-	// hover detection
 	mx, my := ebiten.CursorPosition()
 	cards := menuCards()
 	menuHover = -1
@@ -430,52 +440,75 @@ func drawMenu(screen *ebiten.Image) {
 	for i, c := range cards {
 		hover := i == menuHover
 		bg := color.RGBA{16, 16, 28, 220}
-		border := c.accent
 		if hover {
 			bg = color.RGBA{30, 30, 48, 235}
-			// glow
 			strokeRect(screen, c.x-4, c.y-4, c.w+8, c.h+8, 2, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 110})
 		}
 		fillRect(screen, c.x, c.y, c.w, c.h, bg)
-		strokeRect(screen, c.x, c.y, c.w, c.h, 3, border)
-		// top accent strip
-		fillRect(screen, c.x, c.y, c.w, 5, border)
-		// number badge
-		drawTextShadow(screen, c.num, c.x+18, c.y+18, 4, border)
-		drawTextShadow(screen, c.name, c.x+18, c.y+84, 2, color.RGBA{240, 240, 250, 255})
+		strokeRect(screen, c.x, c.y, c.w, c.h, 3, c.accent)
+		fillRect(screen, c.x, c.y, c.w, 5, c.accent)
+		drawTextShadow(screen, c.num, c.x+18, c.y+16, 3.5, c.accent)
+		drawTextShadow(screen, c.name, c.x+18, c.y+68, 2, color.RGBA{240, 240, 250, 255})
 		for j, d := range c.desc {
-			drawText(screen, d, c.x+18, c.y+126+j*20, 1.3, color.RGBA{170, 170, 190, 255})
+			drawText(screen, d, c.x+18, c.y+104+j*18, 1.2, color.RGBA{170, 170, 190, 255})
 		}
-		// footer arrow when hovered
-		if hover {
-			drawText(screen, "> PRESS " + c.num + " OR CLICK <", c.x+18, c.y+172, 1.2, border)
-		} else {
-			drawText(screen, "PRESS " + c.num, c.x+18, c.y+172, 1.2, color.RGBA{120, 120, 140, 255})
+		drawText(screen, "PRESS "+c.num, c.x+18, c.y+136, 1.2, color.RGBA{120, 120, 140, 255})
+	}
+
+	// ---- multiplayer panel ----
+	py := 430
+	px, pw, ph := 100, 1080, 150
+	fillRect(screen, px, py, pw, ph, color.RGBA{14, 14, 26, 225})
+	strokeRect(screen, px, py, pw, ph, 3, color.RGBA{120, 220, 200, 255})
+	fillRect(screen, px, py, pw, 5, color.RGBA{120, 220, 200, 255})
+	drawTextShadow(screen, "MULTIPLAYER", px+18, py+16, 2, color.RGBA{120, 220, 200, 255})
+	drawText(screen, "PLAY ON A RATSERVER (UDP)", px+18, py+44, 1.3, color.RGBA{150, 160, 180, 255})
+
+	field := func(label, val string, fy int, editing bool) {
+		drawText(screen, label, px+300, fy, 1.4, color.RGBA{150, 150, 170, 255})
+		fx, fw := px+420, 380
+		fillRect(screen, fx, fy-4, fw, 22, color.RGBA{26, 26, 40, 240})
+		border := color.RGBA{70, 70, 96, 255}
+		if editing {
+			border = color.RGBA{255, 200, 80, 255}
 		}
+		strokeRect(screen, fx, fy-4, fw, 22, 1, border)
+		txt := val
+		if editing && int(uiTime*3)%2 == 0 {
+			txt += "_"
+		}
+		drawText(screen, txt, fx+8, fy, 1.4, color.RGBA{230, 230, 245, 255})
+	}
+	field("NAME  [N]", menuName, py+18, menuEdit == 1)
+	field("SERVER [A]", menuAddr, py+46, menuEdit == 2)
+	field("TEAM  [T]", teamLabel(menuTeam), py+74, false)
+
+	// connect button
+	bx, by, bw, bh := px+830, py+40, 220, 60
+	menuConnectHover = mx >= bx && mx < bx+bw && my >= by && my < by+bh
+	cbg := color.RGBA{18, 60, 54, 230}
+	cborder := color.RGBA{120, 220, 200, 255}
+	if menuConnectHover {
+		cbg = color.RGBA{26, 90, 80, 240}
+		strokeRect(screen, bx-4, by-4, bw+8, bh+8, 2, color.RGBA{120, 220, 200, 110})
+	}
+	fillRect(screen, bx, by, bw, bh, cbg)
+	strokeRect(screen, bx, by, bw, bh, 3, cborder)
+	drawTextShadow(screen, "[4] CONNECT", bx+22, by+20, 2, color.RGBA{235, 255, 250, 255})
+
+	// status line
+	if menuStatusT > 0 && menuStatus != "" {
+		drawText(screen, menuStatus, px+18, py+ph-26, 1.4, color.RGBA{255, 170, 110, 255})
 	}
 
-	// controls footer
-	cy := 540
-	fillRect(screen, 100, cy, 1080, 1, color.RGBA{70, 70, 96, 255})
-	drawTextCentered(screen, "WASD MOVE    SPACE JUMP / BUNNYHOP    SHIFT DASH    LMB FIRE    RMB JUMP ORB", SCRW/2, cy+16, 1.5, color.RGBA{200, 200, 220, 255})
-	drawTextCentered(screen, "1-2-3 WEAPONS    ESC RELEASE MOUSE / QUIT", SCRW/2, cy+42, 1.5, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "ESC TO QUIT", SCRW/2, cy+92, 1.5, color.RGBA{100, 100, 120, 255})
+	// footer
+	fy := 600
+	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
+	drawTextCentered(screen, "WASD MOVE    SPACE JUMP / BUNNYHOP    SHIFT DASH    LMB FIRE    RMB JUMP ORB", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
+	drawTextCentered(screen, "1-2-3 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+42, 1.5, color.RGBA{140, 140, 160, 255})
+	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
 
-}
-
-// menuInput handles 1/2/3 keys and mouse click on a card. Returns mode or -1.
-func menuInput() int {
-	if inpututil.IsKeyJustPressed(ebiten.Key1) {
-		return MODE_DM
-	}
-	if inpututil.IsKeyJustPressed(ebiten.Key2) {
-		return MODE_CTF
-	}
-	if inpututil.IsKeyJustPressed(ebiten.Key3) {
-		return MODE_WAVES
-	}
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && menuHover >= 0 {
-		return menuCards()[menuHover].mode
-	}
-	return -1
+	op := &ebiten.DrawImageOptions{}
+	screen.DrawImage(vignette, op)
+	screen.DrawImage(scanlines, op)
 }

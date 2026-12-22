@@ -1,0 +1,274 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	rr "ratratrat"
+)
+
+func (s *Server) handleConsole(line string) bool {
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return false
+	}
+	cmd := strings.ToLower(fields[0])
+	args := fields[1:]
+
+	switch cmd {
+	case "help", "?":
+		fmt.Print(`commands:
+  status                       show server + game state
+  players                      list connected players
+  mode <dm|ctf|waves>          change game mode (restarts the round)
+  bots add <n> [easy|normal|hard]   add bots (optionally set difficulty)
+  bots del <n>                 remove <n> bots
+  bots clear                   remove all bots
+  bots diff <easy|normal|hard> set bot difficulty
+  bots list                    list bots
+  team <id> <red|blue|auto>    move a player/bot to a team (ctf)
+  kick <id>                    disconnect a player
+  fraglimit <n>                set deathmatch frag limit
+  say <text>                   broadcast a message to players
+  config                       show config
+  savecfg                      write current config to disk
+  quit                         stop the server
+`)
+
+	case "status":
+		humans, bots := 0, 0
+		for _, a := range s.game.Actors {
+			if a.IsBot {
+				bots++
+			} else {
+				humans++
+			}
+		}
+		fmt.Printf("hostname   : %s\n", s.cfg.Hostname)
+		fmt.Printf("udp port   : %d\n", s.cfg.Port)
+		fmt.Printf("uptime     : %s\n", time.Since(s.started).Round(time.Second))
+		fmt.Printf("mode       : %s\n", modeToString(s.game.Mode))
+		fmt.Printf("difficulty : %s\n", diffToString(s.game.Difficulty))
+		fmt.Printf("fraglimit  : %d\n", s.game.FragLim)
+		fmt.Printf("players    : %d human, %d bots\n", humans, bots)
+		fmt.Printf("tick       : %d (%.1f Hz)\n", s.tick, float64(s.cfg.TickRate))
+		if s.game.Mode == rr.MODE_CTF {
+			fmt.Printf("score      : red %d - blue %d\n", s.game.Scores[0], s.game.Scores[1])
+		}
+		if s.game.Mode == rr.MODE_WAVES {
+			fmt.Printf("wave       : %d\n", s.game.Wave)
+		}
+
+	case "players", "list":
+		fmt.Printf("connected players (%d):\n", len(s.clients))
+		for _, c := range s.clients {
+			team := "-"
+			if c.team == 0 {
+				team = "red"
+			} else if c.team == 1 {
+				team = "blue"
+			}
+			frags, deaths := 0, 0
+			if c.actor != nil {
+				frags, deaths = c.actor.Frags, c.actor.Deaths
+			}
+			fmt.Printf("  id=%-5d %-14s team=%-4s frags=%d deaths=%d  %s\n",
+				c.cid, c.name, team, frags, deaths, c.addr.String())
+		}
+
+	case "mode":
+		if len(args) == 0 {
+			fmt.Printf("mode is %s (use: mode dm|ctf|waves)\n", modeToString(s.game.Mode))
+			return false
+		}
+		m := strings.ToLower(args[0])
+		if m != "dm" && m != "ctf" && m != "waves" {
+			fmt.Println("usage: mode <dm|ctf|waves>")
+			return false
+		}
+		s.cfg.Mode = m
+		s.rebuild()
+		fmt.Printf("mode changed to %s — round restarted\n", m)
+		s.game.Say("MODE: " + strings.ToUpper(m))
+
+	case "bots":
+		s.consoleBots(args)
+
+	case "team":
+		if len(args) < 2 {
+			fmt.Println("usage: team <id> <red|blue|auto>")
+			return false
+		}
+		id, err := strconv.Atoi(args[0])
+		if err != nil {
+			fmt.Println("bad id")
+			return false
+		}
+		team := -1
+		switch strings.ToLower(args[1]) {
+		case "red":
+			team = 0
+		case "blue":
+			team = 1
+		case "auto":
+			team = -1
+		default:
+			fmt.Println("usage: team <id> <red|blue|auto>")
+			return false
+		}
+		if c := s.clientByID(id); c != nil {
+			c.team = team
+		}
+		if s.game.SetTeam(id, team) {
+			fmt.Printf("moved id %d to team %s\n", id, args[1])
+		} else {
+			fmt.Println("could not set team (ctf mode only)")
+		}
+
+	case "kick":
+		if len(args) < 1 {
+			fmt.Println("usage: kick <id>")
+			return false
+		}
+		id, _ := strconv.Atoi(args[0])
+		for key, c := range s.clients {
+			if c.cid == id {
+				s.game.RemoveActor(c.cid)
+				delete(s.clients, key)
+				fmt.Printf("kicked %s (id %d)\n", c.name, c.cid)
+				return false
+			}
+		}
+		fmt.Println("no such player")
+
+	case "fraglimit":
+		if len(args) < 1 {
+			fmt.Printf("fraglimit is %d\n", s.game.FragLim)
+			return false
+		}
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n < 1 {
+			fmt.Println("usage: fraglimit <n>")
+			return false
+		}
+		s.cfg.FragLimit = n
+		s.game.FragLim = n
+		fmt.Printf("fraglimit set to %d\n", n)
+
+	case "say":
+		msg := strings.TrimSpace(strings.TrimPrefix(line, cmd))
+		if msg == "" {
+			fmt.Println("usage: say <text>")
+			return false
+		}
+		s.game.Say(msg)
+		fmt.Println("say:", msg)
+
+	case "config":
+		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
+			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
+
+	case "savecfg":
+		if err := s.cfg.Save(s.cfgPath); err != nil {
+			fmt.Println("save failed:", err)
+		} else {
+			fmt.Println("saved to", s.cfgPath)
+		}
+
+	case "quit", "exit", "stop":
+		return true
+
+	default:
+		fmt.Printf("unknown command %q — type 'help'\n", cmd)
+	}
+	return false
+}
+
+func (s *Server) clientByID(id int) *client {
+	for _, c := range s.clients {
+		if c.cid == id {
+			return c
+		}
+	}
+	return nil
+}
+
+func (s *Server) consoleBots(args []string) {
+	if len(args) == 0 {
+		fmt.Println("usage: bots add <n> [easy|normal|hard] | del <n> | clear | diff <d> | list")
+		return
+	}
+	switch strings.ToLower(args[0]) {
+	case "add":
+		n := 1
+		if len(args) >= 2 {
+			if v, err := strconv.Atoi(args[1]); err == nil {
+				n = v
+			}
+		}
+		if len(args) >= 3 {
+			d := strings.ToLower(args[2])
+			if d == "easy" || d == "normal" || d == "hard" {
+				s.cfg.Difficulty = d
+				s.game.SetDifficulty(diffFromString(d))
+			}
+		}
+		if n < 1 {
+			fmt.Println("usage: bots add <n> [easy|normal|hard]")
+			return
+		}
+		for i := 0; i < n; i++ {
+			s.game.AddBot(-1)
+		}
+		s.cfg.Bots += n
+		fmt.Printf("added %d bot(s), now %d (%s)\n", n, s.cfg.Bots, s.cfg.Difficulty)
+
+	case "del", "remove":
+		n := 1
+		if len(args) >= 2 {
+			if v, err := strconv.Atoi(args[1]); err == nil {
+				n = v
+			}
+		}
+		removed := s.game.RemoveBots(n)
+		s.cfg.Bots -= removed
+		if s.cfg.Bots < 0 {
+			s.cfg.Bots = 0
+		}
+		fmt.Printf("removed %d bot(s), now %d\n", removed, s.cfg.Bots)
+
+	case "clear":
+		removed := s.game.RemoveBots(-1)
+		s.cfg.Bots = 0
+		fmt.Printf("removed %d bot(s), now 0\n", removed)
+
+	case "diff", "difficulty":
+		if len(args) < 2 {
+			fmt.Printf("difficulty is %s\n", diffToString(s.game.Difficulty))
+			return
+		}
+		d := strings.ToLower(args[1])
+		if d != "easy" && d != "normal" && d != "hard" {
+			fmt.Println("usage: bots diff <easy|normal|hard>")
+			return
+		}
+		s.cfg.Difficulty = d
+		s.game.SetDifficulty(diffFromString(d))
+		fmt.Printf("difficulty set to %s\n", d)
+
+	case "list":
+		n := 0
+		for _, a := range s.game.Actors {
+			if a.IsBot {
+				fmt.Printf("  id=%-4d %-10s frags=%d deaths=%d\n", a.ID, a.Name, a.Frags, a.Deaths)
+				n++
+			}
+		}
+		fmt.Printf("%d bot(s), difficulty %s\n", n, diffToString(s.game.Difficulty))
+
+	default:
+		fmt.Println("usage: bots add <n> [easy|normal|hard] | del <n> | clear | diff <d> | list")
+	}
+}
