@@ -11,14 +11,14 @@
   "brightness": 1.5,
   "contrast": 1.3083333333333333,
   "saturation": 0.8416666666666667,
-  "bloom": 0.5166666666666667,
-  "vignette": 0.4625,
+  "bloom": 0.10208333333333333,
+  "vignette": 0.1375,
   "scanlines": 0.24791666666666667,
   "controls": {
     "back": "S",
     "dash": "Shift",
     "forward": "W",
-    "grenade": "G",
+    "grenade": "Q",
     "jump": "Space",
     "left": "A",
     "right": "D"

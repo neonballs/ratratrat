@@ -42,11 +42,11 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 
 	switch p.Weapon {
 	case W_RAIL:
-		// simple: two thin rails and a bright core line
-		fillTrap(screen, cx-9, tipY, botY, 3, 12, metal)          // left rail
-		fillTrap(screen, cx+9, tipY, botY, 3, 12, metal)          // right rail
-		fillTrap(screen, cx, tipY+4, botY, 1, 5, color.RGBA{110, 240, 170, 255})
-		fillTrap(screen, cx, botY-30, botY, 60, 110, metalDark)   // base block
+		// simple tapered block with a green core line, like the shotgun
+		fillTrap(screen, cx, tipY, botY, 22, 82, metal)
+		fillTrap(screen, cx, tipY, tipY+70, 8, 22, metalDark)
+		fillTrap(screen, cx, tipY+6, botY-40, 2, 6, color.RGBA{110, 240, 170, 255})
+		fillTrap(screen, cx, botY-34, botY, 56, 104, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{140, 255, 190, 255})
 
 	case W_SHOTGUN:
@@ -59,10 +59,10 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 210, 120, 255})
 
 	case W_MGUN:
-		// simple: one barrel, one block
-		fillTrap(screen, cx, tipY, botY, 4, 14, metalLite)
-		fillTrap(screen, cx, tipY+56, botY, 18, 78, metal)
-		fillTrap(screen, cx, botY-28, botY, 62, 104, metalDark)
+		// simple: same block, with a thin barrel poking out the top
+		fillTrap(screen, cx, tipY+70, botY, 20, 74, metal)
+		fillTrap(screen, cx, tipY, tipY+70, 4, 16, metalLite)
+		fillTrap(screen, cx, botY-34, botY, 56, 100, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 235, 150, 255})
 	}
 

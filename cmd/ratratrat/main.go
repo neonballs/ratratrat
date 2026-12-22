@@ -146,7 +146,60 @@ func drawLine3D(cam *Camera, a, b Vec3, col [3]byte) {
 	ay := float64(SH)/2 - ca.Y*cam.Focal*ia
 	bx := float64(SW)/2 + cb.X*cam.Focal*ib
 	by := float64(SH)/2 - cb.Y*cam.Focal*ib
-	drawLine2D(int(ax), int(ay), int(bx), int(by), col)
+	// depth-tested so beams are hidden by walls
+	drawLine3DDepth(int(ax), int(ay), int(bx), int(by), ca.Z, cb.Z, col)
+}
+
+// drawLine3DDepth is a Bresenham line that respects the z-buffer: the depth
+// is interpolated in 1/z space (as the perspective-correct rasterizer does)
+// and each pixel is only drawn if it is in front of what is already there.
+func drawLine3DDepth(x0, y0, x1, y1 int, z0, z1 float64, col [3]byte) {
+	dx := abs(x1 - x0)
+	dy := abs(y1 - y0)
+	sx := -1
+	if x0 < x1 {
+		sx = 1
+	}
+	sy := -1
+	if y0 < y1 {
+		sy = 1
+	}
+	steps := dx
+	if dy > steps {
+		steps = dy
+	}
+	if steps < 1 {
+		steps = 1
+	}
+	inv0, inv1 := 1/z0, 1/z1
+	err := dx - dy
+	step := 0
+	for {
+		t := float64(step) / float64(steps)
+		depth := 1 / (inv0 + (inv1-inv0)*t)
+		if x0 >= 0 && x0 < SW && y0 >= 0 && y0 < SH {
+			idx := y0*SW + x0
+			if depth <= zbuf[idx]+0.02 {
+				o := idx * 4
+				fb[o] = col[0]
+				fb[o+1] = col[1]
+				fb[o+2] = col[2]
+			}
+		}
+		if x0 == x1 && y0 == y1 {
+			break
+		}
+		e2 := 2 * err
+		if e2 > -dy {
+			err -= dy
+			x0 += sx
+		}
+		if e2 < dx {
+			err += dx
+			y0 += sy
+		}
+		step++
+	}
 }
 
 func drawLine2D(x0, y0, x1, y1 int, col [3]byte) {

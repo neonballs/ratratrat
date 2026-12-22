@@ -239,7 +239,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, bx+100, by+46, 184, 18, float64(p.Health)/100.0, hpCol)
 
 	// --- bottom-center: weapon ---
-	wx, wy := SCRW/2-150, 20
+	wx, wy := SCRW/2-150, SCRH-120
 	fillRect(screen, wx, wy, 300, 100, colPanel)
 	strokeRect(screen, wx, wy, 300, 100, 2, acc)
 	w := weapons[p.Weapon]
