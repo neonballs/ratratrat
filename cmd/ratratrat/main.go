@@ -166,6 +166,65 @@ func drawSprite(cam *Camera, p Vec3, size float64, col [3]byte) {
 	}
 }
 
+// drawGlow draws a soft radial additive glow at a world point (depth-tested).
+// Used for other players' flashlight beams so they read as a faint light.
+func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) {
+	cc := cam.ToCam(p)
+	if cc.Z < 0.2 {
+		return
+	}
+	invz := 1 / cc.Z
+	sx := float64(SW)/2 + cc.X*cam.Focal*invz
+	sy := float64(SH)/2 - cc.Y*cam.Focal*invz
+	px := size * cam.Focal * invz
+	if px < 2 {
+		px = 2
+	}
+	if px > float64(SW) {
+		px = float64(SW)
+	}
+	r := px * 0.5
+	x0 := int(sx - r)
+	x1 := int(sx + r)
+	y0 := int(sy - r)
+	y1 := int(sy + r)
+	depth := cc.Z
+	f := fogAt(depth)
+	if f > 0.95 {
+		return
+	}
+	k := strength * (1 - f)
+	if k <= 0.01 {
+		return
+	}
+	for y := y0; y <= y1; y++ {
+		if y < 0 || y >= SH {
+			continue
+		}
+		for x := x0; x <= x1; x++ {
+			if x < 0 || x >= SW {
+				continue
+			}
+			dx := (float64(x) - sx) / r
+			dy := (float64(y) - sy) / r
+			d2 := dx*dx + dy*dy
+			if d2 > 1 {
+				continue
+			}
+			idx := y*SW + x
+			if depth >= zbuf[idx] {
+				continue
+			}
+			g := k * (1 - d2)
+			g *= g
+			o := idx * 4
+			fb[o] = clampByte(float64(fb[o]) + float64(col[0])*g)
+			fb[o+1] = clampByte(float64(fb[o+1]) + float64(col[1])*g)
+			fb[o+2] = clampByte(float64(fb[o+2]) + float64(col[2])*g)
+		}
+	}
+}
+
 func drawLine3D(cam *Camera, a, b Vec3, col [3]byte) {
 	ca := cam.ToCam(a)
 	cb := cam.ToCam(b)

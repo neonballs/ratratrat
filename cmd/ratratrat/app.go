@@ -656,7 +656,7 @@ func renderGame(g *Game) {
 	clearFrame()
 	// world modifiers
 	lightMul = 1 - 0.88*clamp(g.Darkness, 0, 1)
-	setFog(g.Fog)
+	setFog(g.Fog, g.Darkness)
 	p := g.Player
 	if p == nil || g.World == nil {
 		return
@@ -684,6 +684,11 @@ func renderGame(g *Game) {
 			continue
 		}
 		drawRat(cam, a, a.HurtFlash > 0, g.SkinColor(a), a.Collar)
+		if a.Flashlight {
+			// faint glow of another player's torch so you can spot them
+			ep := a.EyePos()
+			drawGlow(cam, ep, 1.6, [3]byte{255, 240, 200}, 0.85)
+		}
 		if a.Health < 100 {
 			hx, hy, ok := projectPoint(cam, V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.55))
 			if ok && hx > -20 && hx < float64(SW)+20 && hy > -10 && hy < float64(SH)+10 {

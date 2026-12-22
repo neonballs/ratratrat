@@ -111,9 +111,17 @@ same three as config keys and console commands:
 
     flashlight on|off     darkness 0..1     fog 0..1
 
-The flashlight is a cone of light from the player's eye that follows the
-crosshair. In flashlight mode everyone starts with it lit; `F` toggles
-your own torch at any time (rebindable in Controls).
+Darkness and fog combine: the stronger of the two sets how far you can see,
+and when the scene is dark the fog colour fades to near-black so distant
+walls go dark instead of bright. You always give off a faint personal light
+(VIDEO tab slider), so nearby geometry stays readable.
+
+The flashlight is a soft glow centred on the crosshair (not a hard cone).
+In flashlight mode everyone starts with it lit; `F` toggles your own torch
+at any time (rebindable in Controls). Bots use theirs tactically: on while
+idle or engaging, off while stalking a lost target. A lit torch makes you
+far easier to spot — bots see you ~1.7x further — and other players see a
+faint glow at your position.
 
 ## Controls
 

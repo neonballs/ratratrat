@@ -9,7 +9,22 @@ func (g *Game) botCanSee(b, t *Actor) bool {
 	tp := t.eyePos()
 	d := tp.Sub(o)
 	dist := d.Len()
-	if dist > sk.SightRange {
+	// visibility range: fog and darkness cut it down, a lit flashlight
+	// makes the target stand out and extends it
+	sight := sk.SightRange
+	if g.Fog > 0 {
+		sight *= 1 - 0.72*g.Fog
+	}
+	if g.Darkness > 0 {
+		sight *= 1 - 0.55*g.Darkness
+	}
+	if t.Flashlight {
+		sight *= 1.7
+	}
+	if sight < 4 {
+		sight = 4
+	}
+	if dist > sight {
 		return false
 	}
 	if dist < 1e-4 {
@@ -122,6 +137,16 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if sees {
 		b.AI.LastPos = tgt.Pos
 		b.AI.Alert = 3.0
+	}
+	// torch discipline: bots light up while idle or when they have eyes on
+	// someone, and switch the torch off while stalking (regrouping) so
+	// they are harder to spot
+	if g.Flashlight {
+		want := sees || b.AI.Alert <= 0
+		if b.Flashlight != want {
+			b.Flashlight = want
+			g.emit("flashlight", b.Pos, b.ID)
+		}
 	}
 
 	// decide where to move / look

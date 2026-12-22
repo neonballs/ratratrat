@@ -23,6 +23,7 @@ type Settings struct {
 	Vignette   float64 `json:"vignette"`   // 0..1
 	Scanlines  float64 `json:"scanlines"`  // 0..1
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
+	PersonalLight      float64 `json:"personal_light"`      // 0..1 faint light around the player
 
 	Controls map[string]string `json:"controls"` // action -> key name
 
@@ -64,6 +65,7 @@ func defaultSettings() Settings {
 		Vignette:    0.6,
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
+		PersonalLight:      0.55,
 		Controls:    defaultControls(),
 		Presets:     map[string]SoloPreset{},
 	}

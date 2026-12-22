@@ -44,15 +44,23 @@ var lightMul = 1.0
 var lastFocal = 1.0
 
 // setFog maps a 0..1 fog slider to near/far fog distances.
-func setFog(f float64) {
+func setFog(f, darkness float64) {
 	f = clamp(f, 0, 1)
-	fogStart = lerp(70, 4, f)
-	fogEnd = lerp(170, 34, f)
-	// thicker fog is a little lighter so it reads as haze
+	darkness = clamp(darkness, 0, 1)
+	// darkness and fog both cut visibility; take the stronger of the two
+	eff := math.Max(f, darkness)
+	fogStart = lerp(70, 3, eff)
+	fogEnd = lerp(170, 26, eff)
+	// fog colour: hazy when it is only fog, but fades to near-black when
+	// the scene is dark, so distant walls go dark instead of bright
+	haze := lerp(0.0, 1.0, f) * (1 - darkness)
+	base := [3]float64{8 + 66*haze, 8 + 72*haze, 14 + 84*haze}
+	// a little of the darkness still pulls the haze down
+	dim := 1 - 0.75*darkness
 	fogColor = [3]byte{
-		byte(lerp(20, 74, f)),
-		byte(lerp(18, 80, f)),
-		byte(lerp(30, 98, f)),
+		clampByte(base[0] * dim),
+		clampByte(base[1] * dim),
+		clampByte(base[2] * dim),
 	}
 	initFog()
 }
@@ -475,6 +483,9 @@ func postProcess() {
 			fb[o+2] = byte(b)
 		}
 	})
+	// personal light: you always give off a little light, so nearby geometry
+	// stays readable even in the dark
+	applyPersonalLight(settings.PersonalLight)
 	if flashlightOn {
 		applyFlashlight(settings.FlashlightStrength)
 	}
@@ -486,6 +497,36 @@ func postProcess() {
 
 // flashlightOn is set by the renderer when the local player's torch is lit.
 var flashlightOn bool
+
+// applyPersonalLight lifts pixels close to the camera using the depth buffer,
+// as if the player gives off a faint glow. Strength is 0..1.
+func applyPersonalLight(strength float64) {
+	if strength <= 0.001 {
+		return
+	}
+	const radius = 9.0 // world units
+	parallelFor(func(band, bands int) {
+		y0 := band * SH / bands
+		y1 := (band + 1) * SH / bands
+		for y := y0; y < y1; y++ {
+			for x := 0; x < SW; x++ {
+				idx := y*SW + x
+				d := zbuf[idx]
+				if d > 1e29 || d >= radius {
+					continue
+				}
+				k := strength * 0.34 * (1 - d/radius)
+				if k <= 0.002 {
+					continue
+				}
+				o := idx * 4
+				fb[o] = clampByte(float64(fb[o]) + 255*k)
+				fb[o+1] = clampByte(float64(fb[o+1]) + 240*k)
+				fb[o+2] = clampByte(float64(fb[o+2]) + 220*k)
+			}
+		}
+	})
+}
 
 // applyFlashlight brightens a cone in the centre of the view, using the
 // depth buffer so it only lights what the torch actually reaches.
