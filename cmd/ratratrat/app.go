@@ -429,6 +429,7 @@ func readInput(p *Actor) rr.Input {
 	in.Dash = keyHeld(&settings, "dash")
 	in.Slide = keyHeld(&settings, "slide")
 	in.Grenade = keyHeld(&settings, "grenade")
+	in.GrenadeType = settings.GrenadeType
 	in.Flashlight = inpututil.IsKeyJustPressed(bindKey(&settings, "flashlight"))
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	in.Orb = inpututil.IsKeyJustPressed(bindKey(&settings, "orb"))
@@ -536,7 +537,7 @@ func updateOffline(g *Game, dt float64) {
 			applyRecoil(p)
 		}
 		updateFOV(p, in.Zoom, dt)
-		if in.Jump && wasGround {
+		if in.Jump && wasGround && !p.Sliding {
 			playSFX("jump", 0.45)
 		}
 		if p.OnGround && !wasGround {
@@ -990,6 +991,20 @@ func renderGame(g *Game) {
 			})
 		}
 	}
+	// burning patches (molotovs) glow orange and flicker
+	for _, f := range g.Fires {
+		cc := cam.ToCam(f.Pos.Add(V3(0, 0, 0.4)))
+		if cc.Z > 0.3 {
+			invz := 1 / cc.Z
+			life := f.Life / f.Max
+			flick := 0.85 + 0.15*math.Sin(g.Time*17+f.Pos.X)
+			orbLights = append(orbLights, screenLight{
+				sx: float64(SW)/2 + cc.X*cam.Focal*invz, sy: float64(SH)/2 - cc.Y*cam.Focal*invz,
+				depth: cc.Z, radius: f.Radius * 2.2, strength: 1.9 * flick * clamp(life*3, 0, 1),
+				col: [3]byte{255, 140, 60},
+			})
+		}
+	}
 	// short-lived flash lights (orb impacts, grenade blasts)
 	for _, L := range g.Lights {
 		cc := cam.ToCam(L.Pos)
@@ -1016,6 +1031,27 @@ func renderGame(g *Game) {
 	for _, L := range g.Lights {
 		f := L.Life / L.Max
 		drawGlow(cam, L.Pos, L.Radius*0.5, L.Col, 0.8*f)
+	}
+	// molotov fire: a ring of animated flame blobs + a bright core so it is
+	// obvious where the fire is
+	for _, f := range g.Fires {
+		life := f.Life / f.Max
+		inten := clamp(life*3, 0, 1)
+		// soft glow under the fire
+		drawGlow(cam, f.Pos.Add(V3(0, 0, 0.35)), f.Radius*1.5, [3]byte{255, 120, 40}, 0.5*inten)
+		// ring of flames around the edge
+		const n = 12
+		for i := 0; i < n; i++ {
+			ang := float64(i)/n*2*math.Pi + g.Time*1.3
+			rr := f.Radius * 0.72
+			pp := V3(f.Pos.X+math.Cos(ang)*rr, f.Pos.Y+math.Sin(ang)*rr, f.Pos.Z+0.2)
+			// flicker height
+			h := 0.55 + 0.45*math.Sin(g.Time*11+float64(i)*1.7)
+			drawGlow(cam, pp.Add(V3(0, 0, h*0.5)), 0.95+h*0.35, [3]byte{255, 130, 40}, 0.55*inten)
+			drawGlow(cam, pp.Add(V3(0, 0, h*0.35)), 0.5+h*0.15, [3]byte{255, 220, 120}, 0.8*inten)
+		}
+		// hot core in the middle
+		drawGlow(cam, f.Pos.Add(V3(0, 0, 0.3)), f.Radius*0.75, [3]byte{255, 180, 80}, 0.6*inten)
 	}
 	for _, pt := range g.Parts {
 		// grow slightly over the particle's life (fireball / shock ring feel)

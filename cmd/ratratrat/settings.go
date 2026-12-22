@@ -28,6 +28,7 @@ type Settings struct {
 	Sharpness          float64 `json:"sharpness"`          // 0..1 unsharp mask strength
 	CrispPixels        bool    `json:"crisp_pixels"`       // nearest-neighbour screen scaling
 	SmoothTextures     bool    `json:"smooth_textures"`    // bilinear-filter textures at all distances
+	GrenadeType        int     `json:"grenade_type"`       // 0 frag, 1 sticky, 2 molotov
 	WindowSize         string  `json:"window"`             // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
@@ -89,6 +90,7 @@ func defaultSettings() Settings {
 		Sharpness:          0.35,
 		CrispPixels:        false,
 		SmoothTextures:     false,
+		GrenadeType:        0,
 		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
@@ -429,6 +431,10 @@ func loadSettings() {
 	num("fisheye", &s.Fisheye, 0, 1, d.Fisheye)
 	num("shake_scale", &s.ShakeScale, 0, 2, d.ShakeScale)
 	num("sharpness", &s.Sharpness, 0, 1, d.Sharpness)
+	if !decodeField(raw, "grenade_type", &s.GrenadeType) || s.GrenadeType < 0 || s.GrenadeType > 2 {
+		s.GrenadeType = d.GrenadeType
+		changed = true
+	}
 	num("death_color_strength", &s.DeathColorStrength, 0.05, 2, d.DeathColorStrength)
 	num("zoom_fov", &s.ZoomFOV, 15, 90, d.ZoomFOV)
 	num("zoom_speed", &s.ZoomSpeed, 2, 40, d.ZoomSpeed)

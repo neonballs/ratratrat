@@ -118,6 +118,9 @@ func gameRows() []setRow {
 			set:  func(v float64) { settings.MoveFOV = v },
 			disp: func(v float64) string { return fmt.Sprintf("+%.0f deg", v) },
 		}},
+		{kind: rowButtons, label: "GRENADE", buttons: []string{"FRAG", "STICKY", "MOLOTOV"},
+			getIdx: func() int { return settings.GrenadeType },
+			setIdx: func(i int) { settings.GrenadeType = i }},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "COLLAR RED", lo: 0, hi: 255,
 			get:  func() float64 { return float64(settings.Collar[0]) },

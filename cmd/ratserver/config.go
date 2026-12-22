@@ -27,6 +27,8 @@ type Config struct {
 	ClassMode  bool
 	Nametags   bool
 	Regen      bool
+	Grenade    string // "any" | "frag" | "sticky" | "molotov"
+	Loadout    []int  // custom loadout (weapon ids); empty = standard
 }
 
 func defaultConfig() Config {
@@ -44,6 +46,7 @@ func defaultConfig() Config {
 		Fog:        0,
 		Nametags:   true,
 		Regen:      true,
+		Grenade:    "any",
 	}
 }
 
@@ -133,6 +136,13 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "grenade":
+			g := strings.ToLower(v)
+			if g == "frag" || g == "sticky" || g == "molotov" || g == "any" {
+				cfg.Grenade = g
+			}
+		case "loadout":
+			cfg.Loadout = parseLoadout(v)
 		case "regen":
 			cfg.Regen = !(v == "0" || v == "false" || v == "off" || v == "no")
 		case "nametags":
@@ -185,6 +195,16 @@ func (c Config) Save(path string) error {
 		rg = "off"
 	}
 	fmt.Fprintf(&b, "regen = %s\n", rg)
+	fmt.Fprintf(&b, "grenade = %s\n", c.Grenade)
+	if len(c.Loadout) > 0 {
+		parts := make([]string, len(c.Loadout))
+		for i, id := range c.Loadout {
+			parts[i] = strconv.Itoa(id)
+		}
+		fmt.Fprintf(&b, "loadout = %s\n", strings.Join(parts, ","))
+	} else {
+		fmt.Fprintf(&b, "loadout = standard\n")
+	}
 	fmt.Fprintf(&b, "darkness = %.2f\n", c.Darkness)
 	fmt.Fprintf(&b, "fog = %.2f\n", c.Fog)
 	return os.WriteFile(path, []byte(b.String()), 0644)
@@ -253,4 +273,42 @@ func resolveConfig(arg string) (path string, name string) {
 		}
 	}
 	return p, arg
+}
+
+
+// parseLoadout parses "0,1,2,3" (or "standard"/"default" for empty).
+func parseLoadout(s string) []int {
+	s = strings.TrimSpace(strings.ToLower(s))
+	if s == "" || s == "standard" || s == "default" || s == "none" {
+		return nil
+	}
+	var out []int
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 || n >= 11 { // 11 = NUMW
+			return nil
+		}
+		out = append(out, n)
+	}
+	if len(out) > 6 {
+		out = out[:6]
+	}
+	return out
+}
+
+// grenadeTypeFor maps a config string to a forced grenade type (-1 = any).
+func grenadeTypeFor(s string) int {
+	switch strings.ToLower(s) {
+	case "frag":
+		return 0
+	case "sticky":
+		return 1
+	case "molotov":
+		return 2
+	}
+	return -1
 }

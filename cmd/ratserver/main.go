@@ -72,6 +72,7 @@ type inputMsg struct {
 	Class  int     `json:"class"`
 	Hold   bool    `json:"hold"`
 	Slide  bool    `json:"s"`
+	GT     int     `json:"gt"`
 }
 
 func sanitizeName(n string) string {
@@ -103,6 +104,8 @@ func newServer(cfg Config, cfgPath string) *Server {
 		ClassMode:  cfg.ClassMode,
 		NoNametags: !cfg.Nametags,
 		NoRegen:    !cfg.Regen,
+		GrenadeType: grenadeTypeFor(cfg.Grenade),
+		CustomLoadout: cfg.Loadout,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
 		cfg:      cfg,
@@ -242,6 +245,7 @@ func (s *Server) handlePacket(p packet) {
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
 			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W, Flashlight: m.FL,
 			Slide: m.Slide,
+			GrenadeType: m.GT,
 		}
 		c.hasInput = true
 	}
@@ -327,6 +331,8 @@ func (s *Server) rebuild() {
 		ClassMode:  s.cfg.ClassMode,
 		NoNametags: !s.cfg.Nametags,
 		NoRegen:    !s.cfg.Regen,
+		GrenadeType: grenadeTypeFor(s.cfg.Grenade),
+		CustomLoadout: s.cfg.Loadout,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {
 		if c.joined {

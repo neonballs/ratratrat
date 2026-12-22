@@ -92,6 +92,8 @@ type Config struct {
 	ClassMode  bool    // class mode modifier
 	NoNametags bool    // server-side: hide name tags for everyone
 	NoRegen    bool    // disable health regeneration
+	GrenadeType int    // -1 = players choose, else forced GREN_*
+	CustomLoadout []int // non-empty: replace the standard loadout (weapon ids)
 }
 
 type Game struct {
@@ -130,6 +132,8 @@ type Game struct {
 	ClassMode  bool
 	Nametags   bool
 	NoRegen    bool
+	GrenadeType int   // forced grenade type, -1 = free choice
+	CustomLoadout []int // non-empty: overrides the standard loadout
 	Fires      []*FireArea
 	NoSim      bool // client view: skip bot AI / world simulation
 }
@@ -180,6 +184,8 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.ClassMode = cfg.ClassMode
 	g.Nametags = !cfg.NoNametags
 	g.NoRegen = cfg.NoRegen
+	g.GrenadeType = cfg.GrenadeType
+	g.CustomLoadout = cfg.CustomLoadout
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -238,6 +244,9 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g.Fog = cfg.Fog
 	g.ClassMode = cfg.ClassMode
 	g.NoRegen = cfg.NoRegen
+	g.Nametags = !cfg.NoNametags
+	g.GrenadeType = cfg.GrenadeType
+	g.CustomLoadout = cfg.CustomLoadout
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -570,6 +579,9 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.Yaw = g.Rng.Float64() * math.Pi * 2
 	a.Pitch = 0
 	g.applyClass(a)
+	if g.GrenadeType >= 0 && g.GrenadeType < NUM_GREN {
+		a.GrenadeType = g.GrenadeType
+	}
 	a.Health = a.MaxHealth
 	a.SinceHurt = 0
 	a.RegenAcc = 0
@@ -616,7 +628,11 @@ func (g *Game) applyClass(a *Actor) {
 		a.Class = -1
 		a.SpeedMult = 1
 		a.MaxHealth = 100
-		a.Loadout = StandardLoadout
+		if len(g.CustomLoadout) > 0 {
+			a.Loadout = append([]int(nil), g.CustomLoadout...)
+		} else {
+			a.Loadout = StandardLoadout
+		}
 		if len(a.Loadout) > 0 && !g.hasWeapon(a, a.Weapon) {
 			a.Weapon = a.Loadout[0]
 		}
@@ -1083,6 +1099,11 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	if in.Weapon >= 0 && in.Weapon < NUMW {
 		a.Weapon = in.Weapon
 	}
+	if in.GrenadeType >= 0 && in.GrenadeType < NUM_GREN {
+		if g.GrenadeType < 0 {
+			a.GrenadeType = in.GrenadeType
+		}
+	}
 	wish := V3(in.WishX, in.WishY, 0)
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
@@ -1141,15 +1162,25 @@ func (g *Game) fireGrenade(a *Actor) {
 	a.GrenadeCD = 1.1
 	g.emit("throw", a.Pos, a.ID)
 	d := a.aimDir()
-	g.Grenades = append(g.Grenades, &Grenade{
-		Pos:   a.eyePos().Add(d.Mul(0.5)),
-		Vel:   d.Mul(17).Add(a.Vel.Mul(0.5)),
-		Fuse:  2.1,
-		Owner: a,
-		Kind:  WK_FRAG,
-		Damage: int(GREN_DAMAGE),
-		Radius: GREN_RADIUS,
-	})
+	pos := a.eyePos().Add(d.Mul(0.5))
+	vel := d.Mul(17).Add(a.Vel.Mul(0.5))
+	switch a.GrenadeType {
+	case GREN_STICKY:
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 2.2, Owner: a,
+			Kind: WK_STICKY, Damage: 100, Radius: 6.0,
+		})
+	case GREN_MOLOTOV:
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 1.6, Owner: a,
+			Kind: WK_MOLOTOV, Damage: 18, Radius: 3.5,
+		})
+	default: // GREN_FRAG
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 2.1, Owner: a,
+			Kind: WK_FRAG, Damage: int(GREN_DAMAGE), Radius: GREN_RADIUS,
+		})
+	}
 }
 
 const (

@@ -93,6 +93,16 @@ const (
 	RegenRate  = 22.0 // HP per second once it starts
 )
 
+// Grenade types a player can carry (thrown with the grenade key).
+const (
+	GREN_FRAG = iota
+	GREN_STICKY
+	GREN_MOLOTOV
+	NUM_GREN
+)
+
+var GrenadeNames = [NUM_GREN]string{"FRAG", "STICKY", "MOLOTOV"}
+
 // FireArea is a lingering burning patch (molotov).
 type FireArea struct {
 	Pos    Vec3

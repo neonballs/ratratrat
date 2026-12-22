@@ -12,6 +12,7 @@ type Input struct {
 	Zoom         bool // zoom held (client-side view effect)
 	ClassHold    bool // hold respawn while the class picker is open
 	Slide        bool // slide request (crouch-dash)
+	GrenadeType  int  // -1 = leave as is, else GREN_*
 }
 
 // ActorState is one actor inside a snapshot.

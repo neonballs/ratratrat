@@ -34,6 +34,9 @@ func (s *Server) handleConsole(line string) bool {
   fraglimit <n>                set deathmatch frag limit
   nametags <on|off>            show name tags above players (live)
   regen <on|off>               health regeneration (live)
+  grenade <any|frag|sticky|molotov>  force the grenade type (restarts round)
+  loadout <ids|standard>       custom loadout, e.g. "0,1,2,3" (restarts round)
+  loadout show                 list weapon ids and the current loadout
   classmode <on|off>           class mode modifier (restarts round)
   flashlight <on|off>          flashlight mode for everyone
   darkness <0..1>              how dark the map lighting is
@@ -154,6 +157,46 @@ func (s *Server) handleConsole(line string) bool {
 			}
 		}
 		fmt.Println("no such player")
+
+	case "grenade":
+		if len(args) < 1 {
+			fmt.Printf("grenade = %s\n", s.cfg.Grenade)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		if v != "any" && v != "frag" && v != "sticky" && v != "molotov" {
+			fmt.Println("usage: grenade <any|frag|sticky|molotov>")
+			return false
+		}
+		s.cfg.Grenade = v
+		s.rebuild()
+		fmt.Printf("grenade %s — round restarted\n", v)
+
+	case "loadout":
+		if len(args) < 1 || strings.ToLower(args[0]) == "show" {
+			if len(s.cfg.Loadout) == 0 {
+				fmt.Println("loadout: standard (0,1,2,3)")
+			} else {
+				fmt.Printf("loadout: %v\n", s.cfg.Loadout)
+			}
+			fmt.Println("weapon ids: 0 KNIFE 1 INSTAGIB 2 SHOTGUN 3 MGUN 4 DBARREL 5 ROCKET 6 BOW 7 AR 8 KNIVES 9 STICKY 10 MOLOTOV")
+			return false
+		}
+		raw := strings.Join(args, "")
+		if strings.ToLower(raw) == "standard" || strings.ToLower(raw) == "default" {
+			s.cfg.Loadout = nil
+			s.rebuild()
+			fmt.Println("loadout reset to standard — round restarted")
+			return false
+		}
+		ids := parseLoadout(raw)
+		if ids == nil {
+			fmt.Println("bad loadout; usage: loadout 0,1,2,3   (or loadout standard)")
+			return false
+		}
+		s.cfg.Loadout = ids
+		s.rebuild()
+		fmt.Printf("loadout %v — round restarted\n", ids)
 
 	case "regen":
 		if len(args) < 1 {
@@ -284,7 +327,7 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
-		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\ngrenade    = %s\nloadout    = %v\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Grenade, s.cfg.Loadout)
 		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":

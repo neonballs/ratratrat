@@ -90,6 +90,7 @@ type Actor struct {
 	Loadout    []int   // weapon ids by slot
 	HoldRespawn bool   // server: don't auto-respawn yet (player is picking a class)
 	Dead        bool    // wave rats: finished dying, remove from the world
+	GrenadeType int     // which grenade this actor throws (GREN_*)
 	SinceHurt   float64 // seconds since last damage (drives regen)
 	RegenAcc    float64 // fractional health accumulator for regen
 	MustPick    bool   // class mode: must pick a class before spawning

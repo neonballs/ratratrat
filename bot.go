@@ -312,15 +312,25 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			dir.Z += 0.55
 			dir = dir.Norm()
 			g.emit("throw", b.Pos, b.ID)
-			g.Grenades = append(g.Grenades, &Grenade{
-				Pos:    b.eyePos().Add(dir.Mul(0.5)),
-				Vel:    dir.Mul(17).Add(b.Vel.Mul(0.5)),
-				Fuse:   2.1,
-				Owner:  b,
-				Kind:   WK_FRAG,
-				Damage: int(GREN_DAMAGE),
-				Radius: GREN_RADIUS,
-			})
+			pos := b.eyePos().Add(dir.Mul(0.5))
+			vel := dir.Mul(17).Add(b.Vel.Mul(0.5))
+			switch b.GrenadeType {
+			case GREN_STICKY:
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 2.2, Owner: b,
+					Kind: WK_STICKY, Damage: 100, Radius: 6.0,
+				})
+			case GREN_MOLOTOV:
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 1.6, Owner: b,
+					Kind: WK_MOLOTOV, Damage: 18, Radius: 3.5,
+				})
+			default:
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 2.1, Owner: b,
+					Kind: WK_FRAG, Damage: int(GREN_DAMAGE), Radius: GREN_RADIUS,
+				})
+			}
 		}
 	}
 

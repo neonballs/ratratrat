@@ -172,6 +172,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		"class":  netClassPick,
 		"hold":   classPickOpen,
 		"s":      in.Slide,
+		"gt":     in.GrenadeType,
 	})
 	c.conn.Write(msg)
 }

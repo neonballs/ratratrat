@@ -132,6 +132,29 @@ your max (class max in class mode). Getting hit resets the pause. It can be
 turned off: single-player setup **HEALTH REGEN ON/OFF**, or on the server
 with `regen = off` in the config / `regen off` in the console.
 
+## Grenade types
+
+Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
+
+- **FRAG** — bounces, explodes after 2.1s
+- **STICKY** — sticks to whatever it hits, 1.5s fuse
+- **MOLOTOV** — smashes and leaves a burning patch (4s, 5 dmg/tick)
+
+A server can force one type for everyone: `grenade = any|frag|sticky|molotov`
+in the config or `grenade <type>` in the console.
+
+## Custom loadouts (server)
+
+`loadout = 0,1,2,3` in the server config (or `loadout 0,5,7` in the console)
+replaces the standard loadout with a list of weapon ids:
+
+    0 KNIFE  1 INSTAGIB  2 SHOTGUN  3 MGUN  4 DOUBLE BARREL
+    5 ROCKET 6 BOW       7 AR       8 THROWING KNIVES
+    9 STICKY 10 MOLOTOV
+
+`loadout standard` / `loadout = standard` restores the default
+(0,1,2,3). `loadout show` lists the ids.
+
 ## Modifiers
 
 Single-player setup (keys 1-3) has modifier rows: **flashlight mode**

@@ -6,7 +6,7 @@
     108,
     255
   ],
-  "resolution": "native",
+  "resolution": "high",
   "threads": 16,
   "brightness": 1.5,
   "contrast": 1.0647058823529412,
@@ -16,9 +16,10 @@
   "scanlines": 0,
   "flashlight_strength": 0.85,
   "fisheye": 0,
-  "shake_scale": 2,
-  "sharpness": 0,
+  "shake_scale": 0.4470588235294118,
+  "sharpness": 1,
   "crisp_pixels": true,
+  "smooth_textures": true,
   "window": "1080",
   "nametags": false,
   "death_color_on": true,
@@ -57,7 +58,7 @@
       "noregen": false
     },
     "dm": {
-      "bots": 0,
+      "bots": 2,
       "difficulty": 1,
       "fraglim": 15,
       "team": 0,
@@ -68,5 +69,5 @@
       "noregen": false
     }
   },
-  "smooth_textures": false
+  "grenade_type": 0
 }
