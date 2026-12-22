@@ -23,6 +23,7 @@ type client struct {
 	name     string
 	team     int
 	actor    *rr.Actor
+	collar   [3]byte
 	lastSeen time.Time
 	input    rr.Input
 	hasInput bool
@@ -168,15 +169,19 @@ func (s *Server) handlePacket(p packet) {
 			fmt.Printf("[+] %s joined  id=%d  %s\n", c.name, c.cid, key)
 		}
 		c.lastSeen = time.Now()
+		c.collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
 		if c.actor == nil {
 			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
-			c.actor.Collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
-		} else {
-			c.actor.Collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
 		}
+		c.actor.Collar = c.collar
 		c.joined = true
 		msg, _ := json.Marshal(map[string]any{"t": "welcome", "id": c.cid, "mode": s.game.Mode})
 		s.conn.WriteToUDP(msg, p.addr)
+	case "leave":
+		if c != nil {
+			s.removeClient(key, c, "left")
+		}
+
 	case "input":
 		if c == nil || !c.joined {
 			return
@@ -194,13 +199,18 @@ func (s *Server) handlePacket(p packet) {
 	}
 }
 
+// removeClient drops a client and its actor immediately.
+func (s *Server) removeClient(key string, c *client, why string) {
+	s.game.RemoveActor(c.cid)
+	delete(s.clients, key)
+	fmt.Printf("[-] %s %s (id=%d)\n", c.name, why, c.cid)
+}
+
 func (s *Server) step() {
 	dt := 1.0 / float64(s.cfg.TickRate)
 	for key, c := range s.clients {
-		if time.Since(c.lastSeen) > 10*time.Second {
-			s.game.RemoveActor(c.cid)
-			delete(s.clients, key)
-			fmt.Printf("[-] %s timed out\n", c.name)
+		if time.Since(c.lastSeen) > 5*time.Second {
+			s.removeClient(key, c, "timed out")
 			continue
 		}
 		if c.actor != nil && c.actor.Alive && c.hasInput {
@@ -250,6 +260,7 @@ func (s *Server) rebuild() {
 	for _, c := range s.clients {
 		if c.joined {
 			c.actor = g.AddPlayerID(c.cid, c.name, c.team)
+			c.actor.Collar = c.collar
 		}
 	}
 	s.game = g

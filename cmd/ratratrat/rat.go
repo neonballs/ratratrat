@@ -12,6 +12,11 @@ func shade(c [3]byte, f float64) [3]byte {
 
 // drawRotBox draws an oriented box: hf along facing, hl to the right, hu up.
 func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
+	drawRotBoxTex(cam, c, hf, hl, hu, yaw, solidTex(col))
+}
+
+// drawRotBoxTex draws an oriented box using an explicit texture.
+func drawRotBoxTex(cam *Camera, c Vec3, hf, hl, hu, yaw float64, tex *Texture) {
 	cy, sy := math.Cos(yaw), math.Sin(yaw)
 	fwd := V3(cy, sy, 0)
 	lat := V3(sy, -cy, 0)
@@ -31,7 +36,6 @@ func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
 		{up, [4]Vec3{corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)}},
 		{up.Mul(-1), [4]Vec3{corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1), corner(-1, -1, -1)}},
 	}
-	tex := solidTex(col)
 	uvs := [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
 	for _, f := range faces {
 		var fc Vec3
@@ -91,9 +95,11 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 	// ears
 	drawRotBox(cam, at(0.50, 0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
 	drawRotBox(cam, at(0.50, -0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
-	// collar band around the neck (player-chosen colour)
-	drawRotBox(cam, at(0.44, 0, 0.60), 0.06, 0.30, 0.10, y, collar)
-	drawRotBox(cam, at(0.40, 0, 0.47), 0.05, 0.27, 0.07, y, collar)
+	// collar band around the neck (player-chosen colour): a chunky ring that
+	// protrudes past the body silhouette so it is actually visible
+	ctex := solidTexRaw(collar)
+	drawRotBoxTex(cam, at(0.24, 0, 0.58), 0.10, 0.40, 0.24, y, ctex)
+	drawRotBoxTex(cam, at(0.24, 0, 0.34), 0.09, 0.37, 0.06, y, ctex)
 	// eyes
 	drawRotBox(cam, at(0.70, 0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
 	drawRotBox(cam, at(0.70, -0.16, 0.66), 0.04, 0.04, 0.04, y, eye)

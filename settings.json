@@ -16,6 +16,13 @@
   "scanlines": 0.2833333333333333,
   "flashlight_strength": 0.85,
   "fisheye": 0,
+  "death_color_on": true,
+  "death_color": [
+    80,
+    255,
+    120
+  ],
+  "death_color_strength": 0.8,
   "zoom_fov": 65,
   "zoom_speed": 22.979166666666668,
   "zoom_sens": 0.55,
@@ -39,14 +46,8 @@
       "team": 0,
       "flashlight": true,
       "darkness": 1,
-      "fog": 0.66875
+      "fog": 0.66875,
+      "classmode": false
     }
-  },
-  "death_color_on": true,
-  "death_color": [
-    80,
-    255,
-    120
-  ],
-  "death_color_strength": 0.8
+  }
 }

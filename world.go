@@ -260,6 +260,11 @@ func rayBox(o, d Vec3, b Box, maxT float64) (float64, Vec3, bool) {
 	return tmin, nrm, true
 }
 
+// RayWorld is the exported ray cast against all solid boxes.
+func (w *World) RayWorld(o, d Vec3, maxT float64) (float64, Vec3, bool) {
+	return w.rayWorld(o, d, maxT)
+}
+
 // rayWorld casts against all solid boxes.
 func (w *World) rayWorld(o, d Vec3, maxT float64) (float64, Vec3, bool) {
 	best := maxT

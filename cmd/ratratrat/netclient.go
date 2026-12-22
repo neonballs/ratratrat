@@ -85,6 +85,9 @@ func (c *NetClient) readLoop() {
 
 func (c *NetClient) Close() {
 	if c.conn != nil {
+		// tell the server we are leaving so the scoreboard clears at once
+		msg, _ := json.Marshal(map[string]any{"t": "leave"})
+		c.conn.Write(msg)
 		c.conn.Close()
 	}
 }
@@ -148,7 +151,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		"yaw": in.Yaw, "pitch": in.Pitch,
 		"wx": in.WishX, "wy": in.WishY,
 		"j": in.Jump, "d": in.Dash, "f": in.Fire, "o": in.Orb, "g": in.Grenade,
-		"w": in.Weapon,
+		"w": in.Weapon, "fl": in.Flashlight,
 	})
 	c.conn.Write(msg)
 }

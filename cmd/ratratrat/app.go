@@ -742,6 +742,10 @@ func pauseClick() {
 }
 
 // renderGame draws the world into the software framebuffer.
+// hudCam is the camera used for the last render, so the HUD can project
+// world points (name tags) to screen space.
+var hudCam *Camera
+
 func renderGame(g *Game) {
 	// world modifiers must be set before clearFrame (it decides whether the
 	// lit buffer is needed for the flashlight)
@@ -754,6 +758,7 @@ func renderGame(g *Game) {
 		return
 	}
 	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch}
+	hudCam = cam
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
 	}

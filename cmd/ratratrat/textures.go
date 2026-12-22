@@ -63,6 +63,26 @@ func (t *Texture) build() {
 	}
 }
 
+// buildRaw fills the 16 shaded copies WITHOUT palette snapping, so a
+// specific colour (a player's collar) stays exactly that colour.
+func (t *Texture) buildRaw() {
+	for l := 0; l < 16; l++ {
+		f := float64(l) / 15.0
+		if l == 0 {
+			f = 0.06
+		}
+		cool := 1 - f
+		tr := 1 - 0.16*cool
+		tg := 1 - 0.05*cool
+		tb := 1 + 0.14*cool
+		for i := 0; i < TS*TS; i++ {
+			t.Shaded[l][i*3+0] = clampByte(float64(t.Base[i*3+0]) * f * tr)
+			t.Shaded[l][i*3+1] = clampByte(float64(t.Base[i*3+1]) * f * tg)
+			t.Shaded[l][i*3+2] = clampByte(float64(t.Base[i*3+2]) * f * tb)
+		}
+	}
+}
+
 func setPx(t *Texture, x, y int, c [3]byte) {
 	i := ((y&(TS-1))*TS + (x & (TS - 1))) * 3
 	t.Base[i] = c[0]

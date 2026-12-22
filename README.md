@@ -82,7 +82,8 @@ present, otherwise `~/.config/ratratrat/settings.json`, and saves changes there.
 
 ## Skins
 
-Every rat has a body colour (skin) and a collar band.
+Every rat has a body colour (skin) and a collar band (drawn in its exact
+colour, not palette-quantised, and wide enough to read at range).
 - CTF: skin is the team colour (red / blue).
 - WAVES: rats are red, humans are green.
 - DEATHMATCH: skin is the bot's own colour.
@@ -179,6 +180,14 @@ Bots pick a class on every spawn and fight at a distance suited to it.
 - 1 DEATHMATCH (arena map)
 - 2 CAPTURE THE FLAG (ctf map)
 - 3 WAVES (waves map)
+
+## Multiplayer extras
+
+- Name tags float above every other player's head (hidden behind walls,
+  fade with distance; class mode appends the class name).
+- Leaving a game (menu, quit) sends a `leave` packet, so the player drops
+  off the scoreboard immediately. Dropped connections time out after 5s.
+- Each player's collar colour is sent on join and shown to everyone.
 
 ## Networking
 

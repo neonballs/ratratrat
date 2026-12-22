@@ -178,6 +178,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 
 	// first-person viewmodel goes under the HUD panels
 	drawViewModel(g, screen)
+	// name tags above the other players
+	drawNameTags(g, screen)
 
 	// --- damage flash (red edge glow) ---
 	if p.HurtFlash > 0 {
@@ -567,4 +569,67 @@ func drawMenu(screen *ebiten.Image) {
 	op2 := &ebiten.DrawImageOptions{}
 	op2.ColorScale.ScaleAlpha(float32(clamp(settings.Scanlines, 0, 1)))
 	screen.DrawImage(scanlines, op2)
+}
+
+// nameTagPos projects an actor's head to screen space. ok is false if the
+// point is off screen, behind the camera, or occluded by a wall.
+func nameTagPos(g *Game, a *Actor) (float64, float64, bool) {
+	if hudCam == nil {
+		return 0, 0, false
+	}
+	head := V3(a.Pos.X, a.Pos.Y, a.Pos.Z+2.15)
+	sx, sy, ok := projectPoint(hudCam, head)
+	if !ok {
+		return 0, 0, false
+	}
+	// projectPoint returns framebuffer pixels; scale to window pixels
+	sx *= float64(SCRW) / float64(SW)
+	sy *= float64(SCRH) / float64(SH)
+	if sx < -60 || sx > float64(SCRW)+60 || sy < -20 || sy > float64(SCRH)+20 {
+		return 0, 0, false
+	}
+	cc := hudCam.ToCam(head)
+	if cc.Z > 0.2 {
+		dir := head.Sub(hudCam.Pos)
+		dl := dir.Len()
+		if dl > 0.3 {
+			dir = dir.Mul(1 / dl)
+			if tw, _, hit := g.World.RayWorld(hudCam.Pos, dir, dl-0.2); hit && tw < dl-0.2 {
+				return 0, 0, false
+			}
+		}
+	}
+	return sx, sy, true
+}
+
+// drawNameTags draws each other actor's name above their head.
+func drawNameTags(g *Game, screen *ebiten.Image) {
+	if hudCam == nil {
+		return
+	}
+	p := g.Player
+	for _, a := range g.Actors {
+		if a == p || !a.Alive || a.Name == "" {
+			continue
+		}
+		sx, sy, ok := nameTagPos(g, a)
+		if !ok {
+			continue
+		}
+		// fade with distance
+		d := p.Pos.Dist(a.Pos)
+		alpha := 255.0
+		if d > 30 {
+			alpha = clamp(1-(d-30)/25, 0, 1) * 255
+		}
+		if alpha < 8 {
+			continue
+		}
+		col := color.RGBA{235, 240, 255, byte(alpha)}
+		label := a.Name
+		if g.ClassMode && a.Class >= 0 && a.Class < len(Classes) {
+			label = a.Name + " · " + Classes[a.Class].Name
+		}
+		drawTextCenteredShadow(screen, label, int(sx), int(sy), 1.2, col)
+	}
 }

@@ -106,6 +106,23 @@ func drawBox(cam *Camera, b Box) {
 }
 
 var solidCache = map[[3]byte]*Texture{}
+var solidRawCache = map[[3]byte]*Texture{}
+
+// solidTexRaw is solidTex without palette quantisation (exact colour).
+func solidTexRaw(c [3]byte) *Texture {
+	if t, ok := solidRawCache[c]; ok {
+		return t
+	}
+	t := &Texture{}
+	for i := 0; i < TS*TS; i++ {
+		t.Base[i*3+0] = c[0]
+		t.Base[i*3+1] = c[1]
+		t.Base[i*3+2] = c[2]
+	}
+	t.buildRaw()
+	solidRawCache[c] = t
+	return t
+}
 
 func solidTex(c [3]byte) *Texture {
 	if t, ok := solidCache[c]; ok {
