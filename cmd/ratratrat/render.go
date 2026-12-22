@@ -143,6 +143,7 @@ func clearFrame() {
 type Camera struct {
 	Pos        Vec3
 	Yaw, Pitch float64
+	Roll       float64 // camera lean (radians), used when wall running
 	Focal      float64
 	Right, Up  Vec3
 	Fwd        Vec3
@@ -154,6 +155,13 @@ func (c *Camera) Setup() {
 	c.Fwd = Vec3{cy * cp, sy * cp, sp}
 	c.Right = Vec3{sy, -cy, 0}
 	c.Up = c.Right.Cross(c.Fwd)
+	if c.Roll != 0 {
+		// roll the view around the forward axis (lean)
+		cr, sr := math.Cos(c.Roll), math.Sin(c.Roll)
+		r0, u0 := c.Right, c.Up
+		c.Right = r0.Mul(cr).Add(u0.Mul(sr))
+		c.Up = u0.Mul(cr).Sub(r0.Mul(sr))
+	}
 	fov := curFOV
 	if fov < 10 {
 		fov = settings.FOV

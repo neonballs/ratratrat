@@ -174,7 +174,9 @@ replaces the standard loadout with a list of weapon ids:
   the speed you arrive with is kept (collision would otherwise eat it) and
   boosted x1.15, redirected along the wall; gravity drops to 10% and you
   accelerate along the wall up to 14 u/s.
-- The rat model **rolls 77° so its legs touch the wall**.
+- The rat model **rolls 77° so its legs touch the wall**, and your view leans
+  ~17° away from the wall (camera roll, eased in/out).
+- Grabbing a wall gives a small upward pop (+2.2 u/s) so you lift a little.
 - **Wall jump**: press jump while on the wall to kick off — away from the
   wall, up, keeping your along-wall speed. Look *at* the wall and jump for
   the boosted version.

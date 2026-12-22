@@ -427,6 +427,7 @@ const (
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
 	WALLRUN_GAP     = 0.06 // gap kept between the body and the wall
+	WALLRUN_POP     = 2.2  // upward kick when you attach to a wall
 )
 
 // wallProbe looks for a vertical wall around an actor. It probes 8 horizontal
@@ -580,8 +581,9 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	a.Vel.X = tg.X * runSpd
 	a.Vel.Y = tg.Y * runSpd
 	if a.Vel.Z < 1.2 {
-		a.Vel.Z = 1.2 // small pop so you don't sink on attach
+		a.Vel.Z = 1.2 // never sink on attach
 	}
+	a.Vel.Z += WALLRUN_POP // lift a tad when grabbing the wall
 	// roll the model so its legs point at the wall
 	// n points from the wall toward us, so n·right > 0 means the wall is on
 	// our left: roll negative so the legs point left (at the wall)

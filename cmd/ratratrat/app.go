@@ -49,6 +49,7 @@ func startSoloWith(cfg rr.Config) {
 	}
 	gameInst = rr.NewSoloGame(cfg, rng)
 	viewShake = 0
+	camRoll = 0
 	classPickArmed = true
 	netClassPick = -1
 	curFOV = settings.FOV
@@ -545,6 +546,7 @@ func updateOffline(g *Game, dt float64) {
 			applyRecoil(p)
 		}
 		updateFOV(p, in.Zoom, dt)
+		updateCamRoll(p, dt)
 		if in.Jump && wasGround && !p.Sliding {
 			playSFX("jump", 0.45)
 		}
@@ -582,6 +584,7 @@ func updateNet(g *Game, dt float64) {
 			applyRecoil(p)
 		}
 		updateFOV(p, in.Zoom, dt)
+		updateCamRoll(p, dt)
 		if in.Jump && wasGround && !p.Sliding {
 			playSFX("jump", 0.45)
 		}
@@ -901,6 +904,25 @@ func pauseClick() {
 // world points (name tags) to screen space.
 var hudCam *Camera
 
+// camRoll is the smoothed camera lean (radians). While wall running the view
+// tilts away from the wall a little.
+var camRoll float64
+
+// updateCamRoll eases the camera lean toward the wall-run lean target.
+func updateCamRoll(p *Actor, dt float64) {
+	target := 0.0
+	if p != nil && p.WallRun {
+		// lean the horizon away from the wall: the wall is on the side the
+		// model rolls toward, so the camera rolls the other way
+		target = -p.WallRoll * 0.22
+	}
+	k := 1 - math.Exp(-10*dt)
+	camRoll += (target - camRoll) * k
+	if math.Abs(camRoll) < 0.0005 {
+		camRoll = 0
+	}
+}
+
 // viewShake is a client-side camera shake (0..1) from being hit, firing, or
 // a nearby explosion. It decays every frame (see decayViewShake).
 var viewShake float64
@@ -916,7 +938,7 @@ func renderGame(g *Game) {
 	if p == nil || g.World == nil {
 		return
 	}
-	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch}
+	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch, Roll: camRoll}
 	hudCam = cam
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
