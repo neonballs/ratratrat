@@ -25,6 +25,8 @@ type Settings struct {
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
 
+	Nametags bool `json:"nametags"` // show name tags above other players
+
 	// enemy death burst
 	DeathColorOn       bool    `json:"death_color_on"`
 	DeathColor         [3]int  `json:"death_color"`
@@ -77,6 +79,7 @@ func defaultSettings() Settings {
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
 		Fisheye:            0,
+		Nametags:           true,
 		DeathColorOn:       true,
 		DeathColor:         [3]int{80, 255, 120},
 		DeathColorStrength: 0.8,
@@ -411,6 +414,10 @@ func loadSettings() {
 	num("zoom_sens", &s.ZoomSens, 0.1, 1.5, d.ZoomSens)
 	num("move_fov", &s.MoveFOV, 0, 20, d.MoveFOV)
 
+	if !decodeField(raw, "nametags", &s.Nametags) {
+		s.Nametags = d.Nametags
+		changed = true
+	}
 	if !decodeField(raw, "death_color_on", &s.DeathColorOn) {
 		s.DeathColorOn = d.DeathColorOn
 		changed = true

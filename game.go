@@ -90,6 +90,7 @@ type Config struct {
 	Darkness   float64 // 0..1, darkens the baked lighting
 	Fog        float64 // 0..1, fog density
 	ClassMode  bool    // class mode modifier
+	NoNametags bool    // server-side: hide name tags for everyone
 }
 
 type Game struct {
@@ -124,6 +125,7 @@ type Game struct {
 	Darkness   float64
 	Fog        float64
 	ClassMode  bool
+	Nametags   bool
 	Fires      []*FireArea
 	NoSim      bool // client view: skip bot AI / world simulation
 }
@@ -143,7 +145,7 @@ func (g *Game) setMsg(s string) {
 }
 
 func newBaseGame(mode int, rng *rand.Rand) *Game {
-	g := &Game{Mode: mode, Rng: rng, FragLim: 15, Difficulty: DIFF_NORMAL, NextID: 1}
+	g := &Game{Mode: mode, Rng: rng, FragLim: 15, Difficulty: DIFF_NORMAL, NextID: 1, Nametags: true}
 	switch mode {
 	case MODE_CTF:
 		g.World = mapCTF()
@@ -172,6 +174,7 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
 	g.ClassMode = cfg.ClassMode
+	g.Nametags = !cfg.NoNametags
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}

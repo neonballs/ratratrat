@@ -71,8 +71,8 @@ Press `S` in the main menu for the settings screen (three tabs):
 - **GAME** — field of view (60-130°), mouse sensitivity, zoom FOV, zoom
   speed (transition), zoom sensitivity, move FOV (widens with speed),
   collar colour (RGB)
-- **FX** — enemy death burst on/off, its colour (RGB) and strength
-  (the burst is also a light source)
+- **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
+  and strength (the burst is also a light source)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
   brightness, contrast, saturation, bloom, vignette, scanlines
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
@@ -189,7 +189,10 @@ Bots pick a class on every spawn and fight at a distance suited to it.
 ## Multiplayer extras
 
 - Name tags float above every other player's head (hidden behind walls,
-  fade with distance; class mode appends the class name).
+  fade with distance; class mode appends the class name). They can be
+  turned off client-side (FX tab, `nametags` in settings.json) or
+  server-side (`nametags = off` in the config, `nametags off` in the
+  console). Both must allow them; on by default.
 - Leaving a game (menu, quit) sends a `leave` packet, so the player drops
   off the scoreboard immediately.
 - Timeouts hold the player's slot: after 5s of silence the actor is removed

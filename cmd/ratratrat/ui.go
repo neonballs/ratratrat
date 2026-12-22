@@ -610,7 +610,8 @@ func nameTagPos(g *Game, a *Actor) (float64, float64, bool) {
 
 // drawNameTags draws each other actor's name above their head.
 func drawNameTags(g *Game, screen *ebiten.Image) {
-	if hudCam == nil {
+	// client setting and server-side flag must both allow name tags
+	if hudCam == nil || !settings.Nametags || !g.Nametags {
 		return
 	}
 	p := g.Player

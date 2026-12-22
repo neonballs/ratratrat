@@ -47,6 +47,7 @@ const (
 
 type setRow struct {
 	kind    rowKind
+	label   string // optional row label (button rows)
 	y       int
 	slider  *sliderDef
 	buttons []string
@@ -211,7 +212,15 @@ func videoRows() []setRow {
 
 func fxRows() []setRow {
 	return []setRow{
-		{kind: rowButtons, buttons: []string{"OFF", "ON"},
+		{kind: rowButtons, label: "NAME TAGS", buttons: []string{"OFF", "ON"},
+			getIdx: func() int {
+				if settings.Nametags {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.Nametags = i == 1 }},
+		{kind: rowButtons, label: "ENEMY DEATH BURST", buttons: []string{"OFF", "ON"},
 			getIdx: func() int {
 				if settings.DeathColorOn {
 					return 1
@@ -437,9 +446,9 @@ func drawSettings(screen *ebiten.Image) {
 			fillRect(screen, kx-3, ty-4, 6, trackH+8, color.RGBA{250, 240, 230, 255})
 			drawText(screen, s.disp(s.get()), sliderX+sliderW+16, y+6, 1.5, color.RGBA{170, 220, 255, 255})
 		case rowButtons:
-			btnLabel := "RESOLUTION"
-			if settingsTab == tabFx {
-				btnLabel = "ENEMY DEATH BURST"
+			btnLabel := r.label
+			if btnLabel == "" {
+				btnLabel = "RESOLUTION"
 			}
 			drawText(screen, btnLabel, 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
 			cur := r.getIdx()

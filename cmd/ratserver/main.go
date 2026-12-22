@@ -98,6 +98,7 @@ func newServer(cfg Config, cfgPath string) *Server {
 		Darkness:   cfg.Darkness,
 		Fog:        cfg.Fog,
 		ClassMode:  cfg.ClassMode,
+		NoNametags: !cfg.Nametags,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
 		cfg:      cfg,
@@ -311,6 +312,7 @@ func (s *Server) rebuild() {
 		Darkness:   s.cfg.Darkness,
 		Fog:        s.cfg.Fog,
 		ClassMode:  s.cfg.ClassMode,
+		NoNametags: !s.cfg.Nametags,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {
 		if c.joined {
