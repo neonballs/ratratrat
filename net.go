@@ -136,6 +136,9 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			Color:     a.Color,
 			Collar:    a.Collar,
 			Flashlight: a.Flashlight,
+			Class:     a.Class,
+			MaxHealth: a.MaxHealth,
+			Loadout:   a.Loadout,
 			IsBot:     a.IsBot,
 		})
 	}

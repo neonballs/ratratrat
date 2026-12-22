@@ -10,23 +10,58 @@ import (
 // Class pick overlay for class mode: shown at the start of a game and while
 // dead (pick the class you respawn as).
 
+// how the overlay was opened, which decides what closing it does
+const (
+	classPickStart  = iota // mandatory pick at the start of a game; picking resumes
+	classPickDeath         // dead in offline play; ESC cancels
+	classPickMenu          // from the pause menu; ESC goes back to the pause menu
+	classPickOnline        // online mid-game; ESC cancels, the game keeps running
+)
+
 var (
 	classPickOpen bool
-	classPickPause bool // was the game paused when the overlay opened
+	classPickMode = classPickStart
 	classHover    = -1
 )
 
-func openClassPick(pause bool) {
+func openClassPick(mode int) {
 	classPickOpen = true
-	classPickPause = pause
+	classPickMode = mode
 	classHover = -1
 	ebiten.SetCursorMode(ebiten.CursorModeVisible)
 }
 
+// closeClassPick ends the overlay after a pick (or a cancel).
 func closeClassPick() {
 	classPickOpen = false
-	if classPickPause {
-		classPickPause = false
+	switch classPickMode {
+	case classPickStart, classPickDeath, classPickMenu:
+		// offline: picking resumes play
+		if !netMode {
+			paused = false
+		}
+	}
+	if classPickMode == classPickMenu && paused {
+		// cancelled back to the pause menu: keep the cursor free
+		return
+	}
+	if !modeMenu {
+		ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+		mouseInit = false
+	}
+}
+
+// cancelClassPick closes the overlay without picking a class.
+func cancelClassPick() {
+	classPickOpen = false
+	if classPickMode == classPickMenu {
+		// back to the pause menu, still paused
+		return
+	}
+	if classPickMode == classPickStart {
+		return // mandatory pick: ignore
+	}
+	if !netMode {
 		paused = false
 	}
 	if !modeMenu {
@@ -75,6 +110,9 @@ func updateClassPick() {
 		if p != nil {
 			g.PickClass(p, idx)
 		}
+		if netMode {
+			netClassPick = idx // sent with every input so the server applies it
+		}
 		closeClassPick()
 	}
 
@@ -93,9 +131,9 @@ func updateClassPick() {
 		pick(classHover)
 		return
 	}
-	// ESC only closes when not a mandatory start-of-game pick
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) && !classPickPause {
-		closeClassPick()
+	// ESC cancels unless this is the mandatory start-of-game pick
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) && classPickMode != classPickStart {
+		cancelClassPick()
 	}
 }
 
@@ -104,10 +142,15 @@ func drawClassPick(screen *ebiten.Image) {
 	fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{8, 7, 16, 232})
 	drawTextCenteredShadow(screen, "CHOOSE A CLASS", SCRW/2, 60, 4, color.RGBA{250, 240, 230, 255})
 	sub := "KNIFE + YOUR CLASS WEAPON"
-	if classPickPause {
+	switch classPickMode {
+	case classPickStart:
 		sub = "PICK YOUR CLASS TO START"
-	} else {
+	case classPickDeath:
 		sub = "PICK YOUR CLASS TO RESPAWN"
+	case classPickMenu:
+		sub = "CHANGE CLASS"
+	case classPickOnline:
+		sub = "CHANGE CLASS (TAKES EFFECT ON RESPAWN)"
 	}
 	drawTextCentered(screen, sub, SCRW/2, 130, 1.6, color.RGBA{170, 170, 190, 255})
 

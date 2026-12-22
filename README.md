@@ -162,7 +162,10 @@ STICKY GRENADE, MOLOTOV.
 ## Class mode
 
 A modifier (setup screen / server `classmode on`). You pick a class at the
-start and again while dead (you respawn with the new class). Each class
+start of a game; the picker reopens when you die (you respawn with the new
+class). To change class mid-game press **C** (offline this pauses; online
+the game keeps running and the class takes effect on your next respawn), or
+use **CHANGE CLASS** in the pause menu. Each class
 is a main weapon plus stat modifiers:
 
 | class | weapon | hp | speed |

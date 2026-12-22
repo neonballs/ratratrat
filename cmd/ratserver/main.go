@@ -69,6 +69,7 @@ type inputMsg struct {
 	W      int     `json:"w"`
 	FL     bool    `json:"fl"`
 	Collar [3]int  `json:"collar"`
+	Class  int     `json:"class"`
 }
 
 func sanitizeName(n string) string {
@@ -225,6 +226,9 @@ func (s *Server) handlePacket(p packet) {
 					c.actor.Collar = nc
 				}
 			}
+		}
+		if m.Class >= 0 && c.actor != nil && c.actor.Class != m.Class {
+			s.game.PickClass(c.actor, m.Class)
 		}
 		c.input = rr.Input{
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
