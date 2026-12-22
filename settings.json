@@ -1,25 +1,25 @@
 {
   "fov": 90,
-  "sensitivity": 1.0,
+  "sensitivity": 1,
   "collar": [
     255,
     200,
     60
   ],
   "resolution": "medium",
-  "brightness": 1.0,
-  "contrast": 1.0,
-  "saturation": 1.0,
+  "brightness": 1.1645833333333333,
+  "contrast": 1,
+  "saturation": 1,
   "bloom": 0.25,
   "vignette": 0.6,
   "scanlines": 0.5,
   "controls": {
-    "forward": "W",
     "back": "S",
-    "left": "A",
-    "right": "D",
-    "jump": "Space",
     "dash": "Shift",
-    "grenade": "G"
+    "forward": "W",
+    "grenade": "G",
+    "jump": "Space",
+    "left": "A",
+    "right": "D"
   }
 }
