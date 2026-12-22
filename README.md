@@ -330,6 +330,26 @@ mid-game class key).
 
 Bots pick a class on every spawn and fight at a distance suited to it.
 
+### Bot aim is humanlike
+
+A bot's shot scatter is its base `AimError` multiplied by the situation:
+
+- **target speed** — a sprinting target is ~1.7x harder to hit
+- **distance** — further away, worse aim
+- **own movement** — running and shooting is less accurate
+- **stress** — nearby enemies (crowd), low health, recently hit, orbs
+  flying nearby all raise stress, which widens the scatter and the firing
+  cone
+
+### Bots retreat and move
+
+- When badly hurt or outnumbered, bots may **run away** for a second or two
+  (sprinting, weaving, only occasionally firing back).
+- They **wall-run** and **wall-jump**: leaping at walls while engaged and
+  kicking off them toward the enemy.
+- Bots at higher difficulty are braver (less retreating), react faster and
+  have tighter base aim.
+
 All three maps are enclosed by a ceiling cage, so you cannot fly out the
 top (the ceiling is flagged NoShadow so the baked sun lighting below is
 unchanged).

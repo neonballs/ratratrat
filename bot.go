@@ -100,6 +100,31 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			b.AI.Target = 0
 		}
 
+		// --- situational stress + retreat decision ---
+		b.AI.Stress = g.botStress(b)
+		if b.AI.Retreat <= 0 {
+			mx := b.MaxHealth
+			if mx < 1 {
+				mx = 100
+			}
+			hp := float64(b.Health) / float64(mx)
+			// run away when badly hurt, or when overwhelmed in a crowd
+			chance := 0.0
+			if hp < 0.35 {
+				chance = 0.55
+			} else if hp < 0.6 {
+				chance = 0.2
+			}
+			if b.AI.Stress > 0.65 {
+				chance += 0.25
+			}
+			// harder bots are braver: they retreat less
+			chance *= 1.0 - 0.25*float64(g.Difficulty)
+			if chance > 0 && g.Rng.Float64() < chance*sk.ThinkMin*4 {
+				b.AI.Retreat = 1.4 + g.Rng.Float64()*1.8
+			}
+		}
+
 		b.AI.StrafeTime -= sk.ThinkMin
 		if b.AI.StrafeTime <= 0 {
 			b.AI.StrafeTime = sk.StrafeMin + g.Rng.Float64()*(sk.StrafeMax-sk.StrafeMin)
@@ -174,7 +199,20 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	dist := 0.0
 	chasing := false
 	goalChase := false
-	if b.AI.HasGoal {
+	if b.AI.Retreat > 0 && !b.AI.HasGoal {
+		// running away: move away from the enemy (or the last known spot)
+		from := b.AI.LastPos
+		if tgt != nil {
+			from = tgt.Pos
+		}
+		away := b.Pos.Sub(from)
+		if math.Hypot(away.X, away.Y) < 0.1 {
+			away = V3(math.Cos(b.Yaw+2.2), math.Sin(b.Yaw+2.2), 0)
+		}
+		to = b.Pos.Add(away)
+		dist = math.Hypot(away.X, away.Y)
+		chasing = true
+	} else if b.AI.HasGoal {
 		to = b.AI.Goal.Sub(b.Pos)
 		dist = math.Hypot(to.X, to.Y)
 		chasing = true
@@ -230,10 +268,16 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if g.ClassMode && b.Class >= 0 && b.Class < len(Classes) {
 		pref = Classes[b.Class].PreferredRange
 	}
+	if b.AI.Retreat > 0 {
+		b.AI.Retreat -= dt
+	}
 	var wish Vec3
 	if chasing {
 		wish = fwd.Mul(1)
-		if sees && tgt != nil && edist < pref {
+		if b.AI.Retreat > 0 {
+			// flee: keep sprinting away and weave, no stopping to duel
+			wish = fwd.Mul(1).Add(right.Mul(b.AI.StrafeDir * 0.5))
+		} else if sees && tgt != nil && edist < pref {
 			if goalChase {
 				// keep running for the objective, weave a little while shooting
 				wish = fwd.Mul(0.85).Add(right.Mul(b.AI.StrafeDir * 0.5))
@@ -260,6 +304,14 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			jump = g.Rng.Float64() < sk.JumpProb*0.8
 		}
 	}
+	// deliberate wall running: leap at a wall to start a run, kick off it
+	// when engaged
+	if g.botWallPlay(b, sk, sees, edist) {
+		jump = true
+	}
+	// fresh press for wall jumps (the engine needs a rising edge)
+	b.JumpPress = jump && !b.AI.PrevJump
+	b.AI.PrevJump = jump
 	StepActor(b, g.World, wish, jump, dt)
 
 	// slide: bots occasionally slide when moving fast and engaged
@@ -335,7 +387,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// shoot only when we actually see the target, have reacted, and are roughly aimed
-	if sees && tgt != nil && b.AI.React <= 0 {
+	if sees && tgt != nil && b.AI.React <= 0 && (b.AI.Retreat <= 0 || g.Rng.Float64() < 0.35) {
 		aim := b.aimDir()
 		o := b.eyePos()
 		tp := tgt.eyePos()
@@ -343,8 +395,10 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		dl := d.Len()
 		if dl > 1e-3 && dl < sk.SightRange+12 {
 			ang := math.Acos(clamp(aim.Dot(d.Mul(1/dl)), -1, 1))
-			if ang < sk.AimCone {
-				g.fireWeaponScattered(b, sk.AimError)
+			// calm bots aim well; panicking or moving ones scatter
+			cone := sk.AimCone * (1 + 0.4*b.AI.Stress)
+			if ang < cone {
+				g.fireWeaponScattered(b, g.botAimError(b, tgt, sk))
 			}
 		}
 	}
@@ -527,4 +581,104 @@ func Itoa(n int) string {
 		s = "-" + s
 	}
 	return s
+}
+
+// botStress measures how overwhelmed a bot is: nearby combatants, how hurt
+// it is, and whether it was just hit. 0 = calm, 1 = panicking.
+func (g *Game) botStress(b *Actor) float64 {
+	near := 0
+	for _, a := range g.Actors {
+		if a == b || !a.Alive || !g.botValidTarget(b, a) {
+			continue
+		}
+		d := a.Pos.Dist(b.Pos)
+		if d < 24 {
+			near++
+		}
+	}
+	s := 0.0
+	if near > 1 {
+		s += 0.22 * float64(near-1)
+	}
+	mx := b.MaxHealth
+	if mx < 1 {
+		mx = 100
+	}
+	hp := float64(b.Health) / float64(mx)
+	if hp < 0.6 {
+		s += (0.6 - hp) * 1.6
+	}
+	if b.HurtFlash > 0 {
+		s += 0.18
+	}
+	// explosions / orbs flying nearby add chaos
+	for _, o := range g.Orbs {
+		if o.Pos.Dist(b.Pos) < 14 {
+			s += 0.12
+			break
+		}
+	}
+	if s > 1 {
+		s = 1
+	}
+	return s
+}
+
+// botAimError is the scatter for the bot's next shot. It grows with target
+// speed and distance, the bot's own movement, and stress — a calm bot at
+// rest is decent; a panicking one in a crowd is not.
+func (g *Game) botAimError(b, tgt *Actor, sk Skill) float64 {
+	err := sk.AimError
+	if tgt != nil {
+		tsp := math.Hypot(tgt.Vel.X, tgt.Vel.Y)
+		if tsp > 12 {
+			tsp = 12
+		}
+		err *= 1 + tsp/11.0 // a sprinting target is ~1.7x harder to hit
+		d := b.Pos.Dist(tgt.Pos)
+		err *= 1 + d/70.0
+		if !tgt.OnGround {
+			err *= 1.12 // airborne targets are awkward
+		}
+	}
+	bsp := math.Hypot(b.Vel.X, b.Vel.Y)
+	if bsp > 12 {
+		bsp = 12
+	}
+	err *= 1 + bsp/26.0 // moving while shooting is harder
+	err *= 1 + 0.85*b.AI.Stress
+	return err
+}
+
+// botWallPlay: deliberate wall-running. Bots jump toward a nearby wall when
+// moving fast, and kick off it with a wall jump when engaged.
+func (g *Game) botWallPlay(b *Actor, sk Skill, sees bool, edist float64) bool {
+	if b.AI.WallTries > 0 {
+		b.AI.WallTries -= 1.0 / 60.0
+		return false
+	}
+	if b.WallRun {
+		// on a wall: kick off after a bit (aimed at the enemy when visible)
+		p := 0.05 * (1 + sk.DashProb*20)
+		if sees && edist < 34 {
+			p *= 2
+		}
+		if g.Rng.Float64() < p {
+			b.AI.WallTries = 0.5
+			return true // wall jump (fresh press)
+		}
+		return false
+	}
+	// in the air next to a wall with speed: the engine attaches automatically,
+	// so nothing to do here. On the ground: leap at a wall to start a run.
+	if b.OnGround && sees && edist < 30 {
+		sp := math.Hypot(b.Vel.X, b.Vel.Y)
+		if sp > 4.0 && g.Rng.Float64() < 0.02*(1+sk.DashProb*30) {
+			if _, _, ok := wallProbe(g.World, b); ok {
+				b.AI.WallTries = 1.6
+				return true // jump -> will attach to the wall
+			}
+		}
+	}
+	return false
 }

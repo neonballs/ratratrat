@@ -26,6 +26,10 @@ type AIState struct {
 	LastPos    Vec3    // last known position of the target
 	Sees       bool
 	React      float64 // seconds left before the bot may fire after acquiring
+	Stress     float64 // 0..1 situational pressure (crowd, low health, hurt)
+	Retreat    float64 // seconds left of running away
+	PrevJump   bool    // jump intent last tick (for fresh-press wall jumps)
+	WallTries  float64 // cooldown between deliberate wall-run attempts
 }
 
 // Skill is a bot difficulty profile.
