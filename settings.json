@@ -17,8 +17,8 @@
   "flashlight_strength": 0.85,
   "fisheye": 0,
   "shake_scale": 2,
-  "sharpness": 0.35,
-  "crisp_pixels": false,
+  "sharpness": 0,
+  "crisp_pixels": true,
   "window": "720",
   "nametags": false,
   "death_color_on": true,
@@ -57,7 +57,7 @@
       "noregen": false
     },
     "dm": {
-      "bots": 3,
+      "bots": 0,
       "difficulty": 1,
       "fraglim": 15,
       "team": 0,

@@ -233,7 +233,9 @@ unchanged).
   To score you must run the enemy flag literally into your own flag
   (within 1.0 unit of your base — touching, not just close) **and your own
   flag must be at home** (classic rule — if your flag is taken or dropped
-  you cannot cap until it returns).
+  you cannot cap until it returns). Touching your own dropped flag sends it
+  straight back to your base — you can do that even while carrying the
+  enemy flag. Bots do this too.
 
 CTF bots play the objective: they grab the enemy flag, run it home, chase
 whoever is carrying their own flag, and fight while doing it.

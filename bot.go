@@ -118,6 +118,11 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			enemyFlag := g.Flags[1-b.Team] // the flag this team wants
 			ownFlag := g.Flags[b.Team]
 			switch {
+			case ownFlag != nil && !ownFlag.AtBase && ownFlag.Carrier == nil:
+				// our flag is lying on the ground: go touch it to return it
+				// (even while carrying the enemy flag — you can't cap anyway)
+				b.AI.HasGoal = true
+				b.AI.Goal = ownFlag.Pos
 			case b.Carrying != 0:
 				// carrying the enemy flag: run it home
 				b.AI.HasGoal = true
@@ -390,6 +395,27 @@ func (g *Game) updateFlags(dt float64) {
 				}
 			}
 			continue
+		}
+		// dropped flag: anyone on its own team can touch it to send it home
+		// (you can do this even while carrying the enemy flag)
+		if !f.AtBase {
+			for _, a := range g.Actors {
+				if !a.Alive || a.Team != f.Team {
+					continue
+				}
+				if a.Pos.Dist(f.Pos) < 2.2 {
+					f.AtBase = true
+					f.Pos = g.flagHome(i)
+					g.emit("pickup", a.Pos, a.ID)
+					if a == g.Player {
+						g.setMsg("FLAG RETURNED")
+					}
+					break
+				}
+			}
+			if f.AtBase {
+				continue
+			}
 		}
 		for _, a := range g.Actors {
 			if !a.Alive || a.Carrying != 0 {

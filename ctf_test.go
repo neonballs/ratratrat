@@ -164,3 +164,66 @@ func TestCTFCannotScoreWithoutOwnFlag(t *testing.T) {
 		t.Errorf("blue did not score with their flag home: %d", g.Scores[1])
 	}
 }
+
+// Touching your own dropped flag returns it home — even while carrying the enemy flag.
+func TestCTFReturnOwnFlagWhileCarrying(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 0, FragLim: 5}, rand.New(rand.NewSource(5)))
+	p := g.Player
+	p.Team = 0
+	g.SpawnAtForTest(p, g.World.RedBase)
+
+	// red carries the blue flag; red's own flag is lying dropped in the middle
+	blueFlag := g.Flags[1]
+	blueFlag.Carrier = p
+	blueFlag.AtBase = false
+	p.Carrying = 2
+	redFlag := g.Flags[0]
+	redFlag.AtBase = false
+	redFlag.Carrier = nil
+	redFlag.Pos = V3(0, 0, 0.5)
+
+	// walk the player onto the dropped flag
+	p.Pos = redFlag.Pos.Add(V3(1.5, 0, 0))
+	for i := 0; i < 5; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if !redFlag.AtBase {
+		t.Errorf("touching own dropped flag did not return it (atbase=%v)", redFlag.AtBase)
+	}
+	if redFlag.Pos.Dist(g.World.RedBase) > 0.01 {
+		t.Errorf("returned flag not at base: %v", redFlag.Pos)
+	}
+	if p.Carrying != 2 {
+		t.Errorf("lost the enemy flag while returning own flag: carrying=%d", p.Carrying)
+	}
+	// and now back at base the cap should work
+	p.Pos = g.World.RedBase
+	for i := 0; i < 5; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[0] != 1 {
+		t.Errorf("did not score after returning own flag: %d", g.Scores[0])
+	}
+}
+
+// An enemy touching your dropped flag must NOT return it.
+func TestCTFEnemyCannotReturnFlag(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 0, FragLim: 5}, rand.New(rand.NewSource(6)))
+	p := g.Player
+	p.Team = 1
+	redFlag := g.Flags[0]
+	redFlag.AtBase = false
+	redFlag.Carrier = nil
+	redFlag.Pos = V3(0, 0, 0.5)
+	// blue player walks onto red's dropped flag -> picks it up, does not return it
+	p.Pos = redFlag.Pos
+	for i := 0; i < 5; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if redFlag.AtBase {
+		t.Error("enemy returned red's flag by touching it")
+	}
+	if redFlag.Carrier != p {
+		t.Error("enemy did not pick up the dropped flag")
+	}
+}
