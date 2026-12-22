@@ -38,7 +38,7 @@
       "team": 0,
       "flashlight": true,
       "darkness": 1,
-      "fog": 0
+      "fog": 0.66875
     }
   }
 }

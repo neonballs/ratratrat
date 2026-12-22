@@ -712,6 +712,7 @@ func renderGame(g *Game) {
 	// lit buffer is needed for the flashlight)
 	lightMul = 1 - 0.88*clamp(g.Darkness, 0, 1)
 	setFog(g.Fog, g.Darkness)
+	orbLights = orbLights[:0]
 	clearFrame()
 	p := g.Player
 	if p == nil || g.World == nil {
@@ -784,6 +785,22 @@ func renderGame(g *Game) {
 	// all textured geometry is queued: rasterize it now, then draw the
 	// depth-tested sprites and beams on top.
 	rasterizeAll()
+	// orbs are light sources: project each one for the lighting pass
+	orbLights = orbLights[:0]
+	for _, o := range g.Orbs {
+		cc := cam.ToCam(o.Pos)
+		if cc.Z > 0.3 {
+			invz := 1 / cc.Z
+			orbLights = append(orbLights, screenLight{
+				sx:     float64(SW)/2 + cc.X*cam.Focal*invz,
+				sy:     float64(SH)/2 - cc.Y*cam.Focal*invz,
+				depth:  cc.Z,
+				radius: 6.5,
+				strength: 1.5,
+				col:    [3]byte{120, 200, 255},
+			})
+		}
+	}
 	for _, o := range g.Orbs {
 		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})
 	}

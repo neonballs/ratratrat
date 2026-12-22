@@ -48,6 +48,17 @@ var curFOV = 90.0
 var litBuf []byte
 var litActive bool
 
+// screenLight is a point light projected to screen space (used by jump orbs).
+type screenLight struct {
+	sx, sy float64 // screen position
+	depth  float64 // camera-space depth of the light
+	radius float64 // world-space radius of illumination
+	strength float64
+	col    [3]byte
+}
+
+var orbLights []screenLight
+
 // zoomAmount is 0..1: how far into the zoom the view currently is.
 var zoomAmount = 0.0
 
@@ -529,6 +540,9 @@ func postProcess() {
 			fb[o+2] = byte(b)
 		}
 	})
+	if len(orbLights) > 0 {
+		applyOrbLights()
+	}
 	if flashlightOn {
 		applyFlashlight(settings.FlashlightStrength)
 	}
@@ -540,6 +554,86 @@ func postProcess() {
 
 // flashlightOn is set by the renderer when the local player's torch is lit.
 var flashlightOn bool
+
+// applyOrbLights lights the world around each jump orb using the depth
+// buffer, so an orb flying through the dark throws colour on nearby walls.
+func applyOrbLights() {
+	focal := lastFocal
+	if focal <= 0 {
+		return
+	}
+	restore := litActive && len(litBuf) == SW*SH*3
+	for _, L := range orbLights {
+		// screen-space radius of the light sphere
+		rpx := L.radius * focal / L.depth
+		if rpx < 1 {
+			continue
+		}
+		if rpx > float64(SW)*1.5 {
+			rpx = float64(SW) * 1.5
+		}
+		x0 := int(L.sx - rpx)
+		x1 := int(L.sx + rpx)
+		y0 := int(L.sy - rpx)
+		y1 := int(L.sy + rpx)
+		if x0 < 0 {
+			x0 = 0
+		}
+		if y0 < 0 {
+			y0 = 0
+		}
+		if x1 >= SW {
+			x1 = SW - 1
+		}
+		if y1 >= SH {
+			y1 = SH - 1
+		}
+		invFocal := 1 / focal
+		for y := y0; y <= y1; y++ {
+			for x := x0; x <= x1; x++ {
+				idx := y*SW + x
+				d := zbuf[idx]
+				if d > 1e29 {
+					continue
+				}
+				// world-space distance from the light to the surface point
+				dx := (float64(x) - L.sx) * d * invFocal
+				dy := (float64(y) - L.sy) * d * invFocal
+				dz := d - L.depth
+				dist2 := dx*dx + dy*dy + dz*dz
+				r2 := L.radius * L.radius
+				if dist2 >= r2 {
+					continue
+				}
+				// smooth falloff
+				f := 1 - dist2/r2
+				f = f * f
+				k := f * L.strength
+				if k <= 0.01 {
+					continue
+				}
+				o := idx * 4
+				if restore {
+					if k > 1 {
+						k = 1
+					}
+					lo := idx * 3
+					// tint toward the orb's colour as it restores brightness
+					tr := float64(litBuf[lo+0]) * float64(L.col[0]) / 255 * 1.35
+					tg := float64(litBuf[lo+1]) * float64(L.col[1]) / 255 * 1.35
+					tb := float64(litBuf[lo+2]) * float64(L.col[2]) / 255 * 1.35
+					fb[o+0] = clampByte(float64(fb[o+0]) + (tr-float64(fb[o+0]))*k)
+					fb[o+1] = clampByte(float64(fb[o+1]) + (tg-float64(fb[o+1]))*k)
+					fb[o+2] = clampByte(float64(fb[o+2]) + (tb-float64(fb[o+2]))*k)
+				} else {
+					fb[o+0] = clampByte(float64(fb[o+0]) + float64(L.col[0])*k)
+					fb[o+1] = clampByte(float64(fb[o+1]) + float64(L.col[1])*k)
+					fb[o+2] = clampByte(float64(fb[o+2]) + float64(L.col[2])*k)
+				}
+			}
+		}
+	}
+}
 
 // applyFlashlight lights a soft cone in the centre of the view. When the
 // world is darkened it blends each pixel toward its fully-lit colour, so
