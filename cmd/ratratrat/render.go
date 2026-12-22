@@ -636,14 +636,24 @@ func applyOrbLights() {
 		return
 	}
 	restore := litActive && len(litBuf) == SW*SH*3
+	invFocal := 1 / focal
 	for _, L := range orbLights {
-		// screen-space radius of the light sphere
+		// the light's projected sphere gives a screen-space radius; it is
+		// capped so a light right next to the eye does not flood the frame
 		rpx := L.radius * focal / L.depth
 		if rpx < 1 {
 			continue
 		}
-		if rpx > float64(SW)*1.5 {
-			rpx = float64(SW) * 1.5
+		const maxR = 0.75 // fraction of screen width
+		if rpx > float64(SW)*maxR {
+			rpx = float64(SW) * maxR
+		}
+		// if the light itself is hidden behind geometry, skip it entirely
+		lx, ly := int(L.sx), int(L.sy)
+		if lx >= 0 && ly >= 0 && lx < SW && ly < SH {
+			if zbuf[ly*SW+lx] < L.depth-0.05 {
+				continue
+			}
 		}
 		x0 := int(L.sx - rpx)
 		x1 := int(L.sx + rpx)
@@ -661,7 +671,8 @@ func applyOrbLights() {
 		if y1 >= SH {
 			y1 = SH - 1
 		}
-		invFocal := 1 / focal
+		r2 := L.radius * L.radius
+		invR := 1 / rpx
 		for y := y0; y <= y1; y++ {
 			for x := x0; x <= x1; x++ {
 				idx := y*SW + x
@@ -669,25 +680,38 @@ func applyOrbLights() {
 				if d > 1e29 {
 					continue
 				}
+				// screen-space radial falloff: guarantees a soft round pool
+				// of light rather than a lit rectangle
+				sdx := (float64(x) - L.sx) * invR
+				sdy := (float64(y) - L.sy) * invR
+				sr2 := sdx*sdx + sdy*sdy
+				if sr2 >= 1 {
+					continue
+				}
+				screenF := math.Exp(-sr2*3.2) - math.Exp(-3.2)
+				if screenF <= 0 {
+					continue
+				}
 				// world-space distance from the light to the surface point
 				dx := (float64(x) - L.sx) * d * invFocal
 				dy := (float64(y) - L.sy) * d * invFocal
 				dz := d - L.depth
 				dist2 := dx*dx + dy*dy + dz*dz
-				r2 := L.radius * L.radius
 				if dist2 >= r2 {
 					continue
 				}
-				// smooth falloff
-				// wide, smooth falloff: inverse-square-ish, no hard edge
 				t := dist2 / r2
-				f := 1 / (1 + 8*t*t)
-				f -= 1.0 / 9.0 // reach exactly zero at the rim
-				if f < 0 {
-					f = 0
+				worldF := 1/(1+8*t*t) - 1.0/9.0
+				if worldF < 0 {
+					worldF = 0
 				}
-				k := f * L.strength
+				k := screenF * worldF * L.strength
 				if k <= 0.004 {
+					continue
+				}
+				// occlusion: march the screen-space ray toward the light and
+				// see if geometry blocks it (light rays, not light through walls)
+				if lightBlocked(L.sx, L.sy, L.depth, x, y, d) {
 					continue
 				}
 				o := idx * 4
@@ -696,7 +720,6 @@ func applyOrbLights() {
 						k = 1
 					}
 					lo := idx * 3
-					// tint toward the orb's colour as it restores brightness
 					tr := float64(litBuf[lo+0]) * float64(L.col[0]) / 255 * 1.35
 					tg := float64(litBuf[lo+1]) * float64(L.col[1]) / 255 * 1.35
 					tb := float64(litBuf[lo+2]) * float64(L.col[2]) / 255 * 1.35
@@ -711,6 +734,28 @@ func applyOrbLights() {
 			}
 		}
 	}
+}
+
+// lightBlocked walks the screen-space segment from a surface pixel to the
+// light and reports whether something closer than the segment is in the way.
+func lightBlocked(sx, sy, lightDepth float64, x, y int, pixelDepth float64) bool {
+	const steps = 5
+	invA := 1 / pixelDepth
+	invB := 1 / lightDepth
+	for i := 1; i < steps; i++ {
+		t := float64(i) / float64(steps)
+		px := int(float64(x) + (sx-float64(x))*t)
+		py := int(float64(y) + (sy-float64(y))*t)
+		if px < 0 || py < 0 || px >= SW || py >= SH {
+			continue
+		}
+		segDepth := 1 / (invA + (invB-invA)*t)
+		z := zbuf[py*SW+px]
+		if z < segDepth*0.9 {
+			return true
+		}
+	}
+	return false
 }
 
 // applyFlashlight lights a soft cone in the centre of the view. When the
