@@ -1,0 +1,206 @@
+package main
+
+import "math"
+
+const (
+	PR      = 0.42 // player radius
+	PH      = 1.85 // player height
+	EYE     = 1.60 // eye height
+	GRAV    = 22.0
+	JUMPVEL = 7.2
+	MAXSPD  = 7.4
+)
+
+const (
+	W_RAIL = iota
+	W_SHOTGUN
+	W_MGUN
+	NUMW
+)
+
+type WeaponDef struct {
+	Name    string
+	CD      float64
+	Damage  int
+	Pellets int
+	Spread  float64
+}
+
+var weapons = [NUMW]WeaponDef{
+	{"INSTAGIB", 2.0, 1000, 1, 0.0},
+	{"SHOTGUN", 0.85, 9, 8, 0.09},
+	{"MACHINEGUN", 0.085, 9, 1, 0.035},
+}
+
+type AIState struct {
+	Target     int
+	Think      float64
+	StrafeDir  float64
+	StrafeTime float64
+	JumpTimer  float64
+	Wander     Vec3
+	WanderTime float64
+	Goal       Vec3
+	HasGoal    bool
+	FireHold   float64
+}
+
+type Actor struct {
+	Pos, Vel   Vec3
+	Yaw, Pitch float64
+	OnGround   bool
+	Health     int
+	Alive      bool
+	Weapon     int
+	Cool       [NUMW]float64
+	OrbCD      float64
+	DashCD     float64
+	Respawn    float64
+	Frags      int
+	Deaths     int
+	Team       int
+	IsBot      bool
+	Name       string
+	Color      [3]byte
+	Carrying   int // 0 none, 1 red flag, 2 blue flag
+	AI         AIState
+	HurtFlash  float64
+	Bob        float64
+}
+
+func (a *Actor) aabb() (Vec3, Vec3) {
+	return V3(a.Pos.X-PR, a.Pos.Y-PR, a.Pos.Z), V3(a.Pos.X+PR, a.Pos.Y+PR, a.Pos.Z+PH)
+}
+
+func (a *Actor) eyePos() Vec3 {
+	return V3(a.Pos.X, a.Pos.Y, a.Pos.Z+EYE)
+}
+
+func overlapBox(pmin, pmax Vec3, b Box) bool {
+	return pmin.X < b.Max.X && pmax.X > b.Min.X &&
+		pmin.Y < b.Max.Y && pmax.Y > b.Min.Y &&
+		pmin.Z < b.Max.Z && pmax.Z > b.Min.Z
+}
+
+// moveBody integrates velocity with axis-separated collision against world boxes.
+func (a *Actor) moveBody(w *World, dt float64) {
+	const eps = 0.001
+	// X
+	a.Pos.X += a.Vel.X * dt
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		mn, mx := a.aabb()
+		if overlapBox(mn, mx, *b) {
+			if a.Vel.X > 0 {
+				a.Pos.X = b.Min.X - PR - eps
+			} else if a.Vel.X < 0 {
+				a.Pos.X = b.Max.X + PR + eps
+			}
+			a.Vel.X = 0
+		}
+	}
+	// Y
+	a.Pos.Y += a.Vel.Y * dt
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		mn, mx := a.aabb()
+		if overlapBox(mn, mx, *b) {
+			if a.Vel.Y > 0 {
+				a.Pos.Y = b.Min.Y - PR - eps
+			} else if a.Vel.Y < 0 {
+				a.Pos.Y = b.Max.Y + PR + eps
+			}
+			a.Vel.Y = 0
+		}
+	}
+	// Z
+	a.OnGround = false
+	a.Pos.Z += a.Vel.Z * dt
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		mn, mx := a.aabb()
+		if overlapBox(mn, mx, *b) {
+			if a.Vel.Z <= 0 {
+				a.Pos.Z = b.Max.Z + eps
+				a.OnGround = true
+			} else {
+				a.Pos.Z = b.Min.Z - PH - eps
+			}
+			a.Vel.Z = 0
+		}
+	}
+}
+
+func accelerate(v *Vec3, wishDir Vec3, wishSpeed, accel, dt float64) {
+	cur := v.X*wishDir.X + v.Y*wishDir.Y
+	add := wishSpeed - cur
+	if add <= 0 {
+		return
+	}
+	acc := accel * wishSpeed * dt
+	if acc > add {
+		acc = add
+	}
+	v.X += wishDir.X * acc
+	v.Y += wishDir.Y * acc
+}
+
+func friction(v *Vec3, dt float64) {
+	sp := math.Hypot(v.X, v.Y)
+	if sp < 0.01 {
+		v.X, v.Y = 0, 0
+		return
+	}
+	drop := sp * 5.5 * dt
+	if drop > sp {
+		drop = sp
+	}
+	ns := sp - drop
+	v.X *= ns / sp
+	v.Y *= ns / sp
+}
+
+// stepActor applies movement input (wishDir in world XY, already normalised or zero).
+func stepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
+	if a.OnGround {
+		friction(&a.Vel, dt)
+		accelerate(&a.Vel, wishDir, MAXSPD, 10, dt)
+		if jumpHeld {
+			a.Vel.Z = JUMPVEL
+			a.OnGround = false
+		}
+	} else {
+		// Quake-style air acceleration: wish speed clamped to 30 for strafe gain.
+		ws := MAXSPD
+		if ws > 30 {
+			ws = 30
+		}
+		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
+	}
+	a.Vel.Z -= GRAV * dt
+	a.moveBody(w, dt)
+}
+
+func (a *Actor) addVelocity(d Vec3) {
+	a.Vel = a.Vel.Add(d)
+}
+
+// facing returns horizontal forward vector.
+func (a *Actor) facing() Vec3 {
+	return V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
+}
+
+func (a *Actor) aimDir() Vec3 {
+	cp, sp := math.Cos(a.Pitch), math.Sin(a.Pitch)
+	cy, sy := math.Cos(a.Yaw), math.Sin(a.Yaw)
+	return V3(cy*cp, sy*cp, sp).Norm()
+}
