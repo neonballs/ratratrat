@@ -49,6 +49,10 @@ func startSoloWith(cfg rr.Config) {
 	}
 	gameInst = rr.NewSoloGame(cfg, rng)
 	viewShake = 0
+	hitstop = 0
+	killFlash = 0
+	landDip = 0
+	camZInit = false
 	camRoll = 0
 	classPickArmed = true
 	netClassPick = -1
@@ -536,6 +540,14 @@ func applyRecoil(p *Actor) {
 }
 
 func updateOffline(g *Game, dt float64) {
+	if killFlash > 0 {
+		killFlash -= dt
+	}
+	if hitstop > 0 {
+		// brief freeze on a kill: the world holds still, you don't
+		hitstop -= dt
+		return
+	}
 	p := g.Player
 	in := readInput(p)
 	if p != nil {
@@ -547,11 +559,14 @@ func updateOffline(g *Game, dt float64) {
 		}
 		updateFOV(p, in.Zoom, dt)
 		updateCamRoll(p, dt)
+		updateCamHeight(p, dt)
 		if in.Jump && wasGround && !p.Sliding {
 			playSFX("jump", 0.45)
 		}
 		if p.OnGround && !wasGround {
 			playSFX("land", 0.35)
+			// dip the camera on landing, scaled by how fast we came down
+			landDip = clamp(-p.LandSpeed/14, 0, 1)
 		}
 		if p.DashCD > dashWas {
 			playSFX("dash", 0.7)
@@ -706,6 +721,31 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("hurt", vol*0.7)
 			if p != nil && e.Actor == p.ID {
 				addViewShake(0.75)
+			}
+		case "kill":
+			if p != nil && e.Actor == p.ID {
+				if killFlash > 0 {
+					killStreak++
+				} else {
+					killStreak = 1
+				}
+				killFlash = 0.9
+				switch {
+				case killStreak >= 5:
+					killLabel = "RAMPAGE!"
+				case killStreak == 4:
+					killLabel = "QUAD KILL"
+				case killStreak == 3:
+					killLabel = "TRIPLE KILL"
+				case killStreak == 2:
+					killLabel = "DOUBLE KILL"
+				default:
+					killLabel = "KILL"
+				}
+				playSFX("kill", 0.7)
+				if !netMode {
+					hitstop = killHitstop
+				}
 			}
 		case "death":
 			playSFX("death", vol*0.8)
@@ -927,6 +967,46 @@ func updateCamRoll(p *Actor, dt float64) {
 // a nearby explosion. It decays every frame (see decayViewShake).
 var viewShake float64
 
+// game-feel state: kill hitstop, kill confirm flash, smoothed camera height
+// (so stairs glide instead of snapping) and a landing dip.
+var (
+	hitstop    float64
+	killFlash  float64
+	killStreak int
+	killLabel  string
+	camZ       float64
+	camZInit   bool
+	landDip    float64
+)
+
+// killHitstop is how long the world freezes when the player gets a kill.
+const killHitstop = 0.05
+
+// updateCamHeight smooths the camera eye height toward the actor's eye, and
+// eases the landing dip back to zero.
+func updateCamHeight(p *Actor, dt float64) {
+	if p == nil {
+		return
+	}
+	target := p.EyePos().Z
+	if !camZInit {
+		camZ = target
+		camZInit = true
+	}
+	// rise smoothly (stairs feel like a glide), fall fast (jumps feel crisp)
+	k := 26.0
+	if target < camZ {
+		k = 70.0
+	}
+	camZ += (target - camZ) * (1 - math.Exp(-k*dt))
+	if landDip > 0 {
+		landDip -= dt * 4.5
+		if landDip < 0 {
+			landDip = 0
+		}
+	}
+}
+
 func renderGame(g *Game) {
 	// world modifiers must be set before clearFrame (it decides whether the
 	// lit buffer is needed for the flashlight)
@@ -938,7 +1018,12 @@ func renderGame(g *Game) {
 	if p == nil || g.World == nil {
 		return
 	}
-	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch, Roll: camRoll}
+	eyeZ := p.EyePos().Z
+	if camZInit && p.Alive {
+		eyeZ = camZ
+	}
+	eyeZ -= landDip * 0.22 // landing dip
+	cam := &Camera{Pos: V3(p.Pos.X, p.Pos.Y, eyeZ), Yaw: p.Yaw, Pitch: p.Pitch, Roll: camRoll}
 	hudCam = cam
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5

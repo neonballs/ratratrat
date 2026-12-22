@@ -227,6 +227,14 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	chCol := color.RGBA{230, 255, 230, 235}
 	gap := 5
 	ln := 9
+	// kill confirm: the crosshair flares red and expands briefly
+	if killFlash > 0 {
+		k := clamp(killFlash/0.38, 0, 1)
+		chCol = color.RGBA{255, 90, 70, byte(120 + 135*k)}
+		gap = 5 + int(6*k)
+		ln = 9 + int(5*k)
+	}
+	_ = killLabel
 	for i := 0; i < ln; i++ {
 		fillRect(screen, cx+gap+i, cy-1, 1, 2, chCol)
 		fillRect(screen, cx-gap-i-1, cy-1, 1, 2, chCol)
@@ -234,6 +242,20 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		fillRect(screen, cx-1, cy-gap-i-1, 2, 1, chCol)
 	}
 	fillRect(screen, cx-1, cy-1, 2, 2, chCol)
+	// kill confirm text
+	if killFlash > 0 {
+		k := clamp(killFlash/0.38, 0, 1)
+		col := color.RGBA{255, 110, 90, byte(clamp(k*2, 0, 1) * 255)}
+		label := killLabel
+		if label == "" {
+			label = "KILL"
+		}
+		sc := 1.8
+		if len(label) > 4 {
+			sc = 2.2
+		}
+		drawTextCenteredShadow(screen, label, cx, cy+34-int(6*k), sc, col)
+	}
 	// hit marker
 	if g.HitMark > 0 {
 		a := byte(clamp(g.HitMark/0.16, 0, 1) * 255)
@@ -422,7 +444,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- CTF score banner ---
-	if g.Mode == MODE_CTF && g.ScoreFlash > 0 {
+	if (g.Mode == MODE_CTF || g.Mode == MODE_TDM) && g.ScoreFlash > 0 {
 		a := byte(clamp(g.ScoreFlash/0.5, 0, 1) * 255)
 		tc := color.RGBA{255, 90, 90, a}
 		txt := "RED SCORES!"
@@ -489,7 +511,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- center message ---
-	if g.MsgT > 0 && !(g.Mode == MODE_CTF && g.ScoreFlash > 0) {
+	if g.MsgT > 0 && !((g.Mode == MODE_CTF || g.Mode == MODE_TDM) && g.ScoreFlash > 0) {
 		a := byte(clamp(g.MsgT/0.5, 0, 1) * 255)
 		drawTextCenteredShadow(screen, g.Msg, SCRW/2, 170, 3, color.RGBA{255, 255, 255, a})
 	}

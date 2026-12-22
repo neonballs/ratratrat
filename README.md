@@ -215,6 +215,19 @@ lit-colour buffer. Measured at 1920x1080: CPU post-processing 33.7 ms/frame,
 GPU path leaves only the 6 ms lighting pass; at 1280x720 it drops from
 16.8 ms to ~0. If the shader fails to compile the game falls back to CPU.
 
+## Game feel
+
+- **Stairs & ledges** — you walk up steps up to 0.62 units without jumping
+  (the maps' stairs were rebuilt to actually lead up to the platforms).
+- **Coyote time** (0.11 s) and **jump buffering** (0.13 s) — a jump pressed
+  just after leaving a ledge or just before landing still fires.
+- **Camera smoothing** — eye height glides up stairs and falls sharply on
+  jumps; landing from a fall dips the view slightly.
+- **Kill confirm** — the crosshair flares red and expands, "KILL" (then
+  DOUBLE / TRIPLE / QUAD KILL / RAMPAGE for quick chains) appears, a ping
+  plays, and offline the world freezes for 50 ms (hitstop).
+- **TDM** kills flash the team score banner like CTF captures.
+
 ## Modifiers
 
 Single-player setup (keys 1-3) has modifier rows: **flashlight mode**

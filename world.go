@@ -302,8 +302,8 @@ func mapArena() *World {
 	}
 	// central raised platform
 	w.add(-7, -7, 0, 7, 7, 4, TEX_METAL)
-	w.stairs(7, -3, 0, 8, 0.5, 1, 6, TEX_CONCRETE, 1)
-	w.stairs(-7, -3, 0, 8, 0.5, 1, 6, TEX_CONCRETE, -1)
+	w.stairs(15, -3, 0, 8, 0.5, 1, 6, TEX_CONCRETE, -1)
+	w.stairs(-15, -3, 0, 8, 0.5, 1, 6, TEX_CONCRETE, 1)
 	// platform top decor
 	w.add(-3, -3, 4, 3, 3, 4.4, TEX_TECH)
 
@@ -336,8 +336,8 @@ func mapCTF() *World {
 
 	// central bridge over a pit
 	w.add(-14, -6, 0, 14, 6, 3, TEX_METAL)
-	w.stairs(14, -3, 0, 6, 0.5, 1, 6, TEX_CONCRETE, 1)
-	w.stairs(-14, -3, 0, 6, 0.5, 1, 6, TEX_CONCRETE, -1)
+	w.stairs(20, -3, 0, 6, 0.5, 1, 6, TEX_CONCRETE, -1)
+	w.stairs(-20, -3, 0, 6, 0.5, 1, 6, TEX_CONCRETE, 1)
 	w.add(-5, -5, 3, 5, 5, 4, TEX_TECH)
 
 	// cover columns
@@ -373,7 +373,7 @@ func mapWaves() *World {
 
 	// centre tower
 	w.add(-3, -3, 0, 3, 3, 6, TEX_TECH)
-	w.stairs(3, -2, 0, 8, 0.75, 1, 4, TEX_CONCRETE, 1)
+	w.stairs(11, -2, 0, 8, 0.75, 1, 4, TEX_CONCRETE, -1)
 
 	// outer ledges
 	w.add(-32, 8, 0, -26, 26, 5, TEX_STONE)
@@ -419,8 +419,8 @@ func mapTDM() *World {
 	w.add(-9, -9, 0, 9, 9, 6, TEX_METAL)
 	w.add(-4, -4, 6, 4, 4, 10, TEX_TECH)
 	// ramps up to the tower on the 4 sides
-	w.stairs(9, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, 1)
-	w.stairs(-9, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, -1)
+	w.stairs(17, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, -1)
+	w.stairs(-17, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, 1)
 	// walkways from the tower to the side balconies
 	w.add(-30, -4, 6, -9, 4, 6.6, TEX_METAL)
 	w.add(9, -4, 6, 30, 4, 6.6, TEX_METAL)
@@ -431,8 +431,8 @@ func mapTDM() *World {
 		w.add(-34, y-6, 0, -14, y+6, 5, TEX_STONE)
 		w.add(14, y-6, 0, 34, y+6, 5, TEX_STONE)
 		// stairs up to each balcony
-		w.stairs(-40, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, 1)
-		w.stairs(40, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, -1)
+		w.stairs(-44, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, 1)
+		w.stairs(44, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, -1)
 	}
 
 	// ---- pillars / cover in the mid field ----

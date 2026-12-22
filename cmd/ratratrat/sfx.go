@@ -203,6 +203,15 @@ func initSFX() {
 		return (math.Sin(2*math.Pi*f*t)*0.35 + n) * env(t, 0.22, 0.008)
 	})
 
+	// --- kill confirm: bright two-note ping ---
+	sfx["kill"] = synth(0.16, func(t float64, i int) float64 {
+		f := 880.0
+		if t > 0.07 {
+			f = 1320.0
+		}
+		return (math.Sin(2*math.Pi*f*t)*0.5 + math.Sin(2*math.Pi*f*2*t)*0.2) * env(t, 0.16, 0.002)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

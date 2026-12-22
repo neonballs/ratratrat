@@ -100,6 +100,9 @@ type Actor struct {
 	WallRunJustStarted bool    // set on the tick a wallrun attaches
 	WallJumpedNow      bool    // set on the tick a wall jump happens (for the event)
 	PreMoveHSpd        float64 // horizontal speed before the last collision pass
+	LandSpeed          float64 // downward speed at the moment of the last landing
+	Coyote             float64 // seconds of jump grace left after leaving the ground
+	JumpBuf            float64 // seconds a jump press stays buffered
 	JumpPress          bool    // jump was pressed this tick (fresh press, for wall jump)
 	SinceHurt          float64 // seconds since last damage (drives regen)
 	RegenAcc           float64 // fractional health accumulator for regen
@@ -162,6 +165,55 @@ func overlapBox(pmin, pmax Vec3, b Box) bool {
 }
 
 // moveBody integrates velocity with axis-separated collision against world boxes.
+// STEP_UP is the tallest ledge the actor can walk up without jumping.
+const STEP_UP = 0.62
+
+// canFit reports whether the actor's box at (x, y, z) is clear of solids.
+func (a *Actor) canFit(w *World, x, y, z float64) bool {
+	r, h := a.bodyR(), a.bodyH()
+	mn := V3(x-r, y-r, z)
+	mx := V3(x+r, y+r, z+h)
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		if overlapBox(mn, mx, *b) {
+			return false
+		}
+	}
+	return true
+}
+
+// tryStepUp lifts the actor onto a small ledge it walked into (stairs), if
+// the ledge is within STEP_UP and there is headroom above it.
+func (a *Actor) tryStepUp(w *World, nx, ny float64) bool {
+	r, h := a.bodyR(), a.bodyH()
+	mn := V3(nx-r, ny-r, a.Pos.Z)
+	mx := V3(nx+r, ny+r, a.Pos.Z+h)
+	best := -1e9
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		if b.Max.Z > a.Pos.Z && b.Max.Z-a.Pos.Z <= STEP_UP && b.Max.Z > best {
+			best = b.Max.Z
+		}
+	}
+	if best < -1e8 {
+		return false
+	}
+	if !a.canFit(w, nx, ny, best+0.002) {
+		return false
+	}
+	a.Pos.X, a.Pos.Y, a.Pos.Z = nx, ny, best+0.002
+	return true
+}
+
 func (a *Actor) moveBody(w *World, dt float64) {
 	const eps = 0.001
 	r := a.bodyR()
@@ -170,7 +222,8 @@ func (a *Actor) moveBody(w *World, dt float64) {
 	// small brush against a wall never teleports you to the other side of a
 	// huge box.
 	// X
-	a.Pos.X += a.Vel.X * dt
+	wantX := a.Pos.X + a.Vel.X*dt
+	a.Pos.X = wantX
 	for i := range w.Boxes {
 		b := &w.Boxes[i]
 		if b.NoClip {
@@ -178,6 +231,10 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		}
 		mn, mx := a.aabb()
 		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		// walk up stairs / small ledges instead of getting blocked
+		if a.Vel.X != 0 && a.OnGround && a.tryStepUp(w, wantX, a.Pos.Y) {
 			continue
 		}
 		if a.Vel.X > 0 {
@@ -196,7 +253,8 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		}
 	}
 	// Y
-	a.Pos.Y += a.Vel.Y * dt
+	wantY := a.Pos.Y + a.Vel.Y*dt
+	a.Pos.Y = wantY
 	for i := range w.Boxes {
 		b := &w.Boxes[i]
 		if b.NoClip {
@@ -204,6 +262,9 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		}
 		mn, mx := a.aabb()
 		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		if a.Vel.Y != 0 && a.OnGround && a.tryStepUp(w, a.Pos.X, wantY) {
 			continue
 		}
 		if a.Vel.Y > 0 {
@@ -235,6 +296,7 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		if a.Vel.Z <= 0 {
 			// falling (or resting): land on top
 			if mx.Z-b.Min.Z < 1.5 {
+				a.LandSpeed = a.Vel.Z
 				a.Pos.Z = b.Max.Z + eps
 				a.OnGround = true
 				a.Vel.Z = 0
@@ -294,6 +356,8 @@ const (
 	SLIDE_BOOST    = 1.45 // speed multiplier applied at the start of a slide
 	SLIDE_MIN_SPD  = 2.2  // below this, sliding gives no speed kick (still squashes)
 	SLAM_SPEED     = 34.0 // downward speed of an air slam
+	COYOTE_TIME    = 0.11 // jump grace after walking off a ledge
+	JUMP_BUFFER    = 0.13 // a jump pressed this early before landing still fires
 )
 
 // startSlide begins a slide if the actor is on the ground and moving.
@@ -369,6 +433,18 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.SlideCD > 0 {
 		a.SlideCD -= dt
 	}
+	// jump buffering + coyote time: a jump pressed just before landing still
+	// fires, and a jump pressed just after walking off a ledge still works
+	if jumpHeld {
+		a.JumpBuf = JUMP_BUFFER
+	} else if a.JumpBuf > 0 {
+		a.JumpBuf -= dt
+	}
+	if a.OnGround {
+		a.Coyote = COYOTE_TIME
+	} else if a.Coyote > 0 {
+		a.Coyote -= dt
+	}
 	if a.OnGround {
 		fdt := dt
 		if a.Sliding {
@@ -377,9 +453,11 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		friction(&a.Vel, fdt)
 		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
 		// no jumping out of a slide: let go of slide first
-		if jumpHeld && !a.Sliding {
+		if a.JumpBuf > 0 && !a.Sliding {
 			a.Vel.Z = JUMPVEL
 			a.OnGround = false
+			a.JumpBuf = 0
+			a.Coyote = 0
 		}
 	} else {
 		// Quake-style air acceleration: wish speed clamped to 30 for strafe gain.
@@ -388,6 +466,12 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 			ws = 30
 		}
 		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
+		// coyote jump: just walked off a ledge and pressed jump
+		if a.Coyote > 0 && a.JumpBuf > 0 && a.Vel.Z <= 0.5 && !a.WallRun && !a.Sliding {
+			a.Vel.Z = JUMPVEL
+			a.Coyote = 0
+			a.JumpBuf = 0
+		}
 	}
 	// remember the horizontal speed before collision so a wall run can
 	// preserve it (collision with the wall would otherwise eat it)

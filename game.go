@@ -625,6 +625,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.WallRun = false
 	a.WallJumped = false
 	a.WallLeft = false
+	a.Coyote = 0
+	a.JumpBuf = 0
 	a.WallRoll = 0
 	a.LastWallNormal = Vec3{}
 	a.WallRunJustStarted = false
@@ -718,6 +720,7 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 		if by != nil && by != t {
 			by.Frags++
 			g.Feed = append(g.Feed, FeedMsg{Text: by.Name + "  >>  " + t.Name, Life: 4.0})
+			g.emit("kill", t.Pos, by.ID)
 		}
 		g.emit("death", t.Pos, t.ID)
 		if t.Carrying != 0 {
@@ -731,6 +734,8 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 		if g.Mode == MODE_TDM && by != nil && by != t && by.Team != t.Team {
 			if by.Team == 0 || by.Team == 1 {
 				g.Scores[by.Team]++
+				g.ScoreFlash = 1.4
+				g.ScoreTeam = by.Team
 				if g.Scores[by.Team] >= g.FragLim {
 					g.Over = true
 					if by.Team == 0 {
