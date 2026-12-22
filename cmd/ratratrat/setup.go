@@ -37,14 +37,44 @@ const (
 func openSetup(mode int) {
 	setupOpen = true
 	setupMode = mode
-	// start from the last used values for this mode
+	// start from the last used preset for this mode, else the defaults
 	cfg := defaultSoloCfg(mode)
+	if p, ok := settings.Presets[modeKey(mode)]; ok {
+		setupBots = p.Bots
+		setupDiff = p.Difficulty
+		setupFragLim = p.FragLim
+		setupTeam = p.Team
+		setupFlash = p.Flashlight
+		setupDark = p.Darkness
+		setupFog = p.Fog
+		if mode == rr.MODE_CTF && (setupTeam < 0 || setupTeam > 1) {
+			setupTeam = 0
+		}
+		return
+	}
 	setupBots = cfg.Bots
 	setupDiff = cfg.Difficulty
 	setupFragLim = cfg.FragLim
 	if mode == rr.MODE_CTF {
 		setupTeam = 0
 	}
+}
+
+// savePreset remembers the current setup for this mode.
+func savePreset() {
+	if settings.Presets == nil {
+		settings.Presets = map[string]SoloPreset{}
+	}
+	settings.Presets[modeKey(setupMode)] = SoloPreset{
+		Bots:       setupBots,
+		Difficulty: setupDiff,
+		FragLim:    setupFragLim,
+		Team:       setupTeam,
+		Flashlight: setupFlash,
+		Darkness:   setupDark,
+		Fog:        setupFog,
+	}
+	saveSettings()
 }
 
 // setupModifiers carries the flashlight / darkness / fog choices between runs.
@@ -228,6 +258,7 @@ func updateSetupInput() {
 
 func startSolo() {
 	setupOpen = false
+	savePreset()
 	lastSoloCfg = setupConfig()
 	startSoloWith(lastSoloCfg)
 }

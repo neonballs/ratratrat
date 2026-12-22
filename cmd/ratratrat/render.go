@@ -490,43 +490,43 @@ var flashlightOn bool
 // applyFlashlight brightens a cone in the centre of the view, using the
 // depth buffer so it only lights what the torch actually reaches.
 func applyFlashlight(strength float64) {
-	// screen-space cone: everything inside a radius around the crosshair
-	// gets extra light, falling off with angle and distance
+	// soft glow: a wide, gentle radial falloff around the crosshair that
+	// fades with distance. No hard cone edge — just a warm haze.
 	cx := float64(SW) * 0.5
 	cy := float64(SH) * 0.5
-	inner := 0.13 // cos-ish radius (fraction of screen half-diagonal)
-	outer := 0.52
-	rangeMax := 30.0
+	// normalise by half-diagonal so the glow is round on any aspect
+	invDiag := 1.0 / math.Sqrt(cx*cx+cy*cy)
+	rangeMax := 34.0
+	// peak brightness of the added light (kept low: this is a glow, not a lamp)
+	peak := 0.38 * strength
 	parallelFor(func(band, bands int) {
 		y0 := band * SH / bands
 		y1 := (band + 1) * SH / bands
 		for y := y0; y < y1; y++ {
-			dy := (float64(y) - cy) / cy
+			dy := (float64(y) - cy) * invDiag
 			for x := 0; x < SW; x++ {
 				idx := y*SW + x
 				d := zbuf[idx]
 				if d > 1e29 {
 					continue
 				}
-				dx := (float64(x) - cx) / cx
-				rad := math.Sqrt(dx*dx + dy*dy) // 0 at centre, 1 at edge
-				if rad > outer {
+				dx := (float64(x) - cx) * invDiag
+				rad2 := dx*dx + dy*dy // 0 at centre, 1 at the corners
+				// gaussian falloff: bright at the middle, smooth to nothing
+				cone := math.Exp(-rad2 * 5.0)
+				if cone < 0.012 {
 					continue
-				}
-				cone := 1.0
-				if rad > inner {
-					cone = 1 - (rad-inner)/(outer-inner)
-					cone = cone * cone
 				}
 				fall := 1 - d/rangeMax
 				if fall <= 0 {
 					continue
 				}
-				k := strength * cone * fall
+				fall *= fall // soften with distance
+				k := peak * cone * fall
 				o := idx * 4
-				fb[o] = clampByte(float64(fb[o]) + 255*k*0.95)
-				fb[o+1] = clampByte(float64(fb[o+1]) + 250*k*0.95)
-				fb[o+2] = clampByte(float64(fb[o+2]) + 225*k*0.95)
+				fb[o] = clampByte(float64(fb[o]) + 255*k)
+				fb[o+1] = clampByte(float64(fb[o+1]) + 246*k)
+				fb[o+2] = clampByte(float64(fb[o+2]) + 214*k)
 			}
 		}
 	})

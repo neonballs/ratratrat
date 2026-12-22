@@ -84,6 +84,25 @@ Every rat has a body colour (skin) and a collar band.
 - DEATHMATCH: skin is the bot's own colour.
 The collar is always the player's chosen collar colour, in every mode.
 
+## Single-player presets
+
+The single-player setup screen remembers your last choices for each mode
+(bot count, difficulty, frag limit, team, flashlight, darkness, fog) and
+restores them the next time you open that mode. They live in `settings.json`
+under `presets`.
+
+## Server configs
+
+Named configs live in `configs/<name>.cfg` next to the server.
+
+    ./ratserver                 # uses configs/default.cfg (or ratserver.cfg)
+    ./ratserver -config ctf-night
+    ./ratserver -config ./my.cfg
+
+Console: `configs` lists them, `config load <name>` switches to one,
+`config save <name>` writes the current settings to it, `config new <name>`
+creates one from defaults, `config del <name>` removes one.
+
 ## Modifiers
 
 Single-player setup (keys 1-3) has modifier rows: **flashlight mode**

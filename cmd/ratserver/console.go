@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -35,8 +36,13 @@ func (s *Server) handleConsole(line string) bool {
   darkness <0..1>              how dark the map lighting is
   fog <0..1>                   fog density
   say <text>                   broadcast a message to players
-  config                       show config
-  savecfg                      write current config to disk
+  config                       show current config
+  configs                      list saved configs
+  config load <name>           load a saved config (restarts the round)
+  config save <name>           save the current config under <name>
+  config new <name>            create a new config from defaults and switch to it
+  config del <name>            delete a saved config
+  savecfg                      write current config to its file
   quit                         stop the server
 `)
 
@@ -220,10 +226,30 @@ func (s *Server) handleConsole(line string) bool {
 		s.game.Say(msg)
 		fmt.Println("say:", msg)
 
+	case "configs":
+		names := listConfigs()
+		if len(names) == 0 {
+			fmt.Println("no saved configs (use: config save <name>)")
+			return false
+		}
+		fmt.Printf("saved configs in %s/ (active: %s):\n", configsDir, s.cfgName)
+		for _, n := range names {
+			mark := "  "
+			if n == s.cfgName {
+				mark = "* "
+			}
+			fmt.Printf("  %s%s\n", mark, n)
+		}
+
 	case "config":
+		if len(args) > 0 {
+			s.consoleConfig(args)
+			return false
+		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
 		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog)
+		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":
 		if err := s.cfg.Save(s.cfgPath); err != nil {
@@ -325,5 +351,79 @@ func (s *Server) consoleBots(args []string) {
 
 	default:
 		fmt.Println("usage: bots add <n> [easy|normal|hard] | del <n> | clear | diff <d> | list")
+	}
+}
+
+
+// consoleConfig handles "config load|save|new|del <name>".
+func (s *Server) consoleConfig(args []string) {
+	sub := strings.ToLower(args[0])
+	if sub == "list" || sub == "ls" {
+		s.handleConsole("configs")
+		return
+	}
+	if len(args) < 2 {
+		fmt.Println("usage: config load <name> | save <name> | new <name> | del <name>")
+		return
+	}
+	name := args[1]
+	if !configNameOK(name) {
+		fmt.Println("bad name: use letters, digits, - and _")
+		return
+	}
+	switch sub {
+	case "load":
+		p := configPathFor(name)
+		cfg, err := loadConfig(p)
+		if err != nil {
+			fmt.Printf("no config %q\n", name)
+			return
+		}
+		s.cfg = cfg
+		s.cfgPath = p
+		s.cfgName = name
+		s.rebuild()
+		fmt.Printf("loaded config %q — round restarted\n", name)
+
+	case "save":
+		if err := s.cfg.Save(configPathFor(name)); err != nil {
+			fmt.Println("save failed:", err)
+			return
+		}
+		s.cfgName = name
+		s.cfgPath = configPathFor(name)
+		fmt.Printf("saved config %q\n", name)
+
+	case "new":
+		p := configPathFor(name)
+		if _, err := os.Stat(p); err == nil {
+			fmt.Printf("config %q already exists (use: config load %s)\n", name, name)
+			return
+		}
+		cfg := defaultConfig()
+		os.MkdirAll(configsDir, 0755)
+		if err := cfg.Save(p); err != nil {
+			fmt.Println("save failed:", err)
+			return
+		}
+		s.cfg = cfg
+		s.cfgPath = p
+		s.cfgName = name
+		s.rebuild()
+		fmt.Printf("created config %q with defaults — round restarted\n", name)
+
+	case "del", "delete", "rm":
+		if name == s.cfgName {
+			fmt.Println("cannot delete the active config")
+			return
+		}
+		if err := os.Remove(configPathFor(name)); err != nil {
+			fmt.Printf("no config %q\n", name)
+			return
+		}
+		fmt.Printf("deleted config %q\n", name)
+
+	default:
+		fmt.Println("usage: config load <name> | save <name> | new <name> | del <name>")
 	}
 }

@@ -22,5 +22,6 @@
     "jump": "Space",
     "left": "A",
     "right": "D"
-  }
+  },
+  "presets": {}
 }

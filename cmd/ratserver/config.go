@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -160,4 +162,69 @@ func (c Config) Save(path string) error {
 	fmt.Fprintf(&b, "darkness = %.2f\n", c.Darkness)
 	fmt.Fprintf(&b, "fog = %.2f\n", c.Fog)
 	return os.WriteFile(path, []byte(b.String()), 0644)
+}
+
+
+// ---- named configs ----
+
+const configsDir = "configs"
+
+func configNameOK(name string) bool {
+	if name == "" || len(name) > 32 {
+		return false
+	}
+	for _, r := range name {
+		ok := r == '-' || r == '_' ||
+			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func configPathFor(name string) string {
+	return filepath.Join(configsDir, name+".cfg")
+}
+
+func listConfigs() []string {
+	entries, err := os.ReadDir(configsDir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		n := e.Name()
+		if strings.HasSuffix(n, ".cfg") {
+			out = append(out, strings.TrimSuffix(n, ".cfg"))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// resolveConfig picks the config to start with: an explicit path if it
+// exists, else configs/<name>.cfg, else the legacy ratserver.cfg.
+func resolveConfig(arg string) (path string, name string) {
+	if arg == "" {
+		arg = "default"
+	}
+	if _, err := os.Stat(arg); err == nil {
+		base := strings.TrimSuffix(filepath.Base(arg), ".cfg")
+		return arg, base
+	}
+	p := configPathFor(arg)
+	if _, err := os.Stat(p); err == nil {
+		return p, arg
+	}
+	// fall back to the old single-file location
+	if arg == "default" {
+		if _, err := os.Stat("ratserver.cfg"); err == nil {
+			return "ratserver.cfg", "default"
+		}
+	}
+	return p, arg
 }

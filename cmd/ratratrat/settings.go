@@ -25,6 +25,29 @@ type Settings struct {
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 
 	Controls map[string]string `json:"controls"` // action -> key name
+
+	Presets map[string]SoloPreset `json:"presets"` // last single-player setup per mode
+}
+
+// SoloPreset is the remembered single-player setup for one game mode.
+type SoloPreset struct {
+	Bots       int     `json:"bots"`
+	Difficulty int     `json:"difficulty"`
+	FragLim    int     `json:"fraglim"`
+	Team       int     `json:"team"`
+	Flashlight bool    `json:"flashlight"`
+	Darkness   float64 `json:"darkness"`
+	Fog        float64 `json:"fog"`
+}
+
+func modeKey(m int) string {
+	switch m {
+	case 2:
+		return "ctf"
+	case 3:
+		return "waves"
+	}
+	return "dm"
 }
 
 func defaultSettings() Settings {
@@ -42,6 +65,7 @@ func defaultSettings() Settings {
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
 		Controls:    defaultControls(),
+		Presets:     map[string]SoloPreset{},
 	}
 }
 
@@ -184,6 +208,9 @@ func loadSettings() {
 	// fill in any missing control bindings
 	if s.Controls == nil {
 		s.Controls = defaultControls()
+	}
+	if s.Presets == nil {
+		s.Presets = map[string]SoloPreset{}
 	}
 	for k, v := range defaultControls() {
 		if _, ok := s.Controls[k]; !ok {

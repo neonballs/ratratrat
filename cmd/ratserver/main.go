@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -34,8 +35,9 @@ type packet struct {
 }
 
 type Server struct {
-	cfg     Config
-	cfgPath string
+	cfg      Config
+	cfgPath  string
+	cfgName  string
 	conn    *net.UDPConn
 	game    *rr.Game
 	clients map[string]*client
@@ -91,8 +93,9 @@ func newServer(cfg Config, cfgPath string) *Server {
 		Fog:        cfg.Fog,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
-		cfg:     cfg,
-		cfgPath: cfgPath,
+		cfg:      cfg,
+		cfgPath:  cfgPath,
+		cfgName:  strings.TrimSuffix(filepath.Base(cfgPath), ".cfg"),
 		game:    g,
 		clients: map[string]*client{},
 		nextCID: 1000,
@@ -252,15 +255,17 @@ func (s *Server) rebuild() {
 }
 
 func main() {
-	cfgPath := flag.String("config", "ratserver.cfg", "path to server config")
+	cfgName := flag.String("config", "default", "config name in configs/ (or a path to a .cfg)")
 	port := flag.Int("port", 0, "override UDP port")
 	flag.Parse()
 
-	cfg, err := loadConfig(*cfgPath)
+	cfgPath, activeName := resolveConfig(*cfgName)
+	cfg, err := loadConfig(cfgPath)
 	if err != nil {
-		fmt.Printf("no config at %s — writing defaults\n", *cfgPath)
+		fmt.Printf("no config %q — writing defaults to %s\n", activeName, cfgPath)
 		cfg = defaultConfig()
-		cfg.Save(*cfgPath)
+		os.MkdirAll(filepath.Dir(cfgPath), 0755)
+		cfg.Save(cfgPath)
 	}
 	if *port != 0 {
 		cfg.Port = *port
@@ -275,7 +280,8 @@ func main() {
 		cfg.SnapRate = cfg.TickRate
 	}
 
-	s := newServer(cfg, *cfgPath)
+	s := newServer(cfg, cfgPath)
+	s.cfgName = activeName
 
 	addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
@@ -298,7 +304,7 @@ func main() {
 
 	fmt.Printf("==============================================\n")
 	fmt.Printf("  %s\n", cfg.Hostname)
-	fmt.Printf("  ratratrat server on udp :%d\n", cfg.Port)
+	fmt.Printf("  ratratrat server on udp :%d  (config: %s)\n", cfg.Port, activeName)
 	fmt.Printf("  mode=%s  bots=%d (%s)  fraglimit=%d  tick=%dHz snap=%dHz\n",
 		cfg.Mode, cfg.Bots, cfg.Difficulty, cfg.FragLimit, cfg.TickRate, cfg.SnapRate)
 	fmt.Printf("  type 'help' for console commands\n")
