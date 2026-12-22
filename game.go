@@ -606,12 +606,18 @@ func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64)
 		}
 	}
 	end := o.Add(dir.Mul(bestT))
+	melee := maxRange <= 3.5
 	if victim != nil {
 		if shooter == g.Player {
 			g.HitMark = 0.18
 		}
 		g.damage(victim, dmg, shooter)
-		if dmg >= 1000 {
+		if melee {
+			// melee hit: a chunky slash burst and a thwack sound
+			g.emit("thwack", end, shooter.ID)
+			g.impact(end, 22, [3]byte{255, 235, 200})
+			g.beamOwner(o, end, [3]byte{255, 255, 240}, 0.07, shooter.ID)
+		} else if dmg >= 1000 {
 			g.beamOwner(o, end, [3]byte{120, 255, 160}, 0.25, shooter.ID)
 			g.impact(end, 18, [3]byte{140, 255, 180})
 		} else {
@@ -622,8 +628,12 @@ func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64)
 		return true
 	}
 	if hitW {
-		g.beamOwner(o, end, [3]byte{255, 235, 170}, 0.05, shooter.ID)
-		g.impact(end, 8, [3]byte{255, 230, 150})
+		if melee {
+			g.impact(end, 6, [3]byte{255, 230, 190})
+		} else {
+			g.beamOwner(o, end, [3]byte{255, 235, 170}, 0.05, shooter.ID)
+			g.impact(end, 8, [3]byte{255, 230, 150})
+		}
 	}
 	if dmg >= 1000 {
 		g.beamOwner(o, end, [3]byte{120, 255, 160}, 0.25, shooter.ID)

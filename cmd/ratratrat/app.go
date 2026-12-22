@@ -559,6 +559,14 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("shotgun", vol*0.9)
 		case "mgun":
 			playSFX("mgun", vol*0.6)
+		case "knife":
+			playSFX("knife", vol*0.7)
+		case "launch":
+			playSFX("launch", vol*0.7)
+		case "bow":
+			playSFX("bow", vol*0.6)
+		case "thwack":
+			playSFX("thwack", vol*0.8)
 		case "orb":
 			playSFX("orb", vol*0.5)
 		case "orbhit":

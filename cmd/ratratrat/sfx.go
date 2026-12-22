@@ -152,6 +152,35 @@ func initSFX() {
 		return (n*0.55 + th*0.85 + cr) * env(t, 0.85, 0.002)
 	})
 
+	// --- knife swing: short airy swish ---
+	sfx["knife"] = synth(0.18, func(t float64, i int) float64 {
+		n := (sfxRng.Float64()*2 - 1) * 0.5 * math.Exp(-t*22)
+		f := 700 + 900*t/0.18
+		return (n + math.Sin(2*math.Pi*f*t)*0.18) * env(t, 0.18, 0.01)
+	})
+
+	// --- melee hit: wet thwack ---
+	sfx["thwack"] = synth(0.16, func(t float64, i int) float64 {
+		n := (sfxRng.Float64()*2 - 1) * 0.6 * math.Exp(-t*35)
+		th := math.Sin(2*math.Pi*150*t) * math.Exp(-t*30)
+		return (n*0.5 + th*0.8) * env(t, 0.16, 0.001)
+	})
+
+	// --- rocket launch: low whoosh ---
+	sfx["launch"] = synth(0.34, func(t float64, i int) float64 {
+		n := (sfxRng.Float64()*2 - 1) * 0.55 * math.Exp(-t*8)
+		th := math.Sin(2*math.Pi*(120-60*t)*t) * math.Exp(-t*7)
+		return (n*0.5 + th*0.7) * env(t, 0.34, 0.004)
+	})
+
+	// --- bow / knife throw: taut twang ---
+	sfx["bow"] = synth(0.2, func(t float64, i int) float64 {
+		f := 520 - 260*t/0.2
+		s := math.Sin(2*math.Pi*f*t) * 0.5 * math.Exp(-t*14)
+		n := (sfxRng.Float64()*2 - 1) * 0.25 * math.Exp(-t*30)
+		return (s + n) * env(t, 0.2, 0.004)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

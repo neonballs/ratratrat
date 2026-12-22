@@ -71,10 +71,31 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 		trap(botY-34, botY, 56, 100, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 235, 150, 255})
 
-	case W_KNIFE, W_KNIVES:
-		// small blade: thin wedge
-		trap(tipY+30, botY-30, 3, 14, metalLite)
-		trap(botY-30, botY, 20, 44, metalDark)
+	case W_KNIFE:
+		// diagonal blade with a crossguard, sweeping left on a swing
+		sweep := rec * 120 // recoil drives the slash
+		bladeX := cx + 60 - sweep
+		// blade: stepped diagonal from the guard up-left
+		for i := 0; i < 26; i++ {
+			t := float64(i) / 25.0
+			bx := bladeX - t*90
+			by := botY - 60 - t*150
+			w := 10 - t*6
+			fillRect(screen, int(bx-w/2), int(by), int(w), 8, metalLite)
+		}
+		// crossguard
+		fillRect(screen, int(bladeX-26), int(botY-66), 62, 10, metalDark)
+		// grip
+		fillRect(screen, int(bladeX-8), int(botY-58), 22, 60, color.RGBA{74, 50, 36, 255})
+		if p.Muzzle > 0 {
+			// slash flash at the blade tip
+			drawMuzzle(screen, int(bladeX-90), int(botY-210), p.Muzzle, color.RGBA{255, 245, 220, 255})
+		}
+
+	case W_KNIVES:
+		// throwing knife: a short blade held low
+		trap(tipY+60, botY-30, 4, 12, metalLite)
+		trap(botY-30, botY, 16, 34, metalDark)
 
 	case W_DBLBARREL:
 		trap(tipY, botY, 34, 104, metal)

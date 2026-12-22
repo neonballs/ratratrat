@@ -44,7 +44,7 @@ type WeaponDef struct {
 }
 
 var Weapons = [NUMW]WeaponDef{
-	W_KNIFE:     {"KNIFE", 0.42, 60, 1, 0.0, WK_MELEE, 0, 0, "KNIFE"},
+	W_KNIFE:     {"KNIFE", 0.42, 101, 1, 0.0, WK_MELEE, 0, 0, "KNIFE"},
 	W_RAIL:      {"INSTAGIB", 2.0, 1000, 1, 0.0, WK_HITSCAN, 0, 0, "RAIL"},
 	W_SHOTGUN:   {"SHOTGUN", 0.85, 9, 8, 0.09, WK_SHOTGUN, 0, 0, "SHOT"},
 	W_MGUN:      {"MACHINEGUN", 0.085, 9, 1, 0.035, WK_HITSCAN, 0, 0, "MGUN"},

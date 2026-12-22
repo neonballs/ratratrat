@@ -249,9 +249,9 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, bx+100, by+46, 184, 18, float64(p.Health)/100.0, hpCol)
 
 	// --- bottom-center: weapon ---
-	wx, wy := SCRW/2-150, SCRH-120+botOff
-	fillRect(screen, wx, wy, 300, 100, colPanel)
-	strokeRect(screen, wx, wy, 300, 100, 2, acc)
+	wx, wy := SCRW/2-210, SCRH-120+botOff
+	fillRect(screen, wx, wy, 420, 100, colPanel)
+	strokeRect(screen, wx, wy, 420, 100, 2, acc)
 	w := weapons[p.Weapon]
 	drawText(screen, "WEAPON", wx+14, wy+8, 1.5, colDim)
 	drawTextShadow(screen, w.Name, wx+14, wy+26, 2, colText)
@@ -263,22 +263,20 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	if cdFrac < 1 {
 		cdCol = colWarn
 	}
-	bar(screen, wx+14, wy+84, 272, 8, cdFrac, cdCol)
+	bar(screen, wx+14, wy+84, 392, 8, cdFrac, cdCol)
 
-	// weapon slots (from the actor's loadout: 1 knife, then the rest)
+	// weapon slots: 1 knife, then the rest of the loadout
 	loadout := p.Loadout
 	if len(loadout) == 0 {
 		loadout = StandardLoadout
 	}
-	slotW := 88
-	if len(loadout) > 4 {
-		slotW = 88
-	}
+	const slotW = 88
+	const slotGap = 6
 	for i, wid := range loadout {
 		if i > 4 {
 			break
 		}
-		sx := wx + 14 + i*(slotW+6)
+		sx := wx + 14 + i*(slotW+slotGap)
 		sy := wy + 60
 		fillRect(screen, sx, sy, slotW, 16, color.RGBA{26, 26, 38, 220})
 		cc := colDim
@@ -293,9 +291,11 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		}
 		drawText(screen, short, sx+22, sy+2, 1, cc)
 	}
-	// class label (class mode): right side of the panel header
+	// class label (class mode): right-aligned in the panel header
 	if g.ClassMode && p.Class >= 0 && p.Class < len(Classes) {
-		drawText(screen, Classes[p.Class].Name, wx+196, wy+10, 1.4, acc)
+		name := Classes[p.Class].Name
+		tw := int(float64(6*len(name)) * 1.4)
+		drawText(screen, name, wx+420-14-tw, wy+10, 1.4, acc)
 	}
 
 	// --- bottom-right: abilities ---
