@@ -174,7 +174,7 @@ func drawSettings(screen *ebiten.Image) {
 
 	// title
 	drawTextShadow(screen, "SETTINGS", 100, 40, 4, color.RGBA{250, 240, 230, 255})
-	drawText(screen, "ESC / S TO CLOSE  ·  CHANGES SAVE AUTOMATICALLY", 100, 100, 1.3, color.RGBA{140, 140, 160, 255})
+	drawText(screen, "ESC TO CLOSE  ·  CHANGES SAVE AUTOMATICALLY", 100, 100, 1.3, color.RGBA{140, 140, 160, 255})
 
 	// tabs
 	mx, my := ebiten.CursorPosition()

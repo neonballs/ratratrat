@@ -130,6 +130,11 @@ func updateMenuInput(dt float64) {
 		return
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if menuSettingsHover {
+			settingsOpen = true
+			settingsTab = tabGame
+			return
+		}
 		if menuConnectHover {
 			startNet()
 			return
@@ -139,7 +144,7 @@ func updateMenuInput(dt float64) {
 			return
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+	if inpututil.IsKeyJustPressed(ebiten.Key5) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		settingsOpen = true
 		settingsTab = tabGame
 		return

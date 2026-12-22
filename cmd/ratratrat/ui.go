@@ -393,8 +393,9 @@ type menuCard struct {
 }
 
 var (
-	menuHover        = -1
-	menuConnectHover = false
+	menuHover         = -1
+	menuConnectHover  = false
+	menuSettingsHover = false
 )
 
 func menuCards() []menuCard {
@@ -501,6 +502,19 @@ func drawMenu(screen *ebiten.Image) {
 	strokeRect(screen, bx, by, bw, bh, 3, cborder)
 	drawTextShadow(screen, "[4] CONNECT", bx+22, by+20, 2, color.RGBA{235, 255, 250, 255})
 
+	// settings button (top right)
+	sbx, sby, sbw, sbh := 1030, 60, 170, 56
+	menuSettingsHover = mx >= sbx && mx < sbx+sbw && my >= sby && my < sby+sbh
+	sbg := color.RGBA{24, 22, 40, 230}
+	sbd := color.RGBA{150, 140, 220, 255}
+	if menuSettingsHover {
+		sbg = color.RGBA{40, 36, 66, 240}
+		strokeRect(screen, sbx-4, sby-4, sbw+8, sbh+8, 2, color.RGBA{150, 140, 220, 110})
+	}
+	fillRect(screen, sbx, sby, sbw, sbh, sbg)
+	strokeRect(screen, sbx, sby, sbw, sbh, 3, sbd)
+	drawTextShadow(screen, "[5] SETTINGS", sbx+14, sby+19, 1.6, color.RGBA{235, 230, 255, 255})
+
 	// status line
 	if menuStatusT > 0 && menuStatus != "" {
 		drawText(screen, menuStatus, px+18, py+ph-26, 1.4, color.RGBA{255, 170, 110, 255})
@@ -511,7 +525,7 @@ func drawMenu(screen *ebiten.Image) {
 	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
 	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   LMB FIRE   RMB ORB   G FRAG", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
 	drawTextCentered(screen, "1-2-3 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+42, 1.5, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4     SETTINGS: KEY S", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
 
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
