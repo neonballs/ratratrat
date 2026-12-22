@@ -248,6 +248,9 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 		if g.Mode == MODE_CTF && a.Team == shooter.Team {
 			continue
 		}
+		if g.Mode == MODE_WAVES && shooter.IsBot && a != g.Player {
+			continue // rats don't shoot each other
+		}
 		mn, mx := a.aabb()
 		// expand a little for generous hitbox
 		mn = mn.Sub(V3(0.12, 0.12, 0))
@@ -365,7 +368,7 @@ func (g *Game) orbImpact(p Vec3) {
 		}
 		dir := d.Norm()
 		// stronger the closer you are
-		strength := 30.0 * (1.0 - dist/11.0)
+		strength := 20.0 * (1.0 - dist/11.0)
 		strength = math.Max(strength, 2.0)
 		// upward bias so you actually launch
 		dir.Z = math.Max(dir.Z, 0.35)

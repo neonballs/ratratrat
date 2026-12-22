@@ -43,6 +43,9 @@ type AIState struct {
 	Goal       Vec3
 	HasGoal    bool
 	FireHold   float64
+	Alert      float64 // seconds of memory left after losing sight
+	LastPos    Vec3    // last known position of the target
+	Sees       bool
 }
 
 type Actor struct {
