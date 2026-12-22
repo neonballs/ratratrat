@@ -196,6 +196,13 @@ func initSFX() {
 		return s * env(t, 0.7, 0.01)
 	})
 
+	// --- wall jump: short springy whoosh ---
+	sfx["walljump"] = synth(0.22, func(t float64, i int) float64 {
+		f := 420 + 500*t/0.22
+		n := (sfxRng.Float64()*2 - 1) * 0.3 * math.Exp(-t*14)
+		return (math.Sin(2*math.Pi*f*t)*0.35 + n) * env(t, 0.22, 0.008)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

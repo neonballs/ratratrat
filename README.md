@@ -168,12 +168,18 @@ replaces the standard loadout with a list of weapon ids:
 `loadout standard` / `loadout = standard` restores the default
 (0,1,2,3). `loadout show` lists the ids.
 
-## Wall running
+## Wall running (Banana Shooter style)
 
-While **airborne** next to a wall, moving along it, you wall-run: gravity
-drops to 12%, you stick to the wall and accelerate along it (up to 11 u/s),
-and the rat model rolls 77° so its legs touch the wall. Jump to kick off the
-wall (up + away). You cannot wall-run again until you touch the ground.
+- Jump at / along a wall while moving (>= 3 u/s) and you **attach** to it:
+  your speed is redirected along the wall, gravity drops to 10% and you
+  accelerate along the wall up to 12 u/s.
+- The rat model **rolls 77° so its legs touch the wall**.
+- **Wall jump**: press jump while on the wall to kick off — away from the
+  wall, up, keeping your along-wall speed. Look *at* the wall and jump for
+  the boosted version.
+- After a wall jump you can't re-attach to the **same** wall until you touch
+  the ground, but you can chain onto a different wall.
+- Touching the ground clears everything.
 
 ## Anti-aliasing
 

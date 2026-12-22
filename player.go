@@ -56,49 +56,53 @@ var Skills = [3]Skill{
 }
 
 type Actor struct {
-	ID          int
-	Pos, Vel    Vec3
-	Yaw, Pitch  float64
-	OnGround    bool
-	Health      int
-	Alive       bool
-	Weapon      int
-	Cool        [NUMW]float64
-	OrbCD       float64
-	DashCD      float64
-	GrenadeCD   float64
-	Respawn     float64
-	Frags       int
-	Deaths      int
-	Team        int
-	IsBot       bool
-	Name        string
-	Color       [3]byte
-	Collar      [3]byte // per-player collar colour
-	Carrying    int     // 0 none, 1 red flag, 2 blue flag
-	AI          AIState
-	HurtFlash   float64
-	Bob         float64
-	NetPrev     Vec3    // previous snapshot position (render interpolation)
-	NetTarget   Vec3    // latest snapshot position
-	Recoil      float64 // 0..1 viewmodel kick
-	Muzzle      float64 // seconds of muzzle flash left
-	Flashlight  bool    // flashlight mode: own torch on/off
-	Class       int     // class index (-1 = standard loadout)
-	SpeedMult   float64 // movement speed multiplier (class)
-	MaxHealth   int     // max health for this class
-	Loadout     []int   // weapon ids by slot
-	HoldRespawn bool    // server: don't auto-respawn yet (player is picking a class)
-	Dead        bool    // wave rats: finished dying, remove from the world
-	GrenadeType int     // which grenade this actor throws (GREN_*)
-	WallRun     bool    // currently running along a wall (in the air)
-	WallNormal  Vec3    // outward normal of the wall being run on
-	WallRoll    float64 // model roll angle so the legs touch the wall
-	WallJumped  bool    // jumped off a wall; must touch the ground to wall-run again
-	SinceHurt   float64 // seconds since last damage (drives regen)
-	RegenAcc    float64 // fractional health accumulator for regen
-	MustPick    bool    // class mode: must pick a class before spawning
-	BurstLeft   int     // shots left in the current burst
+	ID                 int
+	Pos, Vel           Vec3
+	Yaw, Pitch         float64
+	OnGround           bool
+	Health             int
+	Alive              bool
+	Weapon             int
+	Cool               [NUMW]float64
+	OrbCD              float64
+	DashCD             float64
+	GrenadeCD          float64
+	Respawn            float64
+	Frags              int
+	Deaths             int
+	Team               int
+	IsBot              bool
+	Name               string
+	Color              [3]byte
+	Collar             [3]byte // per-player collar colour
+	Carrying           int     // 0 none, 1 red flag, 2 blue flag
+	AI                 AIState
+	HurtFlash          float64
+	Bob                float64
+	NetPrev            Vec3    // previous snapshot position (render interpolation)
+	NetTarget          Vec3    // latest snapshot position
+	Recoil             float64 // 0..1 viewmodel kick
+	Muzzle             float64 // seconds of muzzle flash left
+	Flashlight         bool    // flashlight mode: own torch on/off
+	Class              int     // class index (-1 = standard loadout)
+	SpeedMult          float64 // movement speed multiplier (class)
+	MaxHealth          int     // max health for this class
+	Loadout            []int   // weapon ids by slot
+	HoldRespawn        bool    // server: don't auto-respawn yet (player is picking a class)
+	Dead               bool    // wave rats: finished dying, remove from the world
+	GrenadeType        int     // which grenade this actor throws (GREN_*)
+	WallRun            bool    // currently running along a wall (in the air)
+	WallNormal         Vec3    // outward normal of the wall being run on
+	WallRoll           float64 // model roll angle so the legs touch the wall
+	WallJumped         bool    // jumped off a wall; can't re-attach to the SAME wall until landing
+	LastWallNormal     Vec3    // normal of the wall we last jumped off
+	WallRunJustStarted bool    // set on the tick a wallrun attaches
+	WallJumpedNow      bool    // set on the tick a wall jump happens (for the event)
+	JumpPress          bool    // jump was pressed this tick (fresh press, for wall jump)
+	SinceHurt          float64 // seconds since last damage (drives regen)
+	RegenAcc           float64 // fractional health accumulator for regen
+	MustPick           bool    // class mode: must pick a class before spawning
+	BurstLeft          int     // shots left in the current burst
 
 	// slide (crouch-dash): squashes the body to a pancake and cuts friction
 	Sliding    bool
@@ -158,6 +162,11 @@ func overlapBox(pmin, pmax Vec3, b Box) bool {
 // moveBody integrates velocity with axis-separated collision against world boxes.
 func (a *Actor) moveBody(w *World, dt float64) {
 	const eps = 0.001
+	r := a.bodyR()
+	// Move, then depenetrate each axis by the smallest push. Resolving by
+	// minimal penetration (instead of snapping to the far face) means a
+	// small brush against a wall never teleports you to the other side of a
+	// huge box.
 	// X
 	a.Pos.X += a.Vel.X * dt
 	for i := range w.Boxes {
@@ -166,13 +175,22 @@ func (a *Actor) moveBody(w *World, dt float64) {
 			continue
 		}
 		mn, mx := a.aabb()
-		if overlapBox(mn, mx, *b) {
-			if a.Vel.X > 0 {
-				a.Pos.X = b.Min.X - a.bodyR() - eps
-			} else if a.Vel.X < 0 {
-				a.Pos.X = b.Max.X + a.bodyR() + eps
-			}
+		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		if a.Vel.X > 0 {
+			a.Pos.X = b.Min.X - r - eps
 			a.Vel.X = 0
+		} else if a.Vel.X < 0 {
+			a.Pos.X = b.Max.X + r + eps
+			a.Vel.X = 0
+		} else {
+			// not moving on X: push out the nearest way
+			if mx.X-b.Min.X < b.Max.X-mn.X {
+				a.Pos.X = b.Min.X - r - eps
+			} else {
+				a.Pos.X = b.Max.X + r + eps
+			}
 		}
 	}
 	// Y
@@ -183,13 +201,21 @@ func (a *Actor) moveBody(w *World, dt float64) {
 			continue
 		}
 		mn, mx := a.aabb()
-		if overlapBox(mn, mx, *b) {
-			if a.Vel.Y > 0 {
-				a.Pos.Y = b.Min.Y - a.bodyR() - eps
-			} else if a.Vel.Y < 0 {
-				a.Pos.Y = b.Max.Y + a.bodyR() + eps
-			}
+		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		if a.Vel.Y > 0 {
+			a.Pos.Y = b.Min.Y - r - eps
 			a.Vel.Y = 0
+		} else if a.Vel.Y < 0 {
+			a.Pos.Y = b.Max.Y + r + eps
+			a.Vel.Y = 0
+		} else {
+			if mx.Y-b.Min.Y < b.Max.Y-mn.Y {
+				a.Pos.Y = b.Min.Y - r - eps
+			} else {
+				a.Pos.Y = b.Max.Y + r + eps
+			}
 		}
 	}
 	// Z
@@ -201,15 +227,28 @@ func (a *Actor) moveBody(w *World, dt float64) {
 			continue
 		}
 		mn, mx := a.aabb()
-		if overlapBox(mn, mx, *b) {
-			if a.Vel.Z <= 0 {
+		if !overlapBox(mn, mx, *b) {
+			continue
+		}
+		if a.Vel.Z <= 0 {
+			// falling (or resting): land on top
+			if mx.Z-b.Min.Z < 1.5 {
 				a.Pos.Z = b.Max.Z + eps
 				a.OnGround = true
-			} else {
-				a.Pos.Z = b.Min.Z - a.bodyH() - eps
+				a.Vel.Z = 0
+				continue
 			}
-			a.Vel.Z = 0
 		}
+		// head bump or deeply embedded: push out the nearest way
+		down := mx.Z - b.Min.Z // push down to the box's bottom
+		up := b.Max.Z - mn.Z   // push up to the box's top
+		if up <= down {
+			a.Pos.Z = b.Max.Z + eps
+			a.OnGround = true
+		} else {
+			a.Pos.Z = b.Min.Z - a.bodyH() - eps
+		}
+		a.Vel.Z = 0
 	}
 }
 
@@ -319,6 +358,8 @@ func (a *Actor) stopSlide(w *World) {
 
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
 func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
+	a.WallRunJustStarted = false
+	a.WallJumpedNow = false
 	maxSpd := MAXSPD
 	if a.SpeedMult > 0 {
 		maxSpd = MAXSPD * a.SpeedMult
@@ -347,21 +388,22 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
 	}
 	// ---- wall running ----
-	// only in the air, and only until you touch the ground after a wall jump
-	wallrun(w, a, wishDir, jumpHeld, maxSpd, dt)
+	wallrunStep(w, a, wishDir, jumpHeld, maxSpd, dt)
 	if a.WallRun {
-		stepWallrunAccel(a, maxSpd, dt)
-		// while wall running gravity is mostly cancelled: you cling and slide
 		a.Vel.Z -= GRAV * WALLRUN_GRAVITY * dt
 	} else {
 		a.Vel.Z -= GRAV * dt
 	}
 	a.moveBody(w, dt)
+	if a.WallRun {
+		wallrunPostMove(w, a)
+	}
 	if a.OnGround {
 		// touching the ground resets wall running
 		a.WallJumped = false
 		a.WallRun = false
 		a.WallRoll = 0
+		a.WallNormal = Vec3{}
 	}
 	if a.Slamming && a.OnGround {
 		// landed hard
@@ -371,111 +413,185 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 }
 
 const (
-	WALLRUN_REACH   = 1.05 // how far to look for a wall
-	WALLRUN_MINSPD  = 3.5  // horizontal speed needed to start/keep running
-	WALLRUN_GRAVITY = 0.12 // fraction of gravity while wall running
-	WALLRUN_ACCEL   = 22.0 // speed gained per second along the wall
-	WALLRUN_MAXSPD  = 11.0 // cap along the wall
-	WALLRUN_JUMPUP  = 6.2  // upward velocity of a wall jump
-	WALLRUN_JUMPOUT = 6.0  // push away from the wall on a wall jump
+	WALLRUN_REACH   = 1.15 // how far from the body centre we look for a wall
+	WALLRUN_MINSPD  = 3.0  // horizontal speed needed to start/keep running
+	WALLRUN_GRAVITY = 0.10 // fraction of gravity while wall running
+	WALLRUN_ACCEL   = 20.0 // speed gained per second along the wall
+	WALLRUN_MAXSPD  = 12.0 // cap along the wall
+	WALLRUN_JUMPUP  = 6.6  // upward velocity of a wall jump
+	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
+	WALLRUN_GAP     = 0.06 // gap kept between the body and the wall
 )
 
-// wallrun probes for a wall beside the actor while airborne and, if there is
-// one, holds the actor to it: sticks them to the wall, carries them along it,
-// and lets them jump off.
-func wallrun(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt float64) {
-	if a.OnGround || a.Sliding || a.WallJumped {
-		a.WallRun = false
-		a.WallRoll = 0
-		return
-	}
-	// horizontal direction we are travelling
-	hv := V3(a.Vel.X, a.Vel.Y, 0)
-	spd := hv.Len()
-
-	// if already wall running, check the wall is still there
-	if a.WallRun {
-		if spd < WALLRUN_MINSPD*0.6 {
-			a.WallRun = false
-			a.WallRoll = 0
-			return
-		}
-		// jump off the wall
-		if jumpHeld {
-			n := a.WallNormal
-			a.Vel = V3(n.X*WALLRUN_JUMPOUT, n.Y*WALLRUN_JUMPOUT, WALLRUN_JUMPUP)
-			// keep some forward momentum along the wall
-			along := V3(-n.Y, n.X, 0)
-			if a.Vel.Dot(along) < 0 {
-				along = along.Mul(-1)
-			}
-			a.Vel = a.Vel.Add(along.Mul(3.0))
-			a.WallRun = false
-			a.WallRoll = 0
-			a.WallJumped = true
-			a.OnGround = false
-			return
-		}
-		// keep the wall normal fresh
-		return
-	}
-
-	if spd < WALLRUN_MINSPD {
-		return
-	}
-	dir := hv.Mul(1 / spd)
-	// left and right perpendicular to travel
-	lat := V3(-dir.Y, dir.X, 0)
-	eye := a.eyePos()
-	const wallLook = 1.0 // how far to the side we probe
-	for _, sgn := range []float64{1, -1} {
-		side := lat.Mul(sgn)
-		t, n, hit := w.rayWorld(eye, side, WALLRUN_REACH)
+// wallProbe looks for a vertical wall around an actor. It probes 8 horizontal
+// directions from chest height and returns the closest one.
+func wallProbe(w *World, a *Actor) (n Vec3, dist float64, ok bool) {
+	o := V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.05)
+	best := 1e9
+	for i := 0; i < 8; i++ {
+		ang := float64(i) * math.Pi / 4
+		d := V3(math.Cos(ang), math.Sin(ang), 0)
+		t, hitN, hit := w.rayWorld(o, d, WALLRUN_REACH)
 		if !hit || t <= 0.01 {
 			continue
 		}
 		// must be a mostly vertical wall
-		if math.Abs(n.Z) > 0.5 {
+		if math.Abs(hitN.Z) > 0.5 {
 			continue
 		}
-		// must be travelling roughly along the wall (not straight into it)
-		if math.Abs(dir.Dot(n)) > 0.75 {
-			continue
+		// normal must point back toward the actor
+		if hitN.Dot(d) > -0.5 {
+			hitN = hitN.Mul(-1)
 		}
-		// only start when there is a wish to move or some speed along the wall
-		a.WallRun = true
-		a.WallNormal = n
-		// roll the model so its legs point at the wall: sign depends on side
-		a.WallRoll = -sgn * WALLRUN_ROLL
-		// stick to the wall: remove the component of velocity into it
-		into := a.Vel.Dot(n)
-		if into < 0 {
-			a.Vel = a.Vel.Sub(n.Mul(into))
+		if t < best {
+			best = t
+			n = hitN
+			ok = true
 		}
-		// gentle pull toward the wall so you keep contact
-		a.Vel = a.Vel.Add(n.Mul(-1.6))
-		return
 	}
+	return n, best, ok
 }
 
-// stepWallrunAccel accelerates the actor along the wall while wall running.
-func stepWallrunAccel(a *Actor, maxSpd, dt float64) {
-	if !a.WallRun {
+// wallrunStep drives wall running: attach when airborne next to a wall with
+// enough speed, stick and accelerate along the wall, jump off with a boost.
+func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt float64) {
+	if a.OnGround || a.Sliding {
+		a.WallRun = false
+		a.WallRoll = 0
 		return
 	}
-	n := a.WallNormal
-	// tangent along the wall in the direction of current travel
-	t := V3(-n.Y, n.X, 0)
-	if a.Vel.Dot(t) < 0 {
-		t = t.Mul(-1)
+	// ---- already running on a wall ----
+	if a.WallRun {
+		// the wall must still be there
+		t, n, hit := w.rayWorld(V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.05), a.WallNormal.Mul(-1), WALLRUN_REACH)
+		if !hit || t <= 0.01 {
+			a.WallRun = false
+			a.WallRoll = 0
+			return
+		}
+		a.WallNormal = n
+		// wall jump (fresh press): out + along + up, boosted when facing the wall
+		if a.JumpPress {
+			vn := a.WallNormal
+			// tangent in the direction we are moving
+			hv := V3(a.Vel.X, a.Vel.Y, 0)
+			tg := hv.Sub(vn.Mul(hv.Dot(vn)))
+			sp := tg.Len()
+			if sp < 0.01 {
+				tg = V3(-vn.Y, vn.X, 0)
+				sp = 1
+			} else {
+				tg = tg.Mul(1 / sp)
+			}
+			sp = clamp(sp, WALLRUN_MINSPD, WALLRUN_MAXSPD)
+			out, up := WALLRUN_JUMPOUT, WALLRUN_JUMPUP
+			// look-at-wall boost (Banana Shooter style wall boost)
+			facing := V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
+			if facing.Dot(vn) < -0.5 {
+				out *= 1.35
+				up *= 1.12
+				sp *= 1.15
+			}
+			a.Vel = vn.Mul(out).Add(tg.Mul(sp))
+			a.Vel.Z = up
+			a.WallRun = false
+			a.WallRoll = 0
+			a.WallJumped = true
+			a.LastWallNormal = vn
+			a.WallJumpedNow = true
+			a.OnGround = false
+			return
+		}
+		// hold to the wall: no velocity into it, accelerate along the tangent
+		vn := a.WallNormal
+		if c := a.Vel.Dot(vn); c < 0 {
+			a.Vel = a.Vel.Sub(vn.Mul(c))
+		}
+		hv := V3(a.Vel.X, a.Vel.Y, 0)
+		sp := hv.Len()
+		if sp < 0.05 {
+			a.WallRun = false
+			a.WallRoll = 0
+			return
+		}
+		tg := hv.Mul(1 / sp)
+		a.Vel = a.Vel.Add(tg.Mul(WALLRUN_ACCEL * dt))
+		// clamp horizontal speed
+		hv = V3(a.Vel.X, a.Vel.Y, 0)
+		if l := hv.Len(); l > WALLRUN_MAXSPD {
+			hv = hv.Mul(WALLRUN_MAXSPD / l)
+			a.Vel.X, a.Vel.Y = hv.X, hv.Y
+		}
+		return
 	}
-	a.Vel = a.Vel.Add(t.Mul(WALLRUN_ACCEL * dt))
-	// clamp horizontal speed
+
+	// ---- try to attach to a wall ----
 	hv := V3(a.Vel.X, a.Vel.Y, 0)
-	if hv.Len() > WALLRUN_MAXSPD {
-		hv = hv.Mul(WALLRUN_MAXSPD / hv.Len())
-		a.Vel.X, a.Vel.Y = hv.X, hv.Y
+	sp := hv.Len()
+	if sp < WALLRUN_MINSPD {
+		return
+	}
+	n, _, ok := wallProbe(w, a)
+	if !ok {
+		return
+	}
+	// after a wall jump you cannot re-attach to the same wall until you land
+	if a.WallJumped && a.LastWallNormal.Dot(n) > 0.5 {
+		return
+	}
+	// tangent along the wall: the part of our velocity along the wall
+	tg := hv.Sub(n.Mul(hv.Dot(n)))
+	tsp := tg.Len()
+	if tsp < WALLRUN_MINSPD {
+		// moving straight at the wall: use the wish direction projected on
+		// the wall, else the facing direction
+		if wishDir.Len() > 0.1 {
+			tg = wishDir.Sub(n.Mul(wishDir.Dot(n)))
+			tsp = tg.Len()
+		}
+		if tsp < 0.1 {
+			facing := V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
+			tg = facing.Sub(n.Mul(facing.Dot(n)))
+			tsp = tg.Len()
+		}
+		if tsp < 0.1 {
+			return
+		}
+	}
+	tg = tg.Mul(1 / tsp)
+	runSpd := clamp(tsp, WALLRUN_MINSPD, WALLRUN_MAXSPD)
+	a.WallRun = true
+	a.WallRunJustStarted = true
+	a.WallNormal = n
+	a.Vel = tg.Mul(runSpd)
+	if a.Vel.Z < 1.2 {
+		a.Vel.Z = 1.2 // small pop so you don't sink on attach
+	}
+	// roll the model so its legs point at the wall
+	// n points from the wall toward us, so n·right > 0 means the wall is on
+	// our left: roll negative so the legs point left (at the wall)
+	right := V3(math.Sin(a.Yaw), -math.Cos(a.Yaw), 0)
+	a.WallRoll = -WALLRUN_ROLL * clamp(n.Dot(right), -1, 1)
+}
+
+// wallrunPostMove keeps the actor glued to the wall after moving: it restores
+// the gap and removes any velocity that ended up pointing into the wall (so
+// collision never kills the along-wall speed).
+func wallrunPostMove(w *World, a *Actor) {
+	vn := a.WallNormal
+	t, _, hit := w.rayWorld(V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.05), vn.Mul(-1), WALLRUN_REACH)
+	if !hit || t <= 0.01 {
+		return
+	}
+	// desired distance from the wall = body radius + gap
+	want := a.bodyR() + WALLRUN_GAP
+	if t < want {
+		// push out of the wall
+		a.Pos = a.Pos.Add(vn.Mul(want - t))
+	}
+	if c := a.Vel.Dot(vn); c < 0 {
+		a.Vel = a.Vel.Sub(vn.Mul(c))
 	}
 }
 

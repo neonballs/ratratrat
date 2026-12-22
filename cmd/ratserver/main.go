@@ -73,6 +73,7 @@ type inputMsg struct {
 	Hold   bool    `json:"hold"`
 	Slide  bool    `json:"s"`
 	GT     int     `json:"gt"`
+	JP     bool    `json:"jp"`
 }
 
 func sanitizeName(n string) string {
@@ -247,6 +248,7 @@ func (s *Server) handlePacket(p packet) {
 			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W, Flashlight: m.FL,
 			Slide:       m.Slide,
 			GrenadeType: m.GT,
+			JumpPress:   m.JP,
 		}
 		c.hasInput = true
 	}

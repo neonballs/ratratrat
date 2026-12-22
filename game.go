@@ -625,6 +625,10 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.WallRun = false
 	a.WallJumped = false
 	a.WallRoll = 0
+	a.LastWallNormal = Vec3{}
+	a.WallRunJustStarted = false
+	a.WallJumpedNow = false
+	a.JumpPress = false
 	a.SlideT = 0
 	a.SlideCD = 0
 	a.BodyH = PH
@@ -1134,6 +1138,7 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	}
 	a.Yaw = in.Yaw
 	a.Pitch = clamp(in.Pitch, -1.5, 1.5)
+	a.JumpPress = in.JumpPress
 	if in.Weapon >= 0 && in.Weapon < NUMW {
 		a.Weapon = in.Weapon
 	}
@@ -1158,6 +1163,9 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 		a.ReleaseSlide(g.World)
 	}
 	StepActor(a, g.World, wish, in.Jump, dt)
+	if a.WallJumpedNow {
+		g.emit("walljump", a.Pos, a.ID)
+	}
 	if a.SlamLanded {
 		a.SlamLanded = false
 		g.emit("slam", a.Pos, a.ID)

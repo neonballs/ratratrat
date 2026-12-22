@@ -22,6 +22,7 @@
   "smooth_textures": false,
   "grenade_type": 1,
   "show_fps": false,
+  "aa": 0,
   "window": "720",
   "nametags": false,
   "death_color_on": true,
@@ -57,6 +58,8 @@
       "darkness": 0.6,
       "fog": 0.55,
       "classmode": false,
+      "redbots": 0,
+      "bluebots": 0,
       "noregen": false
     },
     "dm": {
@@ -68,8 +71,22 @@
       "darkness": 0,
       "fog": 0,
       "classmode": false,
+      "redbots": 0,
+      "bluebots": 0,
+      "noregen": false
+    },
+    "waves": {
+      "bots": 7,
+      "difficulty": 1,
+      "fraglim": 15,
+      "team": 0,
+      "flashlight": false,
+      "darkness": 0,
+      "fog": 0,
+      "classmode": false,
+      "redbots": 0,
+      "bluebots": 0,
       "noregen": false
     }
-  },
-  "aa": 1
+  }
 }

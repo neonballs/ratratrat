@@ -13,6 +13,7 @@ type Input struct {
 	ClassHold    bool // hold respawn while the class picker is open
 	Slide        bool // slide request (crouch-dash)
 	GrenadeType  int  // -1 = leave as is, else GREN_*
+	JumpPress    bool // jump pressed this tick (wall jump)
 }
 
 // ActorState is one actor inside a snapshot.

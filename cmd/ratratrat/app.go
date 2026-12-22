@@ -433,6 +433,7 @@ func readInput(p *Actor) rr.Input {
 	}
 	in.WishX, in.WishY = wx, wy
 	in.Jump = keyHeld(&settings, "jump")
+	in.JumpPress = inpututil.IsKeyJustPressed(bindKey(&settings, "jump"))
 	in.Dash = keyHeld(&settings, "dash")
 	in.Slide = keyHeld(&settings, "slide")
 	in.Grenade = keyHeld(&settings, "grenade")
@@ -673,6 +674,10 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("mgun", vol*0.6)
 			if p != nil && e.Actor == p.ID {
 				addViewShake(0.06)
+			}
+		case "walljump":
+			if p != nil && e.Actor == p.ID {
+				playSFX("walljump", 0.5)
 			}
 		case "slam":
 			if p != nil && e.Actor == p.ID {
