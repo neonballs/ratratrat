@@ -625,6 +625,67 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 	return g.hitscanRange(shooter, dir, dmg, 200.0)
 }
 
+// MeleeRange is how far the knife reaches.
+const MeleeRange = 3.8
+
+// meleeSwing sweeps a short cone in front of the shooter and hits the
+// nearest target inside it (a swing, not a single ray).
+func (g *Game) meleeSwing(a *Actor, dir Vec3, dmg int) bool {
+	o := a.eyePos()
+	// build a small fan of directions around the aim vector
+	var perp Vec3
+	if math.Abs(dir.Z) < 0.9 {
+		perp = V3(-dir.Y, dir.X, 0).Norm()
+	} else {
+		perp = V3(1, 0, 0).Cross(dir).Norm()
+	}
+	perp2 := dir.Cross(perp).Norm()
+	const spread = 0.16
+	offsets := [][2]float64{{0, 0}, {spread, 0}, {-spread, 0}, {0, spread * 0.6}, {0, -spread * 0.6}}
+	var best *Actor
+	bestT := MeleeRange
+	for _, off := range offsets {
+		d := dir.Add(perp.Mul(off[0])).Add(perp2.Mul(off[1])).Norm()
+		for _, v := range g.Actors {
+			if v == a || !v.Alive {
+				continue
+			}
+			if g.Mode == MODE_CTF && a != nil && v.Team == a.Team {
+				continue
+			}
+			if g.Mode == MODE_WAVES && a.IsBot && v.IsBot {
+				continue
+			}
+			mn, mx := v.aabb()
+			mn = mn.Sub(V3(0.12, 0.12, 0))
+			mx = mx.Add(V3(0.12, 0.12, 0))
+			if t, _, ok := rayBox(o, d, Box{Min: mn, Max: mx}, bestT); ok && t < bestT {
+				bestT = t
+				best = v
+			}
+		}
+	}
+	// wall check: don't stab through walls
+	tw, _, hitW := g.World.rayWorld(o, dir, bestT)
+	if hitW && tw < bestT {
+		g.impact(o.Add(dir.Mul(tw)), 6, [3]byte{255, 230, 190})
+		return false
+	}
+	if best != nil {
+		end := o.Add(dir.Mul(bestT))
+		if a == g.Player {
+			g.HitMark = 0.18
+		}
+		g.damage(best, dmg, a)
+		g.emit("thwack", end, a.ID)
+		g.impact(end, 22, [3]byte{255, 235, 200})
+		g.beamOwner(o, end, [3]byte{255, 255, 240}, 0.07, a.ID)
+		g.puff(end, [3]byte{255, 90, 70})
+		return true
+	}
+	return false
+}
+
 // hitscanRange is hitscan with a maximum range (melee).
 func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64) bool {
 	o := shooter.eyePos()
@@ -770,7 +831,7 @@ func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
 	}
 	switch w.Kind {
 	case WK_MELEE:
-		g.hitscanRange(a, dir, w.Damage, 2.6)
+		g.meleeSwing(a, dir, w.Damage)
 		return
 	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
 		gr := &Grenade{

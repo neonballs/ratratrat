@@ -10,8 +10,10 @@ A low-poly Quake-like arena shooter in Go. Native binaries for Linux and Windows
 
 ## Build
 
-    make            # ./ratratrat and ./ratserver (Linux) + desktop entry
+    make            # build, install to ~/.local/bin, add the desktop entry
     make windows    # ratratrat.exe and ratserver.exe
+    make install    # copy the binaries to ~/.local/bin
+    make uninstall  # remove them
     make desktop    # (re)install ~/.local/share/applications/ratratrat.desktop
     make undesktop  # remove it
 
@@ -80,7 +82,8 @@ Press `S` in the main menu for the settings screen (three tabs):
 - **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
   and strength (the burst is also a light source)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
-  brightness, contrast, saturation, bloom, vignette, scanlines
+  brightness, contrast, saturation, bloom, vignette, scanlines,
+  screen shake (0-2x; shake on being hit and a smaller kick when firing)
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
 
 Everything is stored in `settings.json`. The client reads `./settings.json` if
@@ -150,6 +153,7 @@ faint glow at your position.
   from it (no damage, stronger when close)
 - C slide — squashes you into a pancake: low ground friction, a speed kick,
   a shorter/wider hitbox and a lower camera for ~0.6s (0.85s cooldown)
+- the knife reaches 3.8 units and sweeps a small cone (a swing, not a ray)
 - T flashlight toggle (only while flashlight mode is on)
 - G frag grenade — bounces off walls/floors, explodes after ~2s,
   damage falls off with distance and the blast knocks actors away

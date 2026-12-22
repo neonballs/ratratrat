@@ -1,6 +1,6 @@
-.PHONY: all linux windows desktop undesktop clean test
+.PHONY: all linux windows install desktop undesktop clean test
 
-all: linux desktop
+all: linux install desktop
 
 # GOAMD64=v3 enables AVX2 (Sandy Bridge+ / all modern x86-64); -s -w strips symbols.
 GOFLAGS := -trimpath -ldflags="-s -w"
@@ -14,6 +14,20 @@ windows:
 	GOOS=windows GOARCH=amd64 $(ARCH) go build $(GOFLAGS) -o ratratrat.exe ./cmd/ratratrat
 	GOOS=windows GOARCH=amd64 $(ARCH) go build $(GOFLAGS) -o ratserver.exe ./cmd/ratserver
 
+# Install the binaries into ~/.local/bin (put it on PATH to run "ratratrat").
+BIN_DIR := $(HOME)/.local/bin
+
+install: linux
+	@mkdir -p "$(BIN_DIR)"
+	@cp -f ratratrat "$(BIN_DIR)/ratratrat"
+	@cp -f ratserver "$(BIN_DIR)/ratserver"
+	@chmod 755 "$(BIN_DIR)/ratratrat" "$(BIN_DIR)/ratserver"
+	@echo "installed $(BIN_DIR)/ratratrat and $(BIN_DIR)/ratserver"
+
+uninstall:
+	@rm -f "$(BIN_DIR)/ratratrat" "$(BIN_DIR)/ratserver"
+	@echo "removed from $(BIN_DIR)"
+
 # Install a .desktop entry so the game shows up in the application launcher.
 DESKTOP_DIR  := $(HOME)/.local/share/applications
 DESKTOP_FILE := $(DESKTOP_DIR)/ratratrat.desktop
@@ -25,8 +39,9 @@ desktop: linux
 		'Type=Application' \
 		'Name=Ratratrat' \
 		'Comment=Low-poly rat arena shooter' \
-		'Exec=$(CURDIR)/ratratrat' \
+		'Exec=$(BIN_DIR)/ratratrat' \
 		'Path=$(CURDIR)' \
+		'TryExec=$(BIN_DIR)/ratratrat' \
 		'Icon=$(CURDIR)/assets/ratratrat.png' \
 		'Terminal=false' \
 		'Categories=Game;ActionGame;' \

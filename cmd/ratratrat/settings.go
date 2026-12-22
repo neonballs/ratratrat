@@ -24,6 +24,7 @@ type Settings struct {
 	Scanlines  float64 `json:"scanlines"`  // 0..1
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
+	ShakeScale         float64 `json:"shake_scale"`        // 0..2 screen-shake strength
 
 	Nametags bool `json:"nametags"` // show name tags above other players
 
@@ -79,6 +80,7 @@ func defaultSettings() Settings {
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
 		Fisheye:            0,
+		ShakeScale:         1.0,
 		Nametags:           true,
 		DeathColorOn:       true,
 		DeathColor:         [3]int{80, 255, 120},
@@ -257,6 +259,7 @@ func sanitizeSettings(s *Settings, def Settings) bool {
 	fix(s.Scanlines < 0 || s.Scanlines > 1, func() { s.Scanlines = def.Scanlines })
 	fix(s.FlashlightStrength < 0 || s.FlashlightStrength > 1, func() { s.FlashlightStrength = def.FlashlightStrength })
 	fix(s.Fisheye < 0 || s.Fisheye > 1, func() { s.Fisheye = def.Fisheye })
+	fix(s.ShakeScale < 0 || s.ShakeScale > 2, func() { s.ShakeScale = def.ShakeScale })
 	fix(s.DeathColorStrength < 0.05 || s.DeathColorStrength > 2, func() { s.DeathColorStrength = def.DeathColorStrength })
 	fix(s.ZoomFOV < 15 || s.ZoomFOV > 90, func() { s.ZoomFOV = def.ZoomFOV })
 	fix(s.ZoomSpeed < 2 || s.ZoomSpeed > 40, func() { s.ZoomSpeed = def.ZoomSpeed })
@@ -411,6 +414,7 @@ func loadSettings() {
 	num("scanlines", &s.Scanlines, 0, 1, d.Scanlines)
 	num("flashlight_strength", &s.FlashlightStrength, 0, 1, d.FlashlightStrength)
 	num("fisheye", &s.Fisheye, 0, 1, d.Fisheye)
+	num("shake_scale", &s.ShakeScale, 0, 2, d.ShakeScale)
 	num("death_color_strength", &s.DeathColorStrength, 0.05, 2, d.DeathColorStrength)
 	num("zoom_fov", &s.ZoomFOV, 15, 90, d.ZoomFOV)
 	num("zoom_speed", &s.ZoomSpeed, 2, 40, d.ZoomSpeed)

@@ -589,6 +589,13 @@ func updateNet(g *Game, dt float64) {
 }
 
 // playEvents turns simulation events into sounds, attenuated by distance.
+// addViewShake raises the client-side shake (keeps the strongest).
+func addViewShake(v float64) {
+	if v > viewShake {
+		viewShake = v
+	}
+}
+
 func playEvents(g *Game, evs []Event, p *Actor) {
 	for _, e := range evs {
 		vol := 0.8
@@ -602,12 +609,24 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 		switch e.Kind {
 		case "rail":
 			playSFX("rail", vol*0.8)
+			if p != nil && e.Actor == p.ID {
+				addViewShake(0.34)
+			}
 		case "shotgun":
 			playSFX("shotgun", vol*0.9)
+			if p != nil && e.Actor == p.ID {
+				addViewShake(0.26)
+			}
 		case "mgun":
 			playSFX("mgun", vol*0.6)
+			if p != nil && e.Actor == p.ID {
+				addViewShake(0.06)
+			}
 		case "knife":
 			playSFX("knife", vol*0.7)
+			if p != nil && e.Actor == p.ID {
+				addViewShake(0.10)
+			}
 		case "launch":
 			playSFX("launch", vol*0.7)
 		case "bow":
@@ -620,6 +639,9 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("orbhit", vol*0.9)
 		case "hurt":
 			playSFX("hurt", vol*0.7)
+			if p != nil && e.Actor == p.ID {
+				addViewShake(0.75)
+			}
 		case "death":
 			playSFX("death", vol*0.8)
 			// enemy death burst in the configured colour (client-side visual)
@@ -801,6 +823,10 @@ func pauseClick() {
 // world points (name tags) to screen space.
 var hudCam *Camera
 
+// viewShake is a client-side camera shake (0..1) from being hit / firing,
+// decayed each frame. g.Shake (explosions) is added on top.
+var viewShake float64
+
 func renderGame(g *Game) {
 	// world modifiers must be set before clearFrame (it decides whether the
 	// lit buffer is needed for the flashlight)
@@ -817,9 +843,14 @@ func renderGame(g *Game) {
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
 	}
-	if g.Shake > 0 {
+	totalShake := g.Shake + viewShake
+	if totalShake > 1 {
+		totalShake = 1
+	}
+	totalShake *= settings.ShakeScale
+	if totalShake > 0 {
 		// screen shake: jitter the camera a little
-		s := g.Shake * g.Shake * 0.35
+		s := totalShake * totalShake * 0.35
 		t := g.Time * 46
 		cam.Pos.X += math.Sin(t*1.7) * s
 		cam.Pos.Y += math.Cos(t*2.3) * s

@@ -185,6 +185,12 @@ func videoRows() []setRow {
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
+			label: "SCREEN SHAKE", lo: 0.0, hi: 2.0,
+			get: func() float64 { return settings.ShakeScale },
+			set: func(v float64) { settings.ShakeScale = v },
+			disp: fmtF2,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
 			label: "FISHEYE", lo: 0.0, hi: 1.0,
 			get: func() float64 { return settings.Fisheye },
 			set: func(v float64) { settings.Fisheye = v },
