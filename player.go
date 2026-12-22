@@ -328,10 +328,8 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		}
 		friction(&a.Vel, fdt)
 		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
-		if jumpHeld {
-			if a.Sliding {
-				a.stopSlide(w)
-			}
+		// no jumping out of a slide: let go of slide first
+		if jumpHeld && !a.Sliding {
 			a.Vel.Z = JUMPVEL
 			a.OnGround = false
 		}

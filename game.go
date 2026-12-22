@@ -1102,7 +1102,8 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 		g.emit("slam", a.Pos, a.ID)
 		g.impact(a.Pos.Add(V3(0, 0, 0.1)), 18, [3]byte{220, 220, 230})
 	}
-	if in.Dash && a.DashCD <= 0 {
+	// no dashing while sliding
+	if in.Dash && a.DashCD <= 0 && !a.Sliding {
 		f := a.facing()
 		a.Vel = a.Vel.Add(f.Mul(19))
 		if a.Vel.Z < 1.2 {

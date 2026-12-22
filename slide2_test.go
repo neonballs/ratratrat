@@ -1,6 +1,7 @@
 package ratratrat
 
 import (
+	"math"
 	"math/rand"
 	"testing"
 )
@@ -68,4 +69,42 @@ func TestAirSlam(t *testing.T) {
 		t.Error("did not land")
 	}
 	t.Logf("slam landed, z=%.2f, cooldown=%.2f", p.Pos.Z, p.SlideCD)
+}
+
+// No jumping and no dashing while sliding.
+func TestNoJumpOrDashWhileSliding(t *testing.T) {
+	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(5)))
+	p := g.AddPlayerID(1, "P", -1)
+	p.Pos = V3(-8, -20, 0.05)
+	p.OnGround = true
+	p.Vel = V3(7, 0, 0)
+	dt := 1.0 / 60.0
+	g.StepPlayer(p, Input{Weapon: -1, Slide: true}, dt)
+	if !p.Sliding {
+		t.Fatal("did not slide")
+	}
+	// jump: ignored while sliding
+	g.StepPlayer(p, Input{Weapon: -1, Slide: true, Jump: true}, dt)
+	if p.Vel.Z > JUMPVEL*0.5 || !p.OnGround {
+		t.Errorf("jumped while sliding: vz=%v onGround=%v", p.Vel.Z, p.OnGround)
+	}
+	if !p.Sliding {
+		t.Error("sliding ended by trying to jump")
+	}
+	// dash: ignored while sliding
+	before := p.DashCD
+	sp := math.Hypot(p.Vel.X, p.Vel.Y)
+	g.StepPlayer(p, Input{Weapon: -1, Slide: true, Dash: true}, dt)
+	if p.DashCD > before {
+		t.Error("dashed while sliding (cooldown was set)")
+	}
+	if math.Hypot(p.Vel.X, p.Vel.Y) > sp+0.5 {
+		t.Errorf("dash boosted speed while sliding: %.2f -> %.2f", sp, math.Hypot(p.Vel.X, p.Vel.Y))
+	}
+	// once released, jumping and dashing work again
+	g.StepPlayer(p, Input{Weapon: -1, Slide: false}, dt)
+	g.StepPlayer(p, Input{Weapon: -1, Jump: true}, dt)
+	if p.Vel.Z <= 0 {
+		t.Error("could not jump after releasing the slide")
+	}
 }
