@@ -37,20 +37,26 @@ func menuSetStatus(s string) {
 
 type App struct{}
 
-func startOffline(mode int) {
+func startSoloWith(cfg rr.Config) {
 	paused = false
 	if netClient != nil {
 		netClient.Close()
 		netClient = nil
 	}
-	gameInst = newGame(mode, rng)
+	gameInst = rr.NewSoloGame(cfg, rng)
 	if gameInst.Player != nil {
 		gameInst.Player.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
 	}
 	netMode = false
 	modeMenu = false
+	setupOpen = false
 	ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 	mouseInit = false
+}
+
+// startOffline keeps the old signature for the menu shortcuts.
+func startOffline(mode int) {
+	startSoloWith(rr.Config{Mode: mode, Bots: 7, Difficulty: rr.DIFF_NORMAL, FragLim: 15})
 }
 
 func startNet() {
@@ -117,15 +123,15 @@ func updateMenuInput(dt float64) {
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
-		startOffline(rr.MODE_DM)
+		openSetup(rr.MODE_DM)
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key2) {
-		startOffline(rr.MODE_CTF)
+		openSetup(rr.MODE_CTF)
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key3) {
-		startOffline(rr.MODE_WAVES)
+		openSetup(rr.MODE_WAVES)
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key4) {
@@ -143,7 +149,7 @@ func updateMenuInput(dt float64) {
 			return
 		}
 		if menuHover >= 0 && menuHover < 3 {
-			startOffline([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES}[menuHover])
+			openSetup([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES}[menuHover])
 			return
 		}
 	}
@@ -182,6 +188,10 @@ func (a *App) Update() error {
 		uiTime += dt
 		if settingsOpen {
 			updateSettingsInput()
+			return nil
+		}
+		if setupOpen {
+			updateSetupInput()
 			return nil
 		}
 		updateMenuInput(dt)
@@ -245,7 +255,7 @@ func (a *App) Update() error {
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 			paused = false
-			startOffline(g.Mode)
+			startSoloWith(lastSoloCfg)
 			return nil
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyM) {
@@ -277,7 +287,7 @@ func (a *App) Update() error {
 		if netMode {
 			backToMenu()
 		} else {
-			startOffline(g.Mode)
+			startSoloWith(lastSoloCfg)
 		}
 		return nil
 	}
@@ -467,6 +477,10 @@ func (a *App) Draw(screen *ebiten.Image) {
 			drawSettings(screen)
 			return
 		}
+		if setupOpen {
+			drawSetup(screen)
+			return
+		}
 		drawMenu(screen)
 		return
 	}
@@ -566,7 +580,7 @@ func pauseClick() {
 				openGameSettings()
 			case 2: // restart
 				paused = false
-				startOffline(gameInst.Mode)
+				startSoloWith(lastSoloCfg)
 			case 3: // quit
 				paused = false
 				backToMenu()
@@ -631,6 +645,9 @@ func renderGame(g *Game) {
 		}
 		drawSolidBox(cam, V3(gr.Pos.X-0.14, gr.Pos.Y-0.14, gr.Pos.Z-0.14), V3(gr.Pos.X+0.14, gr.Pos.Y+0.14, gr.Pos.Z+0.14), col)
 	}
+	// all textured geometry is queued: rasterize it now, then draw the
+	// depth-tested sprites and beams on top.
+	rasterizeAll()
 	for _, o := range g.Orbs {
 		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})
 	}

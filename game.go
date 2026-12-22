@@ -128,17 +128,25 @@ func newBaseGame(mode int, rng *rand.Rand) *Game {
 
 // NewGame builds an offline single-player game (local player + bots).
 func NewGame(mode int, rng *rand.Rand) *Game {
-	g := newBaseGame(mode, rng)
-	g.Difficulty = DIFF_NORMAL
+	return NewSoloGame(Config{Mode: mode, Bots: 7, Difficulty: DIFF_NORMAL, FragLim: 15}, rng)
+}
+
+// NewSoloGame builds an offline game with a local player and the given options.
+func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
+	g := newBaseGame(cfg.Mode, rng)
+	g.Difficulty = cfg.Difficulty
+	if cfg.FragLim > 0 {
+		g.FragLim = cfg.FragLim
+	}
 	p := g.AddPlayer("YOU", 0)
 	p.Color = [3]byte{80, 200, 120}
 	g.Player = p
-	g.Bots = 7
-	if mode == MODE_CTF {
+	g.Bots = cfg.Bots
+	if cfg.Mode == MODE_CTF {
 		for i := 0; i < g.Bots; i++ {
 			g.AddBot(i % 2)
 		}
-	} else if mode == MODE_DM {
+	} else if cfg.Mode == MODE_DM {
 		for i := 0; i < g.Bots; i++ {
 			g.AddBot(-1)
 		}

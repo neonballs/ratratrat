@@ -13,6 +13,12 @@ A low-poly Quake-like arena shooter in Go. Native binaries for Linux and Windows
     make            # ./ratratrat and ./ratserver (Linux)
     make windows    # ratratrat.exe and ratserver.exe
 
+Builds use GOAMD64=v3 (AVX2) and -trimpath -ldflags="-s -w".
+The software renderer is multi-threaded: geometry is rasterized by a worker
+pool split into horizontal screen bands (one goroutine per core, up to 16),
+and post-processing runs on the same pool. `./ratratrat -bench` prints the
+per-frame render cost.
+
 ## Running a server
 
     ./ratserver                       # uses ratserver.cfg next to you
@@ -53,7 +59,8 @@ Server config (ratserver.cfg):
 
     ./ratratrat
 
-Menu: keys 1-3 start offline games (deathmatch / ctf / waves).
+Menu: keys 1-3 open a single-player setup screen (bot count, bot
+difficulty, frag limit) and then start the match.
 Key 4 (or the CONNECT button) joins a server.
 N edits your name, A edits the server address, T cycles your team.
 

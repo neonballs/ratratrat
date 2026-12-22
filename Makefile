@@ -2,13 +2,17 @@
 
 all: linux
 
+# GOAMD64=v3 enables AVX2 (Sandy Bridge+ / all modern x86-64); -s -w strips symbols.
+GOFLAGS := -trimpath -ldflags="-s -w"
+ARCH := GOAMD64=v3
+
 linux:
-	go build -o ratratrat ./cmd/ratratrat
-	go build -o ratserver ./cmd/ratserver
+	$(ARCH) go build $(GOFLAGS) -o ratratrat ./cmd/ratratrat
+	$(ARCH) go build $(GOFLAGS) -o ratserver ./cmd/ratserver
 
 windows:
-	GOOS=windows GOARCH=amd64 go build -o ratratrat.exe ./cmd/ratratrat
-	GOOS=windows GOARCH=amd64 go build -o ratserver.exe ./cmd/ratserver
+	GOOS=windows GOARCH=amd64 $(ARCH) go build $(GOFLAGS) -o ratratrat.exe ./cmd/ratratrat
+	GOOS=windows GOARCH=amd64 $(ARCH) go build $(GOFLAGS) -o ratserver.exe ./cmd/ratserver
 
 test:
 	go test ./...

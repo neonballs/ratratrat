@@ -198,6 +198,10 @@ var (
 func main() {
 	loadSettings()
 	applyResolution()
+	if len(os.Args) > 1 && os.Args[1] == "-bench" {
+		benchRender(900)
+		return
+	}
 	if len(os.Args) > 2 && os.Args[1] == "-shot" {
 		mode := rr.MODE_DM
 		switch os.Args[2] {
@@ -220,6 +224,9 @@ func main() {
 	ebiten.SetWindowSize(SCRW, SCRH)
 	ebiten.SetWindowTitle("ratratrat")
 	ebiten.SetTPS(60)
+	// every frame is fully redrawn by the software renderer, so the
+	// automatic screen clear is wasted GPU work
+	ebiten.SetScreenClearedEveryFrame(false)
 	if err := ebiten.RunGame(&App{}); err != nil {
 		panic(err)
 	}

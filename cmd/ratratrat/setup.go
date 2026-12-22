@@ -1,0 +1,272 @@
+package main
+
+import (
+	"image/color"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	rr "ratratrat"
+)
+
+// Single-player pre-game setup screen (opened by 1/2/3 from the main menu).
+
+var (
+	setupOpen    = false
+	setupMode    = 0
+	setupBots    = 7
+	setupDiff    = 1
+	setupFragLim = 15
+	lastSoloCfg  = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
+)
+
+// geometry (shared between input and draw)
+const (
+	setRowY  = 250
+	setRowH  = 62
+	setCtlX  = 470
+	setBtnW  = 120
+	setBtnH  = 40
+	setStep  = 46
+)
+
+func openSetup(mode int) {
+	setupOpen = true
+	setupMode = mode
+	// start from the last used values for this mode
+	cfg := defaultSoloCfg(mode)
+	setupBots = cfg.Bots
+	setupDiff = cfg.Difficulty
+	setupFragLim = cfg.FragLim
+}
+
+func defaultSoloCfg(mode int) rr.Config {
+	switch mode {
+	case rr.MODE_WAVES:
+		return rr.Config{Mode: mode, Bots: 0, Difficulty: 1, FragLim: 15}
+	case rr.MODE_CTF:
+		return rr.Config{Mode: mode, Bots: 7, Difficulty: 1, FragLim: 5}
+	}
+	return rr.Config{Mode: mode, Bots: 7, Difficulty: 1, FragLim: 15}
+}
+
+func setupConfig() rr.Config {
+	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim}
+	if setupMode == rr.MODE_WAVES {
+		c.Bots = 0
+	}
+	return c
+}
+
+// rows present for the current mode
+func setupHasBots() bool  { return setupMode != rr.MODE_WAVES }
+func setupHasFrag() bool  { return setupMode == rr.MODE_DM }
+
+func setupRowCount() int {
+	n := 2 // difficulty + start
+	if setupHasBots() {
+		n++
+	}
+	if setupHasFrag() {
+		n++
+	}
+	return n
+}
+
+func setupRowKind(i int) string {
+	if setupHasBots() {
+		if i == 0 {
+			return "bots"
+		}
+		i--
+	}
+	if i == 0 {
+		return "diff"
+	}
+	i--
+	if setupHasFrag() {
+		if i == 0 {
+			return "frag"
+		}
+		i--
+	}
+	return "start"
+}
+
+func updateSetupInput() {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		setupOpen = false
+		return
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		startSolo()
+		return
+	}
+
+	mx, my := ebiten.CursorPosition()
+	clicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	leftDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+
+	for i := 0; i < setupRowCount(); i++ {
+		y := setRowY + i*setRowH
+		switch setupRowKind(i) {
+		case "bots":
+			if clicked && hit(mx, my, setCtlX, y, setBtnW, setBtnH) {
+				setupBots--
+				if setupBots < 0 {
+					setupBots = 0
+				}
+			}
+			if clicked && hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH) {
+				setupBots++
+				if setupBots > 15 {
+					setupBots = 15
+				}
+			}
+		case "diff":
+			for d := 0; d < 3; d++ {
+				bx := setCtlX + d*(setBtnW+10)
+				if clicked && hit(mx, my, bx, y, setBtnW, setBtnH) {
+					setupDiff = d
+				}
+			}
+		case "frag":
+			// draggable slider 5..50
+			if clicked && hit(mx, my, setCtlX-12, y-6, sliderW+24, setBtnH+12) {
+				dragSlider = i
+			}
+			if dragSlider == i {
+				if leftDown {
+					f := clamp(float64(mx-setCtlX)/float64(sliderW), 0, 1)
+					setupFragLim = 5 + int(f*45+0.5)
+					if setupFragLim > 50 {
+						setupFragLim = 50
+					}
+				} else {
+					dragSlider = -1
+				}
+			}
+		case "start":
+			if clicked && hit(mx, my, setCtlX, y, 300, 52) {
+				startSolo()
+				return
+			}
+		}
+	}
+}
+
+func startSolo() {
+	setupOpen = false
+	lastSoloCfg = setupConfig()
+	startSoloWith(lastSoloCfg)
+}
+
+var setupTitles = map[int]string{
+	rr.MODE_DM:    "DEATHMATCH",
+	rr.MODE_CTF:   "CAPTURE THE FLAG",
+	rr.MODE_WAVES: "WAVES",
+}
+
+var diffNames = []string{"EASY", "NORMAL", "HARD"}
+var diffCols = []color.RGBA{
+	{110, 230, 140, 255},
+	{255, 190, 90, 255},
+	{255, 100, 90, 255},
+}
+
+func drawSetup(screen *ebiten.Image) {
+	initUI()
+	// backdrop
+	bands := 40
+	for i := 0; i < bands; i++ {
+		t := float64(i) / float64(bands-1)
+		fillRect(screen, 0, i*SCRH/bands, SCRW, SCRH/bands+1,
+			color.RGBA{byte(lerp(22, 8, t)), byte(lerp(14, 6, t)), byte(lerp(40, 18, t)), 255})
+	}
+	acc := modeAccent(setupMode)
+	drawTextCenteredShadow(screen, setupTitles[setupMode], SCRW/2, 80, 4, color.RGBA{250, 240, 230, 255})
+	fillRect(screen, SCRW/2-220, 160, 440, 4, acc)
+	drawTextCentered(screen, "SINGLE PLAYER SETUP", SCRW/2, 176, 1.5, color.RGBA{170, 170, 190, 255})
+
+	mx, my := ebiten.CursorPosition()
+	for i := 0; i < setupRowCount(); i++ {
+		y := setRowY + i*setRowH
+		switch setupRowKind(i) {
+		case "bots":
+			drawText(screen, "BOT COUNT", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			// [-] value [+]
+			hoverMinus := hit(mx, my, setCtlX, y, setBtnW, setBtnH)
+			hoverPlus := hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH)
+			drawBtn(screen, setCtlX, y, setBtnW, setBtnH, "-", hoverMinus, acc)
+			drawBtn(screen, setCtlX+setBtnW+140, y, setBtnW, setBtnH, "+", hoverPlus, acc)
+			drawTextCenteredShadow(screen, itoa(setupBots), setCtlX+setBtnW+70, y+8, 2.2, color.RGBA{255, 240, 220, 255})
+		case "diff":
+			drawText(screen, "BOT DIFFICULTY", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			for d := 0; d < 3; d++ {
+				bx := setCtlX + d*(setBtnW+10)
+				active := d == setupDiff
+				hover := hit(mx, my, bx, y, setBtnW, setBtnH)
+				bg := color.RGBA{20, 20, 32, 240}
+				bd := color.RGBA{70, 70, 96, 255}
+				tc := color.RGBA{170, 170, 190, 255}
+				if active {
+					bg = color.RGBA{44, 30, 24, 240}
+					bd = diffCols[d]
+					tc = color.RGBA{255, 245, 235, 255}
+				} else if hover {
+					bd = color.RGBA{130, 130, 170, 255}
+					tc = color.RGBA{220, 220, 235, 255}
+				}
+				fillRect(screen, bx, y, setBtnW, setBtnH, bg)
+				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
+				drawTextCentered(screen, diffNames[d], bx+setBtnW/2, y+12, 1.5, tc)
+			}
+		case "frag":
+			drawText(screen, "FRAG LIMIT", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			frac := clamp(float64(setupFragLim-5)/45.0, 0, 1)
+			ty := y + 12
+			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
+			fillRect(screen, setCtlX, ty, int(float64(sliderW)*frac), 14, acc)
+			bd := color.RGBA{90, 90, 120, 255}
+			if dragSlider == i {
+				bd = acc
+			}
+			strokeRect(screen, setCtlX, ty, sliderW, 14, 1, bd)
+			kx := setCtlX + int(float64(sliderW)*frac)
+			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
+			drawText(screen, itoa(setupFragLim), setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
+		case "start":
+			hover := hit(mx, my, setCtlX, y, 300, 52)
+			bg := color.RGBA{24, 60, 46, 240}
+			bd := acc
+			if hover {
+				bg = color.RGBA{36, 96, 70, 245}
+				strokeRect(screen, setCtlX-4, y-4, 308, 60, 2, color.RGBA{acc.R, acc.G, acc.B, 120})
+			}
+			fillRect(screen, setCtlX, y, 300, 52, bg)
+			strokeRect(screen, setCtlX, y, 300, 52, 3, bd)
+			drawTextCenteredShadow(screen, "START  [ENTER]", setCtlX+150, y+17, 1.8, color.RGBA{240, 255, 245, 255})
+		}
+	}
+
+	drawTextCentered(screen, "ESC = BACK", SCRW/2, 640, 1.4, color.RGBA{120, 120, 140, 255})
+
+	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
+	screen.DrawImage(vignette, op)
+	op2 := &ebiten.DrawImageOptions{}
+	op2.ColorScale.ScaleAlpha(float32(clamp(settings.Scanlines, 0, 1)))
+	screen.DrawImage(scanlines, op2)
+}
+
+func drawBtn(screen *ebiten.Image, x, y, w, h int, label string, hover bool, acc color.RGBA) {
+	bg := color.RGBA{22, 22, 36, 240}
+	bd := color.RGBA{70, 70, 96, 255}
+	if hover {
+		bg = color.RGBA{40, 36, 60, 240}
+		bd = acc
+	}
+	fillRect(screen, x, y, w, h, bg)
+	strokeRect(screen, x, y, w, h, 2, bd)
+	drawTextCentered(screen, label, x+w/2, y+10, 2, color.RGBA{240, 240, 250, 255})
+}

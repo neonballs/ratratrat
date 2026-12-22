@@ -525,7 +525,7 @@ func drawMenu(screen *ebiten.Image) {
 	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
 	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   LMB FIRE   RMB ORB   G FRAG", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
 	drawTextCentered(screen, "1-2-3 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+42, 1.5, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
 
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
