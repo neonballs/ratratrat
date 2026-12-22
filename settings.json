@@ -20,6 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": true,
+  "grenade_type": 2,
   "window": "1080",
   "nametags": false,
   "death_color_on": true,
@@ -38,7 +39,7 @@
     "dash": "Shift",
     "flashlight": "T",
     "forward": "W",
-    "grenade": "G",
+    "grenade": "Q",
     "jump": "Space",
     "left": "A",
     "orb": "F",
@@ -68,6 +69,5 @@
       "classmode": false,
       "noregen": false
     }
-  },
-  "grenade_type": 0
+  }
 }

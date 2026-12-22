@@ -574,7 +574,7 @@ func updateNet(g *Game, dt float64) {
 			applyRecoil(p)
 		}
 		updateFOV(p, in.Zoom, dt)
-		if in.Jump && wasGround {
+		if in.Jump && wasGround && !p.Sliding {
 			playSFX("jump", 0.45)
 		}
 		if p.OnGround && !wasGround {
