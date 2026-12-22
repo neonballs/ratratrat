@@ -215,6 +215,21 @@ lit-colour buffer. Measured at 1920x1080: CPU post-processing 33.7 ms/frame,
 GPU path leaves only the 6 ms lighting pass; at 1280x720 it drops from
 16.8 ms to ~0. If the shader fails to compile the game falls back to CPU.
 
+## Performance / responsiveness
+
+- **Input at 120 Hz** — the simulation and input run at 120 TPS (draw is
+  vsync-locked to the display), so mouse look and key presses are sampled
+  twice per frame: ~8 ms input latency instead of ~16 ms.
+- **Batched HUD** — every HUD/menu rectangle is queued into one vertex
+  buffer and flushed as a single DrawTriangles call (previously each rect
+  was its own DrawImage; the scanline-drawn viewmodel alone was ~500 calls
+  per frame).
+- **GPU post-processing** (see below) and a multithreaded rasterizer;
+  ~2.4 ms/frame CPU at 1280x720, 0 allocations per sim tick.
+- `-fpslog` prints actual FPS/TPS once a second.
+- Hitstop on a kill no longer swallows mouse movement (the view stays
+  responsive while the world freezes for 50 ms).
+
 ## Game feel
 
 - **Stairs & ledges** — you walk up steps up to 0.62 units without jumping

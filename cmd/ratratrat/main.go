@@ -412,6 +412,11 @@ var (
 func main() {
 	loadSettings()
 	applyResolution()
+	for _, a := range os.Args[1:] {
+		if a == "-fpslog" {
+			fpsLog = true
+		}
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-bench" {
 		benchRender(900)
 		return
@@ -437,7 +442,9 @@ func main() {
 	screenImg = ebiten.NewImage(SW, SH)
 	ebiten.SetWindowSize(SCRW, SCRH)
 	ebiten.SetWindowTitle("ratratrat")
-	ebiten.SetTPS(60)
+	// Run the simulation/input at 120 Hz: mouse look and key presses are
+	// sampled twice per display frame, which halves input latency.
+	ebiten.SetTPS(120)
 	// every frame is fully redrawn by the software renderer, so the
 	// automatic screen clear is wasted GPU work
 	ebiten.SetScreenClearedEveryFrame(false)

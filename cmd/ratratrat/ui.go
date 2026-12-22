@@ -64,15 +64,63 @@ func initUI() {
 	scanlines.WritePixels(sp)
 }
 
+// ---- rect batching ----
+//
+// Every fillRect used to be its own DrawImage call. The HUD and the
+// viewmodel (trapezoids drawn scanline by scanline) issue hundreds of rects
+// per frame, so instead they are accumulated into one vertex buffer and
+// flushed as a single DrawTriangles call.
+var (
+	rectVerts  []ebiten.Vertex
+	rectIdx    []uint16
+	rectBatchD *ebiten.Image
+)
+
+// flushRects draws any queued rects to their destination image.
+func flushRects() {
+	if len(rectIdx) == 0 {
+		return
+	}
+	dst := rectBatchD
+	rectBatchD = nil
+	if dst != nil {
+		op := &ebiten.DrawTrianglesOptions{}
+		op.Filter = ebiten.FilterNearest
+		dst.DrawTriangles(rectVerts, rectIdx, pxImg, op)
+	}
+	rectVerts = rectVerts[:0]
+	rectIdx = rectIdx[:0]
+}
+
+// fillRect queues a solid-colour rectangle (flushed by flushRects, which is
+// also called automatically before any text or image draw).
 func fillRect(dst *ebiten.Image, x, y, w, h int, c color.RGBA) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(float64(w), float64(h))
-	op.GeoM.Translate(float64(x), float64(y))
-	op.ColorScale.Scale(float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255)
-	dst.DrawImage(pxImg, op)
+	if rectBatchD != nil && rectBatchD != dst {
+		flushRects()
+	}
+	rectBatchD = dst
+	// batch too large for uint16 indices? flush first
+	if len(rectIdx) > 60000 {
+		flushRects()
+		rectBatchD = dst
+	}
+	r := float32(c.R) / 255
+	g := float32(c.G) / 255
+	b := float32(c.B) / 255
+	a := float32(c.A) / 255
+	x0, y0 := float32(x), float32(y)
+	x1, y1 := float32(x+w), float32(y+h)
+	base := uint16(len(rectVerts))
+	rectVerts = append(rectVerts,
+		ebiten.Vertex{DstX: x0, DstY: y0, ColorR: r, ColorG: g, ColorB: b, ColorA: a},
+		ebiten.Vertex{DstX: x1, DstY: y0, ColorR: r, ColorG: g, ColorB: b, ColorA: a},
+		ebiten.Vertex{DstX: x1, DstY: y1, ColorR: r, ColorG: g, ColorB: b, ColorA: a},
+		ebiten.Vertex{DstX: x0, DstY: y1, ColorR: r, ColorG: g, ColorB: b, ColorA: a},
+	)
+	rectIdx = append(rectIdx, base, base+1, base+2, base, base+2, base+3)
 }
 
 func strokeRect(dst *ebiten.Image, x, y, w, h, t int, c color.RGBA) {
@@ -102,6 +150,7 @@ func drawText(dst *ebiten.Image, s string, x, y int, scale float64, c color.RGBA
 	if s == "" {
 		return
 	}
+	flushRects()
 	im := textImg(s)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Scale(scale, scale)
@@ -198,7 +247,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	topOff := int(z * 110)
 
 	if settings.ShowFPS {
-		drawTextShadow(screen, fmt.Sprintf("%d FPS", int(ebiten.ActualFPS()+0.5)), SCRW-110, 8, 1.3, color.RGBA{200, 220, 255, 255})
+		// top-centre, clear of the scoreboard panel
+		drawTextCenteredShadow(screen, fmt.Sprintf("%d FPS", int(ebiten.ActualFPS()+0.5)), SCRW/2, 6, 1.3, color.RGBA{200, 220, 255, 255})
 	}
 
 	// first-person viewmodel goes under the HUD panels
@@ -532,6 +582,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 
 // drawOverlays applies vignette + scanlines after the HUD.
 func drawOverlays(screen *ebiten.Image) {
+	flushRects()
+	flushRects()
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)
@@ -688,6 +740,7 @@ func drawMenu(screen *ebiten.Image) {
 	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+70, 1.35, color.RGBA{120, 200, 190, 255})
 	drawTextCentered(screen, "RATRATRAT  v1.0", SCRW/2, fy+108, 1.2, color.RGBA{90, 90, 110, 255})
 
+	flushRects()
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)

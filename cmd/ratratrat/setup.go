@@ -555,6 +555,7 @@ func drawSetup(screen *ebiten.Image) {
 
 	drawTextCentered(screen, "ESC = BACK", SCRW/2, 690, 1.4, color.RGBA{120, 120, 140, 255})
 
+	flushRects()
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)

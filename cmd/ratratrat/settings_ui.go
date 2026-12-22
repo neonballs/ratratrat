@@ -728,6 +728,7 @@ func drawSettings(screen *ebiten.Image) {
 
 	drawTextCentered(screen, "SETTINGS ARE STORED IN settings.json", SCRW/2, 688, 1.3, color.RGBA{110, 110, 130, 255})
 
+	flushRects()
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)

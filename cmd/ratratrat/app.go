@@ -229,14 +229,28 @@ func applyDisplaySettings() {
 	ebiten.SetScreenFilterEnabled(!settings.CrispPixels)
 }
 
+// fpsLog, when set (via -fpslog), prints the actual FPS/TPS once a second.
+var fpsLog bool
+var fpsLogTick int
+
 func (a *App) Update() error {
+	if fpsLog {
+		fpsLogTick++
+		if fpsLogTick%int(ebiten.TPS()) == 0 {
+			println("fps", int(ebiten.ActualFPS()+0.5), "tps", int(ebiten.ActualTPS()+0.5))
+		}
+	}
 	applyDisplaySettings()
 	// window close button: save and quit
 	if ebiten.IsWindowBeingClosed() {
 		saveSettings()
 		return ebiten.Termination
 	}
-	dt := 1.0 / 60.0
+	// simulation step = the TPS interval (120 Hz)
+	dt := 1.0 / float64(ebiten.TPS())
+	if dt > 0.05 {
+		dt = 0.05 // clamp huge hitches
+	}
 	if modeMenu {
 		uiTime += dt
 		if settingsOpen {
@@ -454,8 +468,7 @@ func readInput(p *Actor) rr.Input {
 	} else {
 		lo = StandardLoadout
 	}
-	keys := []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4}
-	for i, k := range keys {
+	for i, k := range weaponKeys {
 		if inpututil.IsKeyJustPressed(k) && i < len(lo) {
 			in.Weapon = lo[i]
 		}
@@ -543,13 +556,22 @@ func updateOffline(g *Game, dt float64) {
 	if killFlash > 0 {
 		killFlash -= dt
 	}
+	p := g.Player
+	// always read input first: during hitstop the world freezes but the
+	// mouse must still be consumed (otherwise the movement piles up and
+	// snaps the view when the freeze ends)
+	in := readInput(p)
 	if hitstop > 0 {
-		// brief freeze on a kill: the world holds still, you don't
 		hitstop -= dt
+		if p != nil {
+			p.Yaw = in.Yaw
+			p.Pitch = clamp(in.Pitch, -1.5, 1.5)
+		}
+		updateFOV(p, in.Zoom, dt)
+		updateCamRoll(p, dt)
+		updateCamHeight(p, dt)
 		return
 	}
-	p := g.Player
-	in := readInput(p)
 	if p != nil {
 		wasGround := p.OnGround
 		dashWas := p.DashCD
@@ -610,7 +632,11 @@ func updateNet(g *Game, dt float64) {
 			playSFX("dash", 0.7)
 		}
 	}
-	nc.SendInput(in)
+	// send input at 60 Hz even though the sim runs at 120 Hz
+	netSendTick++
+	if netSendTick%2 == 0 {
+		nc.SendInput(in)
+	}
 	if s := nc.Latest(); s != nil && s != nc.applied {
 		if s.Mode != g.Mode {
 			// server switched mode -> new map
@@ -791,6 +817,7 @@ func (a *App) Draw(screen *ebiten.Image) {
 		return
 	}
 	if gameInst == nil {
+		flushRects()
 		screen.Fill(color.RGBA{12, 10, 22, 255})
 		drawTextCentered(screen, "CONNECTING TO "+menuAddr, SCRW/2, SCRH/2-10, 2, color.RGBA{230, 230, 245, 255})
 		drawTextCentered(screen, "ESC TO CANCEL", SCRW/2, SCRH/2+30, 1.5, color.RGBA{150, 150, 170, 255})
@@ -801,13 +828,16 @@ func (a *App) Draw(screen *ebiten.Image) {
 	if sh := gpuPostShader(); sh != nil {
 		// GPU path: software lighting only, then the shader does the rest
 		postLighting()
+		flushRects()
 		screenImg.WritePixels(fb)
 		drawPostGPU(screen, sh)
 	} else {
 		postProcess()
+		flushRects()
 		screenImg.WritePixels(fb)
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Scale(float64(SCRW)/float64(SW), float64(SCRH)/float64(SH))
+		flushRects()
 		screen.DrawImage(screenImg, op)
 	}
 	drawHUD(g, screen)
@@ -823,6 +853,7 @@ func (a *App) Draw(screen *ebiten.Image) {
 	if paused {
 		drawPause(screen)
 	}
+	flushRects()
 }
 
 type pauseItem struct {
@@ -969,6 +1000,11 @@ var viewShake float64
 
 // game-feel state: kill hitstop, kill confirm flash, smoothed camera height
 // (so stairs glide instead of snapping) and a landing dip.
+var netSendTick int
+
+// weaponKeys are the number keys for the weapon slots.
+var weaponKeys = []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4}
+
 var (
 	hitstop    float64
 	killFlash  float64
