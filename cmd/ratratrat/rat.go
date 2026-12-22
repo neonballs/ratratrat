@@ -11,16 +11,32 @@ func shade(c [3]byte, f float64) [3]byte {
 }
 
 // drawRotBox draws an oriented box: hf along facing, hl to the right, hu up.
+// ratRoll is the roll applied to the rat's parts while drawing (0 normally,
+// set by drawRat while wall running so the legs touch the wall).
+var ratRoll float64
+
 func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
-	drawRotBoxTex(cam, c, hf, hl, hu, yaw, solidTex(col))
+	drawRotBoxTexRoll(cam, c, hf, hl, hu, yaw, ratRoll, solidTex(col))
 }
 
 // drawRotBoxTex draws an oriented box using an explicit texture.
 func drawRotBoxTex(cam *Camera, c Vec3, hf, hl, hu, yaw float64, tex *Texture) {
+	drawRotBoxTexRoll(cam, c, hf, hl, hu, yaw, 0, tex)
+}
+
+// drawRotBoxTexRoll is drawRotBoxTex with a roll around the forward axis
+// (used so a wall-running rat's legs touch the wall).
+func drawRotBoxTexRoll(cam *Camera, c Vec3, hf, hl, hu, yaw, roll float64, tex *Texture) {
 	cy, sy := math.Cos(yaw), math.Sin(yaw)
 	fwd := V3(cy, sy, 0)
 	lat := V3(sy, -cy, 0)
 	up := V3(0, 0, 1)
+	if roll != 0 {
+		cr, sr := math.Cos(roll), math.Sin(roll)
+		l0, u0 := lat, up
+		lat = l0.Mul(cr).Add(u0.Mul(sr))
+		up = u0.Mul(cr).Sub(l0.Mul(sr))
+	}
 	corner := func(sf, sl, su float64) Vec3 {
 		return c.Add(fwd.Mul(sf * hf)).Add(lat.Mul(sl * hl)).Add(up.Mul(su * hu))
 	}
@@ -77,9 +93,18 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 		squash = SLIDE_HEIGHT / PH
 		spread = SLIDE_RADIUS / PR
 	}
+	roll := a.WallRoll
+	ratRoll = roll
+	cr, sr := 1.0, 0.0
+	if roll != 0 {
+		cr, sr = math.Cos(roll), math.Sin(roll)
+	}
 	at := func(f, l, u float64) Vec3 {
 		cy, sy := math.Cos(y), math.Sin(y)
-		return V3(p.X+f*cy+l*spread*sy, p.Y+f*sy-l*spread*cy, p.Z+u*squash)
+		// roll around the forward axis: legs point at the wall
+		l2 := l*cr - u*sr
+		u2 := l*sr + u*cr
+		return V3(p.X+f*cy+l2*spread*sy, p.Y+f*sy-l2*spread*cy, p.Z+u2*squash)
 	}
 
 	// legs (four stubby blocks)
@@ -115,6 +140,7 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 	drawRotBox(cam, at(-0.84, 0, 0.52), 0.18, 0.06, 0.06, y, pink)
 	drawRotBox(cam, at(-1.12, 0.04, 0.58), 0.16, 0.05, 0.05, y, pink)
 	drawRotBox(cam, at(-1.38, 0.12, 0.66), 0.14, 0.04, 0.04, y, pink)
+	ratRoll = 0
 }
 
 // projectPoint projects a world point to screen pixels. ok=false if behind camera.

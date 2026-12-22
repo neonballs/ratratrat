@@ -37,6 +37,8 @@ type ActorState struct {
 	Class      int
 	MustPick   bool
 	Sliding    bool
+	WallRun    bool
+	WallRoll   float64
 	MaxHealth  int
 	Loadout    []int
 	IsBot      bool
@@ -231,6 +233,8 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Class = as.Class
 		a.MustPick = as.MustPick
 		if as.ID != localID {
+			a.WallRun = as.WallRun
+			a.WallRoll = as.WallRoll
 			// remote actors: mirror the server's slide state
 			a.Sliding = as.Sliding
 			if as.Sliding {

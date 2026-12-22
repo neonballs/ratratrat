@@ -121,7 +121,7 @@ func (g *Game) rayActor(shooter *Actor, o, dir Vec3, maxT float64) *Actor {
 		if a == shooter || !a.Alive {
 			continue
 		}
-		if g.Mode == MODE_CTF && shooter != nil && a.Team == shooter.Team {
+		if IsTeamMode(g.Mode) && shooter != nil && a.Team == shooter.Team {
 			continue
 		}
 		if g.Mode == MODE_WAVES && shooter != nil && shooter.IsBot && a.IsBot {

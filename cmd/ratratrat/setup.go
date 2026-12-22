@@ -12,24 +12,26 @@ import (
 // Single-player pre-game setup screen (opened by 1/2/3 from the main menu).
 
 var (
-	setupOpen    = false
-	setupMode    = 0
-	setupBots    = 7
-	setupDiff    = 1
-	setupFragLim = 15
-	setupTeam    = 0
-	setupFlash   = false
-	setupDark    = 0.0
-	setupFog     = 0.0
-	setupClass   = false
-	setupNoRegen = false
-	lastSoloCfg  = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
+	setupOpen     = false
+	setupMode     = 0
+	setupBots     = 7
+	setupDiff     = 1
+	setupFragLim  = 15
+	setupTeam     = 0
+	setupFlash    = false
+	setupDark     = 0.0
+	setupFog      = 0.0
+	setupClass    = false
+	setupNoRegen  = false
+	setupRedBots  = 4
+	setupBlueBots = 3
+	lastSoloCfg   = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
 )
 
 // geometry (shared between input and draw)
 const (
-	setRowY = 186
-	setRowH = 52
+	setRowY = 170
+	setRowH = 47
 	setCtlX = 470
 	setBtnW = 120
 	setBtnH = 40
@@ -51,17 +53,27 @@ func openSetup(mode int) {
 		setupFog = p.Fog
 		setupClass = p.ClassMode
 		setupNoRegen = p.NoRegen
-		if mode == rr.MODE_CTF && (setupTeam < 0 || setupTeam > 1) {
+		setupRedBots = p.RedBots
+		setupBlueBots = p.BlueBots
+		if rr.IsTeamMode(mode) && (setupTeam < 0 || setupTeam > 1) {
 			setupTeam = 0
+		}
+		if setupRedBots < 0 {
+			setupRedBots = 4
+		}
+		if setupBlueBots < 0 {
+			setupBlueBots = 3
 		}
 		return
 	}
 	setupBots = cfg.Bots
 	setupDiff = cfg.Difficulty
 	setupFragLim = cfg.FragLim
-	if mode == rr.MODE_CTF {
+	if rr.IsTeamMode(mode) {
 		setupTeam = 0
 	}
+	setupRedBots = 4
+	setupBlueBots = 3
 }
 
 // savePreset remembers the current setup for this mode.
@@ -79,6 +91,8 @@ func savePreset() {
 		Fog:        setupFog,
 		ClassMode:  setupClass,
 		NoRegen:    setupNoRegen,
+		RedBots:    setupRedBots,
+		BlueBots:   setupBlueBots,
 	}
 	saveSettings()
 }
@@ -102,13 +116,23 @@ func setupConfig() rr.Config {
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
 	}
-	if setupMode == rr.MODE_CTF {
+	if rr.IsTeamMode(setupMode) {
 		c.Team = setupTeam
+		// explicit team per bot so the player controls both sides
+		var bt []int
+		for i := 0; i < setupRedBots; i++ {
+			bt = append(bt, 0)
+		}
+		for i := 0; i < setupBlueBots; i++ {
+			bt = append(bt, 1)
+		}
+		c.BotTeams = bt
+		c.Bots = len(bt)
 	}
 	return c
 }
 
-func setupHasTeam() bool { return setupMode == rr.MODE_CTF }
+func setupHasTeam() bool { return rr.IsTeamMode(setupMode) }
 
 // rows present for the current mode
 func setupHasBots() bool { return setupMode != rr.MODE_WAVES }
@@ -116,7 +140,9 @@ func setupHasFrag() bool { return setupMode == rr.MODE_DM }
 
 func setupRowCount() int {
 	n := 7 // difficulty + flashlight + darkness + fog + class + regen + start
-	if setupHasBots() {
+	if setupHasTeam() {
+		n += 2 // red bots + blue bots
+	} else if setupHasBots() {
 		n++
 	}
 	if setupHasFrag() {
@@ -134,8 +160,15 @@ func setupRowKind(i int) string {
 			return "team"
 		}
 		i--
-	}
-	if setupHasBots() {
+		if i == 0 {
+			return "redbots"
+		}
+		i--
+		if i == 0 {
+			return "bluebots"
+		}
+		i--
+	} else if setupHasBots() {
 		if i == 0 {
 			return "bots"
 		}
@@ -189,6 +222,20 @@ func updateSetupInput() {
 				if clicked && hit(mx, my, bx, y, setBtnW, setBtnH) {
 					setupTeam = t
 				}
+			}
+		case "redbots":
+			if clicked && hit(mx, my, setCtlX, y, setBtnW, setBtnH) && setupRedBots > 0 {
+				setupRedBots--
+			}
+			if clicked && hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH) && setupRedBots < 15 {
+				setupRedBots++
+			}
+		case "bluebots":
+			if clicked && hit(mx, my, setCtlX, y, setBtnW, setBtnH) && setupBlueBots > 0 {
+				setupBlueBots--
+			}
+			if clicked && hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH) && setupBlueBots < 15 {
+				setupBlueBots++
 			}
 		case "bots":
 			if clicked && hit(mx, my, setCtlX, y, setBtnW, setBtnH) {
@@ -342,14 +389,26 @@ func drawSetup(screen *ebiten.Image) {
 				drawTextCentered(screen, names[t], bx+setBtnW/2, y+12, 1.5, tc)
 			}
 			drawText(screen, "BOTS ARE SPLIT BETWEEN TEAMS", 130, y+38, 1.1, color.RGBA{120, 120, 140, 255})
-		case "bots":
-			drawText(screen, "BOT COUNT", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
-			// [-] value [+]
+		case "bots", "redbots", "bluebots":
+			label := "BOT COUNT"
+			val := setupBots
+			col := color.RGBA{255, 240, 220, 255}
+			switch setupRowKind(i) {
+			case "redbots":
+				label = "RED BOTS"
+				val = setupRedBots
+				col = color.RGBA{255, 150, 140, 255}
+			case "bluebots":
+				label = "BLUE BOTS"
+				val = setupBlueBots
+				col = color.RGBA{150, 190, 255, 255}
+			}
+			drawText(screen, label, 130, y+10, 2, color.RGBA{220, 220, 235, 255})
 			hoverMinus := hit(mx, my, setCtlX, y, setBtnW, setBtnH)
 			hoverPlus := hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH)
 			drawBtn(screen, setCtlX, y, setBtnW, setBtnH, "-", hoverMinus, acc)
 			drawBtn(screen, setCtlX+setBtnW+140, y, setBtnW, setBtnH, "+", hoverPlus, acc)
-			drawTextCenteredShadow(screen, itoa(setupBots), setCtlX+setBtnW+70, y+8, 2.2, color.RGBA{255, 240, 220, 255})
+			drawTextCenteredShadow(screen, itoa(val), setCtlX+setBtnW+70, y+8, 2.2, col)
 		case "diff":
 			drawText(screen, "BOT DIFFICULTY", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
 			for d := 0; d < 3; d++ {
@@ -495,7 +554,7 @@ func drawSetup(screen *ebiten.Image) {
 		}
 	}
 
-	drawTextCentered(screen, "ESC = BACK", SCRW/2, 668, 1.4, color.RGBA{120, 120, 140, 255})
+	drawTextCentered(screen, "ESC = BACK", SCRW/2, 690, 1.4, color.RGBA{120, 120, 140, 255})
 
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))

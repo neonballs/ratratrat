@@ -106,6 +106,7 @@ func newServer(cfg Config, cfgPath string) *Server {
 		NoRegen:       !cfg.Regen,
 		GrenadeType:   grenadeTypeFor(cfg.Grenade),
 		CustomLoadout: cfg.Loadout,
+		BotTeams:      botTeamsFor(cfg.RedBots, cfg.BlueBots),
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
 		cfg:     cfg,
@@ -333,6 +334,7 @@ func (s *Server) rebuild() {
 		NoRegen:       !s.cfg.Regen,
 		GrenadeType:   grenadeTypeFor(s.cfg.Grenade),
 		CustomLoadout: s.cfg.Loadout,
+		BotTeams:      botTeamsFor(s.cfg.RedBots, s.cfg.BlueBots),
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {
 		if c.joined {

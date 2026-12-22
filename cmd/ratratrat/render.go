@@ -620,6 +620,9 @@ func postProcess() {
 	if flashlightOn {
 		applyFlashlight(settings.FlashlightStrength)
 	}
+	if settings.AA > 0 {
+		applyAA(settings.AA)
+	}
 	if settings.Sharpness > 0.01 {
 		applySharpen(settings.Sharpness)
 	}
@@ -1144,6 +1147,74 @@ func applyFlashlight(strength float64) {
 			}
 		}
 	})
+}
+
+var aaTmp []byte
+
+// applyAA is a cheap FXAA-style edge smoother. level 1 = light, 2 = strong.
+func applyAA(level int) {
+	if len(aaTmp) != SW*SH*4 {
+		aaTmp = make([]byte, SW*SH*4)
+	}
+	copy(aaTmp, fb)
+	luma := func(o int) float64 {
+		return 0.299*float64(aaTmp[o]) + 0.587*float64(aaTmp[o+1]) + 0.114*float64(aaTmp[o+2])
+	}
+	passes := 1
+	if level >= 2 {
+		passes = 2
+	}
+	for p := 0; p < passes; p++ {
+		if p > 0 {
+			copy(aaTmp, fb)
+		}
+		parallelFor(func(band, bands int) {
+			y0 := band * SH / bands
+			y1 := (band + 1) * SH / bands
+			for y := y0; y < y1; y++ {
+				if y == 0 || y == SH-1 {
+					continue
+				}
+				for x := 1; x < SW-1; x++ {
+					o := (y*SW + x) * 4
+					c := luma(o)
+					n := luma(o - SW*4)
+					s := luma(o + SW*4)
+					w := luma(o - 4)
+					e := luma(o + 4)
+					mn := math.Min(c, math.Min(math.Min(n, s), math.Min(w, e)))
+					mx := math.Max(c, math.Max(math.Max(n, s), math.Max(w, e)))
+					contrast := mx - mn
+					if contrast < 12 {
+						continue // flat area: nothing to smooth
+					}
+					// which axis has the smaller contrast? that's the edge direction
+					hv := math.Abs(n - s) // vertical neighbours differ
+					hh := math.Abs(w - e) // horizontal neighbours differ
+					var r1, g1, b1, r2, g2, b2 float64
+					if hv < hh {
+						// horizontal edge: blend up/down
+						o1, o2 := o-SW*4, o+SW*4
+						r1, g1, b1 = float64(aaTmp[o1]), float64(aaTmp[o1+1]), float64(aaTmp[o1+2])
+						r2, g2, b2 = float64(aaTmp[o2]), float64(aaTmp[o2+1]), float64(aaTmp[o2+2])
+					} else {
+						// vertical edge: blend left/right
+						o1, o2 := o-4, o+4
+						r1, g1, b1 = float64(aaTmp[o1]), float64(aaTmp[o1+1]), float64(aaTmp[o1+2])
+						r2, g2, b2 = float64(aaTmp[o2]), float64(aaTmp[o2+1]), float64(aaTmp[o2+2])
+					}
+					// blend weight grows with contrast, capped so detail survives
+					k := math.Min(contrast/90, 0.5)
+					if level >= 2 {
+						k = math.Min(k*1.6, 0.75)
+					}
+					fb[o] = clampByte(float64(aaTmp[o])*(1-k) + (r1+r2)*0.5*k)
+					fb[o+1] = clampByte(float64(aaTmp[o+1])*(1-k) + (g1+g2)*0.5*k)
+					fb[o+2] = clampByte(float64(aaTmp[o+2])*(1-k) + (b1+b2)*0.5*k)
+				}
+			}
+		})
+	}
 }
 
 var sharpenTmp []byte

@@ -49,7 +49,7 @@ Server config (ratserver.cfg):
     help
     status
     players
-    mode <dm|ctf|waves>
+    mode <dm|ctf|waves|tdm>
     bots add <n> [easy|normal|hard]
     bots del <n>
     bots clear
@@ -116,6 +116,16 @@ The single-player setup screen remembers your last choices for each mode
 restores them the next time you open that mode. They live in `settings.json`
 under `presets`.
 
+## Team bots
+
+In team modes (CTF / TDM) the single-player setup screen shows **RED BOTS**
+and **BLUE BOTS** counters, so you choose exactly who is on each side (plus
+YOUR TEAM: red or blue).
+
+On the server: `redbots = 3` / `bluebots = 2` in the config, or
+`teambots 3 2` in the console; `team <id> <red|blue|auto>` moves any single
+player or bot.
+
 ## Server configs
 
 Named configs live in `configs/<name>.cfg` next to the server.
@@ -157,6 +167,18 @@ replaces the standard loadout with a list of weapon ids:
 
 `loadout standard` / `loadout = standard` restores the default
 (0,1,2,3). `loadout show` lists the ids.
+
+## Wall running
+
+While **airborne** next to a wall, moving along it, you wall-run: gravity
+drops to 12%, you stick to the wall and accelerate along it (up to 11 u/s),
+and the rat model rolls 77° so its legs touch the wall. Jump to kick off the
+wall (up + away). You cannot wall-run again until you touch the ground.
+
+## Anti-aliasing
+
+Settings -> VIDEO -> **ANTI-ALIASING: OFF / LOW / HIGH** — a cheap FXAA-style
+edge smoother run after the scene is drawn (HIGH does two passes).
 
 ## Modifiers
 
@@ -266,7 +288,10 @@ unchanged).
 
 CTF bots play the objective: they grab the enemy flag, run it home, chase
 whoever is carrying their own flag, and fight while doing it.
-- 3 WAVES (waves map) — wave n spawns 2+2n rats (max 14). Rats killed in a
+- 3 WAVES (waves map)
+- 6 TEAM DEATHMATCH (tdm map) — red vs blue on the big 180x110 arena,
+  first team to the frag limit wins, friendly fire off, team spawns on
+  their own side — wave n spawns 2+2n rats (max 14). Rats killed in a
   wave are removed for good; when the wave is cleared a 3s countdown starts
   the next one. Wave count = 2 + 2n, kills tracked separately.
 

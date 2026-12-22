@@ -32,6 +32,7 @@ const (
 	MODE_DM    = rr.MODE_DM
 	MODE_CTF   = rr.MODE_CTF
 	MODE_WAVES = rr.MODE_WAVES
+	MODE_TDM   = rr.MODE_TDM
 
 	W_KNIFE     = rr.W_KNIFE
 	W_RAIL      = rr.W_RAIL

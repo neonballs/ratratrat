@@ -144,6 +144,8 @@ func modeAccent(m int) color.RGBA {
 		return color.RGBA{90, 140, 255, 255}
 	case MODE_WAVES:
 		return color.RGBA{120, 230, 120, 255}
+	case MODE_TDM:
+		return color.RGBA{255, 200, 90, 255}
 	}
 	return color.RGBA{255, 120, 60, 255}
 }
@@ -154,6 +156,8 @@ func modeName(m int) string {
 		return "CAPTURE THE FLAG"
 	case MODE_WAVES:
 		return "WAVES"
+	case MODE_TDM:
+		return "TEAM DEATHMATCH"
 	}
 	return "DEATHMATCH"
 }
@@ -180,7 +184,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 	acc := modeAccent(g.Mode)
 	// CTF: the HUD accent is your own team colour
-	if g.Mode == MODE_CTF && p != nil {
+	if (g.Mode == MODE_CTF || g.Mode == MODE_TDM) && p != nil {
 		if p.Team == 1 {
 			acc = colBlue
 		} else {
@@ -336,6 +340,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	panelH := 84
 	if g.Mode == MODE_CTF {
 		panelH = 150
+	} else if g.Mode == MODE_TDM {
+		panelH = 128
 	}
 	fillRect(screen, 20, ty, 300, panelH, colPanel)
 	strokeRect(screen, 20, ty, 300, panelH, 2, acc)
@@ -390,6 +396,20 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		} else {
 			drawText(screen, "GRAB "+enemyName+" FLAG", 34, ty+126, 1, colDim)
 		}
+	case MODE_TDM:
+		myCol := colRed
+		myName := "RED"
+		if p.Team == 1 {
+			myCol = colBlue
+			myName = "BLUE"
+		}
+		fillRect(screen, 20, ty, 300, 4, myCol)
+		drawTextShadow(screen, "YOU ARE "+myName, 34, ty+26, 1.8, myCol)
+		// team scores with the frag limit
+		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, ty+56, 2, color.RGBA{255, 100, 100, 255})
+		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, ty+56, 2, color.RGBA{110, 150, 255, 255})
+		drawText(screen, "FIRST TO "+itoa(g.FragLim), 34, ty+86, 1.2, colDim)
+		drawText(screen, "YOUR FRAGS "+itoa(p.Frags), 34, ty+104, 1.2, colText)
 	case MODE_WAVES:
 		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, ty+40, 2, colText)
 		alive := 0
@@ -517,9 +537,10 @@ var (
 
 func menuCards() []menuCard {
 	return []menuCard{
-		{100, 240, 340, 160, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL ARENA", "FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
-		{470, 240, 340, 160, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "STEAL THE FLAG - 5 CAPS"}, color.RGBA{90, 140, 255, 255}},
-		{840, 240, 340, 160, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "EACH WAVE BRINGS MORE RATS"}, color.RGBA{120, 230, 120, 255}},
+		{100, 232, 250, 160, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL", "FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
+		{362, 232, 250, 160, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "5 CAPS TO WIN"}, color.RGBA{90, 140, 255, 255}},
+		{624, 232, 250, 160, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "MORE RATS EACH WAVE"}, color.RGBA{120, 230, 120, 255}},
+		{886, 232, 250, 160, MODE_TDM, "6", "TEAM DEATHMATCH", []string{"RED VS BLUE", "BIG ARENA"}, color.RGBA{255, 200, 90, 255}},
 	}
 }
 
@@ -570,12 +591,12 @@ func drawMenu(screen *ebiten.Image) {
 		fillRect(screen, c.x, c.y, c.w, c.h, bg)
 		strokeRect(screen, c.x, c.y, c.w, c.h, 3, c.accent)
 		fillRect(screen, c.x, c.y, c.w, 5, c.accent)
-		drawTextShadow(screen, c.num, c.x+18, c.y+16, 3.5, c.accent)
-		drawTextShadow(screen, c.name, c.x+18, c.y+68, 2, color.RGBA{240, 240, 250, 255})
+		drawTextShadow(screen, c.num, c.x+14, c.y+14, 3, c.accent)
+		drawTextShadow(screen, c.name, c.x+14, c.y+66, 1.5, color.RGBA{240, 240, 250, 255})
 		for j, d := range c.desc {
-			drawText(screen, d, c.x+18, c.y+104+j*18, 1.2, color.RGBA{170, 170, 190, 255})
+			drawText(screen, d, c.x+14, c.y+100+j*18, 1.05, color.RGBA{170, 170, 190, 255})
 		}
-		drawText(screen, "PRESS "+c.num, c.x+18, c.y+136, 1.2, color.RGBA{120, 120, 140, 255})
+		drawText(screen, "PRESS "+c.num, c.x+14, c.y+134, 1.05, color.RGBA{120, 120, 140, 255})
 	}
 
 	// ---- multiplayer panel ----

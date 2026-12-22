@@ -152,6 +152,10 @@ func updateMenuInput(dt float64) {
 		openSetup(rr.MODE_WAVES)
 		return
 	}
+	if inpututil.IsKeyJustPressed(ebiten.Key6) {
+		openSetup(rr.MODE_TDM)
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.Key4) {
 		startNet()
 		return
@@ -167,8 +171,8 @@ func updateMenuInput(dt float64) {
 			startNet()
 			return
 		}
-		if menuHover >= 0 && menuHover < 3 {
-			openSetup([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES}[menuHover])
+		if menuHover >= 0 && menuHover < 4 {
+			openSetup([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES, rr.MODE_TDM}[menuHover])
 			return
 		}
 	}

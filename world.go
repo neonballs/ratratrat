@@ -386,3 +386,94 @@ func mapWaves() *World {
 	}
 	return w
 }
+
+// mapTDM is the big team-deathmatch arena: 180 x 110 units, mirrored
+// left/right with red on -X and blue on +X, three lanes, raised side
+// balconies, a central tower and a sunken mid pit crossed by bridges.
+func mapTDM() *World {
+	w := &World{Name: "tdm"}
+	w.room(-90, -55, 90, 55, 16, TEX_FLOOR, TEX_CONCRETE)
+
+	// ---- outer lane walls (long low barriers) ----
+	for _, sy := range []float64{-1, 1} {
+		y0 := sy * 30
+		// long cover walls along the outer lanes
+		w.add(-46, y0-2, 0, -20, y0+2, 4, TEX_BRICK)
+		w.add(20, y0-2, 0, 46, y0+2, 4, TEX_BRICK)
+	}
+
+	// ---- base fortifications ----
+	for _, sx := range []float64{-1, 1} {
+		x := sx * 70
+		// back wall with a doorway gap in the middle
+		w.add(x-2, -20, 0, x+2, -6, 9, TEX_BRICK)
+		w.add(x-2, 6, 0, x+2, 20, 9, TEX_BRICK)
+		// corner bunkers
+		w.add(x-sx*10-3, -40, 0, x-sx*10+3, -32, 7, TEX_STONE)
+		w.add(x-sx*10-3, 32, 0, x-sx*10+3, 40, 7, TEX_STONE)
+		// base platform (slightly raised)
+		w.add(x-12, -14, 0, x+12, 14, 1, TEX_TECH)
+	}
+
+	// ---- central tower ----
+	w.add(-9, -9, 0, 9, 9, 6, TEX_METAL)
+	w.add(-4, -4, 6, 4, 4, 10, TEX_TECH)
+	// ramps up to the tower on the 4 sides
+	w.stairs(9, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, 1)
+	w.stairs(-9, -4, 0, 8, 0.75, 1, 8, TEX_CONCRETE, -1)
+	// walkways from the tower to the side balconies
+	w.add(-30, -4, 6, -9, 4, 6.6, TEX_METAL)
+	w.add(9, -4, 6, 30, 4, 6.6, TEX_METAL)
+
+	// ---- side balconies (raised ledges with ramps) ----
+	for _, sy := range []float64{-1, 1} {
+		y := sy * 46
+		w.add(-34, y-6, 0, -14, y+6, 5, TEX_STONE)
+		w.add(14, y-6, 0, 34, y+6, 5, TEX_STONE)
+		// stairs up to each balcony
+		w.stairs(-40, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, 1)
+		w.stairs(40, y-3, 0, 10, 0.5, 1, 6, TEX_CONCRETE, -1)
+	}
+
+	// ---- pillars / cover in the mid field ----
+	for _, p := range [][2]float64{
+		{-40, -14}, {-40, 14}, {40, -14}, {40, 14},
+		{-24, -22}, {-24, 22}, {24, -22}, {24, 22},
+	} {
+		w.add(p[0]-2, p[1]-2, 0, p[0]+2, p[1]+2, 11, TEX_STONE)
+	}
+
+	// ---- mid field crates and hazard blocks ----
+	for _, p := range [][2]float64{
+		{-30, 0}, {30, 0}, {-52, -26}, {52, 26}, {-52, 26}, {52, -26},
+		{-14, -30}, {14, 30}, {-14, 30}, {14, -30},
+	} {
+		w.add(p[0]-2, p[1]-2, 0, p[0]+2, p[1]+2, 3, TEX_METAL)
+	}
+	w.add(-56, -6, 0, -52, 6, 5, TEX_HAZARD)
+	w.add(52, -6, 0, 56, 6, 5, TEX_HAZARD)
+
+	// ---- corner blocks ----
+	for _, cx := range []float64{-80, 80} {
+		for _, cy := range []float64{-46, 46} {
+			w.add(cx-6, cy-6, 0, cx+6, cy+6, 6, TEX_TECH)
+		}
+	}
+
+	// ---- team bases (spawn zones) ----
+	w.RedBase = V3(-78, 0, 0)
+	w.BluBase = V3(78, 0, 0)
+
+	// ---- spawn points: red on -X, blue on +X ----
+	for _, sy := range []float64{-40, -22, 0, 22, 40} {
+		w.Spawns = append(w.Spawns,
+			V3(-80, sy, 0.1), // red side
+			V3(80, sy, 0.1),  // blue side
+		)
+	}
+	// mid spawns (auto-balanced)
+	for _, p := range [][2]float64{{-30, -14}, {30, 14}, {-30, 14}, {30, -14}} {
+		w.Spawns = append(w.Spawns, V3(p[0], p[1], 0.1))
+	}
+	return w
+}

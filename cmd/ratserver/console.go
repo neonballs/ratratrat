@@ -23,7 +23,7 @@ func (s *Server) handleConsole(line string) bool {
 		fmt.Print(`commands:
   status                       show server + game state
   players                      list connected players
-  mode <dm|ctf|waves>          change game mode (restarts the round)
+  mode <dm|ctf|waves|tdm>          change game mode (restarts the round)
   bots add <n> [easy|normal|hard]   add bots (optionally set difficulty)
   bots del <n>                 remove <n> bots
   bots clear                   remove all bots
@@ -36,6 +36,7 @@ func (s *Server) handleConsole(line string) bool {
   regen <on|off>               health regeneration (live)
   grenade <any|frag|sticky|molotov>  force the grenade type (restarts round)
   loadout <ids|standard>       custom loadout, e.g. "0,1,2,3" (restarts round)
+  teambots <red> <blue>        set bot counts per team (team modes; restarts round)
   loadout show                 list weapon ids and the current loadout
   classmode <on|off>           class mode modifier (restarts round)
   flashlight <on|off>          flashlight mode for everyone
@@ -99,8 +100,8 @@ func (s *Server) handleConsole(line string) bool {
 			return false
 		}
 		m := strings.ToLower(args[0])
-		if m != "dm" && m != "ctf" && m != "waves" {
-			fmt.Println("usage: mode <dm|ctf|waves>")
+		if m != "dm" && m != "ctf" && m != "waves" && m != "tdm" {
+			fmt.Println("usage: mode <dm|ctf|waves|tdm>")
 			return false
 		}
 		s.cfg.Mode = m
@@ -157,6 +158,23 @@ func (s *Server) handleConsole(line string) bool {
 			}
 		}
 		fmt.Println("no such player")
+
+	case "teambots":
+		if len(args) < 2 {
+			fmt.Printf("teambots red=%d blue=%d\n", s.cfg.RedBots, s.cfg.BlueBots)
+			return false
+		}
+		r, err1 := strconv.Atoi(args[0])
+		b, err2 := strconv.Atoi(args[1])
+		if err1 != nil || err2 != nil || r < 0 || b < 0 {
+			fmt.Println("usage: teambots <red> <blue>")
+			return false
+		}
+		s.cfg.RedBots = r
+		s.cfg.BlueBots = b
+		s.cfg.Bots = r + b
+		s.rebuild()
+		fmt.Printf("teambots red=%d blue=%d — round restarted\n", r, b)
 
 	case "grenade":
 		if len(args) < 1 {
@@ -327,7 +345,7 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
-		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\ngrenade    = %s\nloadout    = %v\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Grenade, s.cfg.Loadout)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\ngrenade    = %s\nloadout    = %v\nredbots    = %d\nbluebots   = %d\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Grenade, s.cfg.Loadout, s.cfg.RedBots, s.cfg.BlueBots)
 		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":

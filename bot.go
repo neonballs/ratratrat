@@ -54,7 +54,7 @@ func (g *Game) botValidTarget(b, a *Actor) bool {
 	switch g.Mode {
 	case MODE_WAVES:
 		return !a.IsBot // rats hunt humans only
-	case MODE_CTF:
+	case MODE_CTF, MODE_TDM:
 		return a.Team != b.Team
 	}
 	return true // deathmatch: everyone is fair game

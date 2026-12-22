@@ -27,6 +27,8 @@ type Config struct {
 	ClassMode  bool
 	Nametags   bool
 	Regen      bool
+	RedBots    int    // explicit red-team bot count (team modes); -1 = use bots balanced
+	BlueBots   int    // explicit blue-team bot count
 	Grenade    string // "any" | "frag" | "sticky" | "molotov"
 	Loadout    []int  // custom loadout (weapon ids); empty = standard
 }
@@ -46,6 +48,8 @@ func defaultConfig() Config {
 		Fog:        0,
 		Nametags:   true,
 		Regen:      true,
+		RedBots:    -1,
+		BlueBots:   -1,
 		Grenade:    "any",
 	}
 }
@@ -56,6 +60,8 @@ func modeFromString(s string) int {
 		return rr.MODE_CTF
 	case "waves":
 		return rr.MODE_WAVES
+	case "tdm":
+		return rr.MODE_TDM
 	}
 	return rr.MODE_DM
 }
@@ -66,6 +72,8 @@ func modeToString(m int) string {
 		return "ctf"
 	case rr.MODE_WAVES:
 		return "waves"
+	case rr.MODE_TDM:
+		return "tdm"
 	}
 	return "dm"
 }
@@ -136,6 +144,14 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "redbots":
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+				cfg.RedBots = n
+			}
+		case "bluebots":
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+				cfg.BlueBots = n
+			}
 		case "grenade":
 			g := strings.ToLower(v)
 			if g == "frag" || g == "sticky" || g == "molotov" || g == "any" {
@@ -196,6 +212,10 @@ func (c Config) Save(path string) error {
 	}
 	fmt.Fprintf(&b, "regen = %s\n", rg)
 	fmt.Fprintf(&b, "grenade = %s\n", c.Grenade)
+	if c.RedBots >= 0 || c.BlueBots >= 0 {
+		fmt.Fprintf(&b, "redbots = %d\n", c.RedBots)
+		fmt.Fprintf(&b, "bluebots = %d\n", c.BlueBots)
+	}
 	if len(c.Loadout) > 0 {
 		parts := make([]string, len(c.Loadout))
 		for i, id := range c.Loadout {
@@ -309,4 +329,26 @@ func grenadeTypeFor(s string) int {
 		return 2
 	}
 	return -1
+}
+
+// botTeamsFor builds an explicit per-bot team list for team modes, or nil
+// (balanced) when neither redbots nor bluebots is set.
+func botTeamsFor(red, blue int) []int {
+	if red < 0 && blue < 0 {
+		return nil
+	}
+	if red < 0 {
+		red = 0
+	}
+	if blue < 0 {
+		blue = 0
+	}
+	out := make([]int, 0, red+blue)
+	for i := 0; i < red; i++ {
+		out = append(out, 0)
+	}
+	for i := 0; i < blue; i++ {
+		out = append(out, 1)
+	}
+	return out
 }

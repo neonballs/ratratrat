@@ -30,6 +30,7 @@ type Settings struct {
 	SmoothTextures     bool    `json:"smooth_textures"`     // bilinear-filter textures at all distances
 	GrenadeType        int     `json:"grenade_type"`        // 0 frag, 1 sticky, 2 molotov
 	ShowFPS            bool    `json:"show_fps"`            // draw an FPS counter
+	AA                 int     `json:"aa"`                  // 0 off, 1 light, 2 strong
 	WindowSize         string  `json:"window"`              // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
@@ -59,6 +60,8 @@ type SoloPreset struct {
 	Darkness   float64 `json:"darkness"`
 	Fog        float64 `json:"fog"`
 	ClassMode  bool    `json:"classmode"`
+	RedBots    int     `json:"redbots"`
+	BlueBots   int     `json:"bluebots"`
 	NoRegen    bool    `json:"noregen"` // regen off (default off => regen on)
 }
 
@@ -68,6 +71,8 @@ func modeKey(m int) string {
 		return "ctf"
 	case 3:
 		return "waves"
+	case 4:
+		return "tdm"
 	}
 	return "dm"
 }
@@ -93,6 +98,7 @@ func defaultSettings() Settings {
 		SmoothTextures:     false,
 		GrenadeType:        0,
 		ShowFPS:            false,
+		AA:                 1,
 		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
@@ -445,6 +451,10 @@ func loadSettings() {
 
 	if !decodeField(raw, "smooth_textures", &s.SmoothTextures) {
 		s.SmoothTextures = d.SmoothTextures
+		changed = true
+	}
+	if !decodeField(raw, "aa", &s.AA) || s.AA < 0 || s.AA > 2 {
+		s.AA = d.AA
 		changed = true
 	}
 	if !decodeField(raw, "show_fps", &s.ShowFPS) {

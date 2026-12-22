@@ -91,6 +91,10 @@ type Actor struct {
 	HoldRespawn bool    // server: don't auto-respawn yet (player is picking a class)
 	Dead        bool    // wave rats: finished dying, remove from the world
 	GrenadeType int     // which grenade this actor throws (GREN_*)
+	WallRun     bool    // currently running along a wall (in the air)
+	WallNormal  Vec3    // outward normal of the wall being run on
+	WallRoll    float64 // model roll angle so the legs touch the wall
+	WallJumped  bool    // jumped off a wall; must touch the ground to wall-run again
 	SinceHurt   float64 // seconds since last damage (drives regen)
 	RegenAcc    float64 // fractional health accumulator for regen
 	MustPick    bool    // class mode: must pick a class before spawning
@@ -342,12 +346,136 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		}
 		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
 	}
-	a.Vel.Z -= GRAV * dt
+	// ---- wall running ----
+	// only in the air, and only until you touch the ground after a wall jump
+	wallrun(w, a, wishDir, jumpHeld, maxSpd, dt)
+	if a.WallRun {
+		stepWallrunAccel(a, maxSpd, dt)
+		// while wall running gravity is mostly cancelled: you cling and slide
+		a.Vel.Z -= GRAV * WALLRUN_GRAVITY * dt
+	} else {
+		a.Vel.Z -= GRAV * dt
+	}
 	a.moveBody(w, dt)
+	if a.OnGround {
+		// touching the ground resets wall running
+		a.WallJumped = false
+		a.WallRun = false
+		a.WallRoll = 0
+	}
 	if a.Slamming && a.OnGround {
 		// landed hard
 		a.Slamming = false
 		a.SlamLanded = true
+	}
+}
+
+const (
+	WALLRUN_REACH   = 1.05 // how far to look for a wall
+	WALLRUN_MINSPD  = 3.5  // horizontal speed needed to start/keep running
+	WALLRUN_GRAVITY = 0.12 // fraction of gravity while wall running
+	WALLRUN_ACCEL   = 22.0 // speed gained per second along the wall
+	WALLRUN_MAXSPD  = 11.0 // cap along the wall
+	WALLRUN_JUMPUP  = 6.2  // upward velocity of a wall jump
+	WALLRUN_JUMPOUT = 6.0  // push away from the wall on a wall jump
+	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
+)
+
+// wallrun probes for a wall beside the actor while airborne and, if there is
+// one, holds the actor to it: sticks them to the wall, carries them along it,
+// and lets them jump off.
+func wallrun(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt float64) {
+	if a.OnGround || a.Sliding || a.WallJumped {
+		a.WallRun = false
+		a.WallRoll = 0
+		return
+	}
+	// horizontal direction we are travelling
+	hv := V3(a.Vel.X, a.Vel.Y, 0)
+	spd := hv.Len()
+
+	// if already wall running, check the wall is still there
+	if a.WallRun {
+		if spd < WALLRUN_MINSPD*0.6 {
+			a.WallRun = false
+			a.WallRoll = 0
+			return
+		}
+		// jump off the wall
+		if jumpHeld {
+			n := a.WallNormal
+			a.Vel = V3(n.X*WALLRUN_JUMPOUT, n.Y*WALLRUN_JUMPOUT, WALLRUN_JUMPUP)
+			// keep some forward momentum along the wall
+			along := V3(-n.Y, n.X, 0)
+			if a.Vel.Dot(along) < 0 {
+				along = along.Mul(-1)
+			}
+			a.Vel = a.Vel.Add(along.Mul(3.0))
+			a.WallRun = false
+			a.WallRoll = 0
+			a.WallJumped = true
+			a.OnGround = false
+			return
+		}
+		// keep the wall normal fresh
+		return
+	}
+
+	if spd < WALLRUN_MINSPD {
+		return
+	}
+	dir := hv.Mul(1 / spd)
+	// left and right perpendicular to travel
+	lat := V3(-dir.Y, dir.X, 0)
+	eye := a.eyePos()
+	const wallLook = 1.0 // how far to the side we probe
+	for _, sgn := range []float64{1, -1} {
+		side := lat.Mul(sgn)
+		t, n, hit := w.rayWorld(eye, side, WALLRUN_REACH)
+		if !hit || t <= 0.01 {
+			continue
+		}
+		// must be a mostly vertical wall
+		if math.Abs(n.Z) > 0.5 {
+			continue
+		}
+		// must be travelling roughly along the wall (not straight into it)
+		if math.Abs(dir.Dot(n)) > 0.75 {
+			continue
+		}
+		// only start when there is a wish to move or some speed along the wall
+		a.WallRun = true
+		a.WallNormal = n
+		// roll the model so its legs point at the wall: sign depends on side
+		a.WallRoll = -sgn * WALLRUN_ROLL
+		// stick to the wall: remove the component of velocity into it
+		into := a.Vel.Dot(n)
+		if into < 0 {
+			a.Vel = a.Vel.Sub(n.Mul(into))
+		}
+		// gentle pull toward the wall so you keep contact
+		a.Vel = a.Vel.Add(n.Mul(-1.6))
+		return
+	}
+}
+
+// stepWallrunAccel accelerates the actor along the wall while wall running.
+func stepWallrunAccel(a *Actor, maxSpd, dt float64) {
+	if !a.WallRun {
+		return
+	}
+	n := a.WallNormal
+	// tangent along the wall in the direction of current travel
+	t := V3(-n.Y, n.X, 0)
+	if a.Vel.Dot(t) < 0 {
+		t = t.Mul(-1)
+	}
+	a.Vel = a.Vel.Add(t.Mul(WALLRUN_ACCEL * dt))
+	// clamp horizontal speed
+	hv := V3(a.Vel.X, a.Vel.Y, 0)
+	if hv.Len() > WALLRUN_MAXSPD {
+		hv = hv.Mul(WALLRUN_MAXSPD / hv.Len())
+		a.Vel.X, a.Vel.Y = hv.X, hv.Y
 	}
 }
 

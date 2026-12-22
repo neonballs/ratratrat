@@ -6,22 +6,23 @@
     108,
     255
   ],
-  "resolution": "high",
+  "resolution": "native",
   "threads": 16,
   "brightness": 1.5,
   "contrast": 1.0647058823529412,
   "saturation": 0.6588235294117647,
-  "bloom": 0,
-  "vignette": 0,
+  "bloom": 0.19411764705882353,
+  "vignette": 0.1323529411764706,
   "scanlines": 0,
   "flashlight_strength": 0.85,
   "fisheye": 0,
-  "shake_scale": 0.4470588235294118,
-  "sharpness": 1,
-  "crisp_pixels": true,
-  "smooth_textures": true,
-  "grenade_type": 2,
-  "window": "1080",
+  "shake_scale": 2,
+  "sharpness": 0,
+  "crisp_pixels": false,
+  "smooth_textures": false,
+  "grenade_type": 1,
+  "show_fps": false,
+  "window": "720",
   "nametags": false,
   "death_color_on": true,
   "death_color": [
@@ -33,7 +34,7 @@
   "zoom_fov": 90,
   "zoom_speed": 29.270588235294117,
   "zoom_sens": 0.55,
-  "move_fov": 2.9411764705882355,
+  "move_fov": 5.294117647058823,
   "controls": {
     "back": "S",
     "dash": "Shift",
@@ -70,5 +71,5 @@
       "noregen": false
     }
   },
-  "show_fps": false
+  "aa": 1
 }

@@ -71,7 +71,11 @@ const (
 	MODE_DM = iota
 	MODE_CTF
 	MODE_WAVES
+	MODE_TDM
 )
+
+// IsTeamMode reports whether a mode uses red/blue teams.
+func IsTeamMode(mode int) bool { return mode == MODE_CTF || mode == MODE_TDM }
 
 const (
 	DIFF_EASY = iota
@@ -85,7 +89,8 @@ type Config struct {
 	Bots          int
 	Difficulty    int
 	FragLim       int
-	Team          int     // -1 auto, 0 red, 1 blue (CTF only)
+	Team          int     // -1 auto, 0 red, 1 blue (team modes)
+	BotTeams      []int   // explicit team per bot (team modes); empty = balanced
 	Flashlight    bool    // flashlight mode on/off (modifier)
 	Darkness      float64 // 0..1, darkens the baked lighting
 	Fog           float64 // 0..1, fog density
@@ -162,6 +167,8 @@ func newBaseGame(mode int, rng *rand.Rand) *Game {
 	case MODE_WAVES:
 		g.World = mapWaves()
 		g.WaveT = 2.0
+	case MODE_TDM:
+		g.World = mapTDM()
 	default:
 		g.World = mapArena()
 	}
@@ -193,10 +200,17 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	p.Color = [3]byte{80, 200, 120}
 	g.Player = p
 	g.Bots = cfg.Bots
-	if cfg.Mode == MODE_CTF {
-		// spread the bots over both teams, always against the player first
-		for i := 0; i < g.Bots; i++ {
-			g.AddBot(g.balancedTeam(p.Team))
+	if IsTeamMode(cfg.Mode) {
+		if len(cfg.BotTeams) > 0 {
+			for _, t := range cfg.BotTeams {
+				g.AddBot(t)
+			}
+			g.Bots = len(cfg.BotTeams)
+		} else {
+			// spread the bots over both teams, always against the player first
+			for i := 0; i < g.Bots; i++ {
+				g.AddBot(g.balancedTeam(p.Team))
+			}
 		}
 	} else if cfg.Mode == MODE_DM {
 		for i := 0; i < g.Bots; i++ {
@@ -250,11 +264,18 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
-	for i := 0; i < cfg.Bots; i++ {
-		if cfg.Mode == MODE_CTF {
-			g.AddBot(g.balancedTeam(-1))
-		} else {
-			g.AddBot(-1)
+	if IsTeamMode(cfg.Mode) && len(cfg.BotTeams) > 0 {
+		for _, t := range cfg.BotTeams {
+			g.AddBot(t)
+		}
+		g.Bots = len(cfg.BotTeams)
+	} else {
+		for i := 0; i < cfg.Bots; i++ {
+			if IsTeamMode(cfg.Mode) {
+				g.AddBot(g.balancedTeam(-1))
+			} else {
+				g.AddBot(-1)
+			}
 		}
 	}
 	return g
@@ -278,7 +299,7 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 	if name == "" {
 		name = "PLAYER"
 	}
-	if g.Mode == MODE_CTF && (team < 0 || team > 1) {
+	if IsTeamMode(g.Mode) && (team < 0 || team > 1) {
 		red, blue := 0, 0
 		for _, a := range g.Actors {
 			if a.Team == 0 {
@@ -406,12 +427,12 @@ func (g *Game) addBot(team int) *Actor {
 			break
 		}
 	}
-	if g.Mode == MODE_CTF && (team < 0 || team > 1) {
+	if IsTeamMode(g.Mode) && (team < 0 || team > 1) {
 		red, blue := 0, 0
 		for _, a := range g.Actors {
 			if a.Team == 0 {
 				red++
-			} else {
+			} else if a.Team == 1 {
 				blue++
 			}
 		}
@@ -481,7 +502,7 @@ func (g *Game) SetTeam(id, team int) bool {
 // SkinColor is the body colour: team colour in CTF/WAVES, own colour in DM.
 func (g *Game) SkinColor(a *Actor) [3]byte {
 	switch g.Mode {
-	case MODE_CTF:
+	case MODE_CTF, MODE_TDM:
 		if a.Team == 0 {
 			return [3]byte{220, 70, 70} // red
 		}
@@ -497,7 +518,7 @@ func (g *Game) SkinColor(a *Actor) [3]byte {
 
 func (g *Game) pickSpawn(a *Actor) Vec3 {
 	// CTF: spawn on your own side of the map
-	if g.Mode == MODE_CTF && (a.Team == 0 || a.Team == 1) {
+	if IsTeamMode(g.Mode) && (a.Team == 0 || a.Team == 1) {
 		own := g.World.RedBase
 		if a.Team == 1 {
 			own = g.World.BluBase
@@ -601,6 +622,9 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.Sliding = false
 	a.Slamming = false
 	a.SlamLanded = false
+	a.WallRun = false
+	a.WallJumped = false
+	a.WallRoll = 0
 	a.SlideT = 0
 	a.SlideCD = 0
 	a.BodyH = PH
@@ -698,6 +722,20 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 			g.Over = true
 			g.Winner = by.Name + " WINS"
 		}
+		// TDM: a kill scores for the killer's team
+		if g.Mode == MODE_TDM && by != nil && by != t && by.Team != t.Team {
+			if by.Team == 0 || by.Team == 1 {
+				g.Scores[by.Team]++
+				if g.Scores[by.Team] >= g.FragLim {
+					g.Over = true
+					if by.Team == 0 {
+						g.Winner = "RED WINS"
+					} else {
+						g.Winner = "BLUE WINS"
+					}
+				}
+			}
+		}
 		if t == g.Player {
 			g.setMsg("YOU DIED")
 		}
@@ -734,7 +772,7 @@ func (g *Game) meleeSwing(a *Actor, dir Vec3, dmg int) bool {
 			if v == a || !v.Alive {
 				continue
 			}
-			if g.Mode == MODE_CTF && a != nil && v.Team == a.Team {
+			if IsTeamMode(g.Mode) && a != nil && v.Team == a.Team {
 				continue
 			}
 			if g.Mode == MODE_WAVES && a.IsBot && v.IsBot {
@@ -784,7 +822,7 @@ func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64)
 		if a == shooter || !a.Alive {
 			continue
 		}
-		if g.Mode == MODE_CTF && a.Team == shooter.Team {
+		if IsTeamMode(g.Mode) && a.Team == shooter.Team {
 			continue
 		}
 		if g.Mode == MODE_WAVES && shooter.IsBot && a.IsBot {
