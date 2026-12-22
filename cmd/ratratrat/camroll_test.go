@@ -38,9 +38,10 @@ func TestUpdateCamRoll(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		updateCamRoll(p, dt)
 	}
-	// model roll is negative, so the camera leans positive (away from wall)
-	if camRoll <= 0 {
-		t.Errorf("camera did not lean away from the wall: camRoll=%v (wall roll %v)", camRoll, p.WallRoll)
+	// the lean follows the model's roll direction (inverted from the first
+	// version, per request): negative wall roll -> negative camera roll
+	if camRoll >= 0 {
+		t.Errorf("camera lean sign wrong: camRoll=%v (wall roll %v)", camRoll, p.WallRoll)
 	}
 	if math.Abs(camRoll) > 0.6 {
 		t.Errorf("camera lean too extreme: %v", camRoll)

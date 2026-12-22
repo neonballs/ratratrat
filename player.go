@@ -422,7 +422,7 @@ const (
 	WALLRUN_GRAVITY = 0.10 // fraction of gravity while wall running
 	WALLRUN_ACCEL   = 20.0 // speed gained per second along the wall
 	WALLRUN_MAXSPD  = 14.0 // cap along the wall
-	WALLRUN_BOOST   = 1.15 // speed multiplier applied when you attach
+	WALLRUN_BOOST   = 1.25 // speed multiplier applied when you attach
 	WALLRUN_JUMPUP  = 6.6  // upward velocity of a wall jump
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
@@ -572,8 +572,11 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	if hv.Len() > base {
 		base = hv.Len()
 	}
-	if base < WALLRUN_MINSPD {
-		base = WALLRUN_MINSPD
+	// running into a wall has already had its into-wall component eaten by
+	// collision, so the measured speed can be lower than a normal run:
+	// never start a wall run slower than a full run speed
+	if maxSpd > base {
+		base = maxSpd
 	}
 	runSpd := clamp(base*WALLRUN_BOOST, WALLRUN_MINSPD, WALLRUN_MAXSPD)
 	a.WallRun = true

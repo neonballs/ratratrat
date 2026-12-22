@@ -174,14 +174,15 @@ replaces the standard loadout with a list of weapon ids:
   the speed you arrive with is kept (collision would otherwise eat it) and
   boosted x1.15, redirected along the wall; gravity drops to 10% and you
   accelerate along the wall up to 14 u/s.
-- The rat model **rolls 77° so its legs touch the wall**, and your view leans
-  ~17° away from the wall (camera roll, eased in/out).
+- The rat model **rolls 77° so its legs touch the wall**, and your view
+  leans with it (camera roll, eased in/out).
 - **Vertical speed is heavily damped** on the wall: attaching keeps only 15%
   of your vertical speed (capped at 1.2 u/s), and while running it stays
   within ±1.2 u/s — you can't launch up.
 - **Horizontal speed is multiplied along the wall where you're facing**:
   on attach the speed is redirected to the wall tangent closest to your
-  facing direction and boosted (x1.15, cap 14 u/s).
+  facing direction and boosted (x1.25, never starting below your normal run
+  speed — running into a wall used to give a slower base — cap 14 u/s).
 - **Wall jump**: press jump while on the wall to kick off — away from the
   wall, up, keeping your along-wall speed. Look *at* the wall and jump for
   the boosted version.

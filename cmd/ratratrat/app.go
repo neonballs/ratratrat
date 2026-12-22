@@ -914,7 +914,7 @@ func updateCamRoll(p *Actor, dt float64) {
 	if p != nil && p.WallRun {
 		// lean the horizon away from the wall: the wall is on the side the
 		// model rolls toward, so the camera rolls the other way
-		target = -p.WallRoll * 0.22
+		target = p.WallRoll * 0.22
 	}
 	k := 1 - math.Exp(-10*dt)
 	camRoll += (target - camRoll) * k
