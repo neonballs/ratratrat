@@ -3,3 +3,9 @@ node_modules/
 .DS_Store
 build/
 dist/
+
+# build artifacts
+/ratratrat
+/ratratrat.exe
+/ratserver
+/ratserver.exe
