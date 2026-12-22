@@ -575,7 +575,10 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	a.WallRun = true
 	a.WallRunJustStarted = true
 	a.WallNormal = n
-	a.Vel = tg.Mul(runSpd)
+	// only the horizontal part is redirected along the wall: keep the
+	// vertical velocity so a jump onto the wall still rises
+	a.Vel.X = tg.X * runSpd
+	a.Vel.Y = tg.Y * runSpd
 	if a.Vel.Z < 1.2 {
 		a.Vel.Z = 1.2 // small pop so you don't sink on attach
 	}
