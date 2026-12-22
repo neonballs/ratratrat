@@ -98,6 +98,7 @@ type Actor struct {
 	LastWallNormal     Vec3    // normal of the wall we last jumped off
 	WallRunJustStarted bool    // set on the tick a wallrun attaches
 	WallJumpedNow      bool    // set on the tick a wall jump happens (for the event)
+	PreMoveHSpd        float64 // horizontal speed before the last collision pass
 	JumpPress          bool    // jump was pressed this tick (fresh press, for wall jump)
 	SinceHurt          float64 // seconds since last damage (drives regen)
 	RegenAcc           float64 // fractional health accumulator for regen
@@ -387,6 +388,9 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		}
 		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
 	}
+	// remember the horizontal speed before collision so a wall run can
+	// preserve it (collision with the wall would otherwise eat it)
+	a.PreMoveHSpd = math.Hypot(a.Vel.X, a.Vel.Y)
 	// ---- wall running ----
 	wallrunStep(w, a, wishDir, jumpHeld, maxSpd, dt)
 	if a.WallRun {
@@ -417,7 +421,8 @@ const (
 	WALLRUN_MINSPD  = 3.0  // horizontal speed needed to start/keep running
 	WALLRUN_GRAVITY = 0.10 // fraction of gravity while wall running
 	WALLRUN_ACCEL   = 20.0 // speed gained per second along the wall
-	WALLRUN_MAXSPD  = 12.0 // cap along the wall
+	WALLRUN_MAXSPD  = 14.0 // cap along the wall
+	WALLRUN_BOOST   = 1.15 // speed multiplier applied when you attach
 	WALLRUN_JUMPUP  = 6.6  // upward velocity of a wall jump
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
@@ -560,7 +565,13 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 		}
 	}
 	tg = tg.Mul(1 / tsp)
-	runSpd := clamp(tsp, WALLRUN_MINSPD, WALLRUN_MAXSPD)
+	// keep the speed you came in with (collision with the wall ate some of
+	// it) and give it a small boost — wall running should speed you up
+	base := tsp
+	if a.PreMoveHSpd > base {
+		base = a.PreMoveHSpd
+	}
+	runSpd := clamp(base*WALLRUN_BOOST, WALLRUN_MINSPD, WALLRUN_MAXSPD)
 	a.WallRun = true
 	a.WallRunJustStarted = true
 	a.WallNormal = n

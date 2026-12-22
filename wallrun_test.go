@@ -144,3 +144,41 @@ func TestWallRunJumpStraightAtWall(t *testing.T) {
 		t.Errorf("did not redirect along the wall: vel=%v", p.Vel)
 	}
 }
+
+// Wall running must speed the player up, not slow them down: the speed you
+// arrive with is preserved (collision would otherwise eat it) and boosted.
+func TestWallRunSpeedsUp(t *testing.T) {
+	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(4)))
+	p := g.AddPlayerID(1, "P", -1)
+	p.Pos = V3(-38.45, -20, 0.05)
+	p.Yaw = 0.6
+	p.OnGround = true
+	p.Vel = V3(6, 4, 0) // ~7.2 speed, partly into the wall, partly along it
+	dt := 1.0 / 60.0
+	wish := V3(-0.5, 0.86, 0).Norm()
+	start := math.Hypot(p.Vel.X, p.Vel.Y)
+	StepActor(p, g.World, wish, true, dt) // jump at the wall
+	attached := false
+	for i := 0; i < 30; i++ {
+		StepActor(p, g.World, wish, false, dt)
+		if p.WallRun {
+			attached = true
+			break
+		}
+	}
+	if !attached {
+		t.Fatal("did not attach to the wall")
+	}
+	atAttach := math.Hypot(p.Vel.X, p.Vel.Y)
+	if atAttach < start {
+		t.Errorf("wall run slowed the player on attach: %.2f -> %.2f", start, atAttach)
+	}
+	for i := 0; i < 20; i++ {
+		StepActor(p, g.World, wish, false, dt)
+	}
+	after := math.Hypot(p.Vel.X, p.Vel.Y)
+	t.Logf("speed: start %.2f -> attach %.2f -> after 0.33s %.2f", start, atAttach, after)
+	if after <= atAttach {
+		t.Errorf("wall running did not speed up: %.2f -> %.2f", atAttach, after)
+	}
+}

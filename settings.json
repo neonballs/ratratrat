@@ -23,6 +23,7 @@
   "grenade_type": 1,
   "show_fps": false,
   "aa": 0,
+  "gpu_post": true,
   "window": "720",
   "nametags": false,
   "death_color_on": true,
@@ -88,6 +89,5 @@
       "bluebots": 0,
       "noregen": false
     }
-  },
-  "gpu_post": true
+  }
 }

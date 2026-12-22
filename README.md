@@ -171,8 +171,9 @@ replaces the standard loadout with a list of weapon ids:
 ## Wall running (Banana Shooter style)
 
 - Jump at / along a wall while moving (>= 3 u/s) and you **attach** to it:
-  your speed is redirected along the wall, gravity drops to 10% and you
-  accelerate along the wall up to 12 u/s.
+  the speed you arrive with is kept (collision would otherwise eat it) and
+  boosted x1.15, redirected along the wall; gravity drops to 10% and you
+  accelerate along the wall up to 14 u/s.
 - The rat model **rolls 77° so its legs touch the wall**.
 - **Wall jump**: press jump while on the wall to kick off — away from the
   wall, up, keeping your along-wall speed. Look *at* the wall and jump for
