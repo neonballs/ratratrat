@@ -30,11 +30,12 @@ var (
 
 // geometry (shared between input and draw)
 const (
-	setRowY = 170
-	setRowH = 47
+	setRowY = 168 // top of the first row
+	setRowH = 50  // row pitch (rows can never overlap)
 	setCtlX = 470
 	setBtnW = 120
 	setBtnH = 40
+	setBtnY = 2 // button offset inside a row
 	setStep = 46
 )
 
@@ -57,6 +58,10 @@ func openSetup(mode int) {
 		setupBlueBots = p.BlueBots
 		if rr.IsTeamMode(mode) && (setupTeam < 0 || setupTeam > 1) {
 			setupTeam = 0
+		}
+		// older presets predate the per-team counts (both 0): use defaults
+		if setupRedBots <= 0 && setupBlueBots <= 0 {
+			setupRedBots, setupBlueBots = 4, 3
 		}
 		if setupRedBots < 0 {
 			setupRedBots = 4
@@ -141,14 +146,11 @@ func setupHasFrag() bool { return setupMode == rr.MODE_DM }
 func setupRowCount() int {
 	n := 7 // difficulty + flashlight + darkness + fog + class + regen + start
 	if setupHasTeam() {
-		n += 2 // red bots + blue bots
+		n += 3 // your team + red bots + blue bots (replaces the single bot count)
 	} else if setupHasBots() {
 		n++
 	}
 	if setupHasFrag() {
-		n++
-	}
-	if setupHasTeam() {
 		n++
 	}
 	return n
@@ -357,16 +359,16 @@ func drawSetup(screen *ebiten.Image) {
 			color.RGBA{byte(lerp(22, 8, t)), byte(lerp(14, 6, t)), byte(lerp(40, 18, t)), 255})
 	}
 	acc := modeAccent(setupMode)
-	drawTextCenteredShadow(screen, setupTitles[setupMode], SCRW/2, 80, 4, color.RGBA{250, 240, 230, 255})
-	fillRect(screen, SCRW/2-220, 152, 440, 4, acc)
-	drawTextCentered(screen, "SINGLE PLAYER SETUP", SCRW/2, 166, 1.4, color.RGBA{170, 170, 190, 255})
+	drawTextCenteredShadow(screen, setupTitles[setupMode], SCRW/2, 46, 4, color.RGBA{250, 240, 230, 255})
+	fillRect(screen, SCRW/2-220, 118, 440, 4, acc)
+	drawTextCentered(screen, "SINGLE PLAYER SETUP", SCRW/2, 130, 1.4, color.RGBA{170, 170, 190, 255})
 
 	mx, my := ebiten.CursorPosition()
 	for i := 0; i < setupRowCount(); i++ {
 		y := setRowY + i*setRowH
 		switch setupRowKind(i) {
 		case "team":
-			drawText(screen, "YOUR TEAM", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "YOUR TEAM", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"RED", "BLUE"}
 			cols := []color.RGBA{{255, 90, 90, 255}, {110, 150, 255, 255}}
 			for t := 0; t < 2; t++ {
@@ -388,7 +390,6 @@ func drawSetup(screen *ebiten.Image) {
 				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
 				drawTextCentered(screen, names[t], bx+setBtnW/2, y+12, 1.5, tc)
 			}
-			drawText(screen, "BOTS ARE SPLIT BETWEEN TEAMS", 130, y+38, 1.1, color.RGBA{120, 120, 140, 255})
 		case "bots", "redbots", "bluebots":
 			label := "BOT COUNT"
 			val := setupBots
@@ -403,14 +404,14 @@ func drawSetup(screen *ebiten.Image) {
 				val = setupBlueBots
 				col = color.RGBA{150, 190, 255, 255}
 			}
-			drawText(screen, label, 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, label, 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			hoverMinus := hit(mx, my, setCtlX, y, setBtnW, setBtnH)
 			hoverPlus := hit(mx, my, setCtlX+setBtnW+140, y, setBtnW, setBtnH)
 			drawBtn(screen, setCtlX, y, setBtnW, setBtnH, "-", hoverMinus, acc)
 			drawBtn(screen, setCtlX+setBtnW+140, y, setBtnW, setBtnH, "+", hoverPlus, acc)
 			drawTextCenteredShadow(screen, itoa(val), setCtlX+setBtnW+70, y+8, 2.2, col)
 		case "diff":
-			drawText(screen, "BOT DIFFICULTY", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "BOT DIFFICULTY", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			for d := 0; d < 3; d++ {
 				bx := setCtlX + d*(setBtnW+10)
 				active := d == setupDiff
@@ -431,7 +432,7 @@ func drawSetup(screen *ebiten.Image) {
 				drawTextCentered(screen, diffNames[d], bx+setBtnW/2, y+12, 1.5, tc)
 			}
 		case "frag":
-			drawText(screen, "FRAG LIMIT", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "FRAG LIMIT", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			frac := clamp(float64(setupFragLim-5)/45.0, 0, 1)
 			ty := y + 12
 			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
@@ -445,7 +446,7 @@ func drawSetup(screen *ebiten.Image) {
 			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
 			drawText(screen, itoa(setupFragLim), setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
 		case "flash":
-			drawText(screen, "FLASHLIGHT MODE", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "FLASHLIGHT MODE", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"OFF", "ON"}
 			for v := 0; v < 2; v++ {
 				bx := setCtlX + v*(setBtnW+10)
@@ -467,7 +468,7 @@ func drawSetup(screen *ebiten.Image) {
 				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
 			}
 		case "class":
-			drawText(screen, "CLASS MODE", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "CLASS MODE", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"OFF", "ON"}
 			for v := 0; v < 2; v++ {
 				bx := setCtlX + v*(setBtnW+10)
@@ -488,9 +489,8 @@ func drawSetup(screen *ebiten.Image) {
 				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
 				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
 			}
-			drawText(screen, "PICK A CLASS, GET KNIFE + CLASS WEAPON", 130, y+38, 1.0, color.RGBA{120, 120, 140, 255})
 		case "regen":
-			drawText(screen, "HEALTH REGEN", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "HEALTH REGEN", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"ON", "OFF"}
 			for v := 0; v < 2; v++ {
 				bx := setCtlX + v*(setBtnW+10)
@@ -511,9 +511,8 @@ func drawSetup(screen *ebiten.Image) {
 				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
 				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
 			}
-			drawText(screen, "3s AFTER A HIT, THEN 22 HP/S", 130, y+38, 1.0, color.RGBA{120, 120, 140, 255})
 		case "dark":
-			drawText(screen, "DARKNESS", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "DARKNESS", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			frac := clamp(setupDark, 0, 1)
 			ty := y + 12
 			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
@@ -527,7 +526,7 @@ func drawSetup(screen *ebiten.Image) {
 			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
 			drawText(screen, itoa(int(frac*100))+"%", setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
 		case "fog":
-			drawText(screen, "FOG", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			drawText(screen, "FOG", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			frac := clamp(setupFog, 0, 1)
 			ty := y + 12
 			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
