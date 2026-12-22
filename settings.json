@@ -1,24 +1,24 @@
 {
-  "fov": 90,
+  "fov": 130,
   "sensitivity": 1,
   "collar": [
     255,
     200,
     60
   ],
-  "resolution": "medium",
-  "threads": 0,
-  "brightness": 1,
-  "contrast": 1,
-  "saturation": 1,
-  "bloom": 0.25,
+  "resolution": "native",
+  "threads": 12,
+  "brightness": 1.1729166666666666,
+  "contrast": 1.15625,
+  "saturation": 0.5541666666666667,
+  "bloom": 0.34791666666666665,
   "vignette": 0.6,
-  "scanlines": 0.5,
+  "scanlines": 0.2833333333333333,
   "flashlight_strength": 0.85,
-  "zoom_fov": 45,
-  "zoom_speed": 12,
+  "zoom_fov": 65,
+  "zoom_speed": 22.979166666666668,
   "zoom_sens": 0.55,
-  "move_fov": 6,
+  "move_fov": 15.916666666666666,
   "controls": {
     "back": "S",
     "dash": "Shift",
@@ -36,8 +36,8 @@
       "difficulty": 1,
       "fraglim": 15,
       "team": 0,
-      "flashlight": false,
-      "darkness": 0,
+      "flashlight": true,
+      "darkness": 1,
       "fog": 0
     }
   }

@@ -32,9 +32,18 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 	rec := clamp(p.Recoil, 0, 1)
 	rec = rec * rec
 
+	z := clamp(zoomAmount, 0, 1)
+	// zoomed: the gun gets wider (closer to the eye) and pushed further down
+	wScale := 1 + 0.85*z
+
 	cx := float64(SCRW)/2 + math.Sin(g.Time*1.9)*4 // gentle sway
-	tipY := float64(SCRH)*0.5 + 110                // barrel tip, below crosshair
-	botY := float64(SCRH) + 20 + rec*30            // runs off the bottom edge
+	tipY := float64(SCRH)*0.5 + 110 + z*95         // barrel tip, below crosshair
+	botY := float64(SCRH) + 20 + rec*30 + z*120    // runs off the bottom edge
+
+	// trap draws a width-scaled vertical trapezoid centred on cx
+	trap := func(yTop, yBot, wTop, wBot float64, c color.RGBA) {
+		fillTrap(screen, cx, yTop, yBot, wTop*wScale, wBot*wScale, c)
+	}
 
 	metal := color.RGBA{104, 110, 128, 255}
 	metalDark := color.RGBA{54, 58, 72, 255}
@@ -42,27 +51,24 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 
 	switch p.Weapon {
 	case W_RAIL:
-		// simple tapered block with a green core line, like the shotgun
-		fillTrap(screen, cx, tipY, botY, 22, 82, metal)
-		fillTrap(screen, cx, tipY, tipY+70, 8, 22, metalDark)
-		fillTrap(screen, cx, tipY+6, botY-40, 2, 6, color.RGBA{110, 240, 170, 255})
-		fillTrap(screen, cx, botY-34, botY, 56, 104, metalDark)
+		trap(tipY, botY, 22, 82, metal)
+		trap(tipY, tipY+70, 8, 22, metalDark)
+		trap(tipY+6, botY-40, 2, 6, color.RGBA{110, 240, 170, 255})
+		trap(botY-34, botY, 56, 104, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{140, 255, 190, 255})
 
 	case W_SHOTGUN:
-		// simple: one block, two bores
-		fillTrap(screen, cx, tipY, botY, 26, 92, metal)
-		fillTrap(screen, cx, tipY, tipY+70, 10, 26, metalDark)
-		fillRect(screen, int(cx-9), int(tipY-2), 7, 10, color.RGBA{16, 16, 22, 255})
-		fillRect(screen, int(cx+2), int(tipY-2), 7, 10, color.RGBA{16, 16, 22, 255})
-		fillTrap(screen, cx, botY-34, botY, 60, 110, metalDark)
+		trap(tipY, botY, 26, 92, metal)
+		trap(tipY, tipY+70, 10, 26, metalDark)
+		fillRect(screen, int(cx-9*wScale), int(tipY-2), int(7*wScale), 10, color.RGBA{16, 16, 22, 255})
+		fillRect(screen, int(cx+2*wScale), int(tipY-2), int(7*wScale), 10, color.RGBA{16, 16, 22, 255})
+		trap(botY-34, botY, 60, 110, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 210, 120, 255})
 
 	case W_MGUN:
-		// simple: same block, with a thin barrel poking out the top
-		fillTrap(screen, cx, tipY+70, botY, 20, 74, metal)
-		fillTrap(screen, cx, tipY, tipY+70, 4, 16, metalLite)
-		fillTrap(screen, cx, botY-34, botY, 56, 100, metalDark)
+		trap(tipY+70, botY, 20, 74, metal)
+		trap(tipY, tipY+70, 4, 16, metalLite)
+		trap(botY-34, botY, 56, 100, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 235, 150, 255})
 	}
 

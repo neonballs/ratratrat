@@ -171,6 +171,11 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	p := g.Player
 	acc := modeAccent(g.Mode)
 
+	// panels slide out of the way while zoomed (smoothed by zoomAmount)
+	z := clamp(zoomAmount, 0, 1)
+	botOff := int(z * 130)
+	topOff := int(z * 110)
+
 	// first-person viewmodel goes under the HUD panels
 	drawViewModel(g, screen)
 
@@ -230,7 +235,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- bottom-left: health ---
-	bx, by := 20, SCRH-120
+	bx, by := 20, SCRH-120+botOff
 	fillRect(screen, bx, by, 300, 100, colPanel)
 	strokeRect(screen, bx, by, 300, 100, 2, acc)
 	drawText(screen, "HEALTH", bx+14, by+8, 1.5, colDim)
@@ -242,7 +247,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, bx+100, by+46, 184, 18, float64(p.Health)/100.0, hpCol)
 
 	// --- bottom-center: weapon ---
-	wx, wy := SCRW/2-150, SCRH-120
+	wx, wy := SCRW/2-150, SCRH-120+botOff
 	fillRect(screen, wx, wy, 300, 100, colPanel)
 	strokeRect(screen, wx, wy, 300, 100, 2, acc)
 	w := weapons[p.Weapon]
@@ -274,7 +279,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- bottom-right: abilities ---
-	dx, dy := SCRW-320, SCRH-120
+	dx, dy := SCRW-320, SCRH-120+botOff
 	fillRect(screen, dx, dy, 300, 100, colPanel)
 	strokeRect(screen, dx, dy, 300, 100, 2, acc)
 	drawText(screen, "ABILITIES", dx+14, dy+6, 1.4, colDim)
@@ -286,29 +291,30 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, dx+104, dy+74, 180, 12, 1-clamp(p.GrenadeCD/1.1, 0, 1), colGood)
 
 	// --- top-left: mode panel ---
-	fillRect(screen, 20, 20, 300, 84, colPanel)
-	strokeRect(screen, 20, 20, 300, 84, 2, acc)
-	drawText(screen, modeName(g.Mode), 34, 32, 1.5, acc)
+	ty := 20 - topOff
+	fillRect(screen, 20, ty, 300, 84, colPanel)
+	strokeRect(screen, 20, ty, 300, 84, 2, acc)
+	drawText(screen, modeName(g.Mode), 34, ty+12, 1.5, acc)
 	switch g.Mode {
 	case MODE_DM:
-		drawTextShadow(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, 60, 2, colText)
+		drawTextShadow(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, ty+40, 2, colText)
 	case MODE_CTF:
-		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, 58, 2, color.RGBA{255, 100, 100, 255})
-		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, 58, 2, color.RGBA{110, 150, 255, 255})
+		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, ty+38, 2, color.RGBA{255, 100, 100, 255})
+		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, ty+38, 2, color.RGBA{110, 150, 255, 255})
 		if p.Carrying == 2 {
-			drawText(screen, "CARRY BLUE FLAG HOME", 34, 86, 1, colGood)
+			drawText(screen, "CARRY BLUE FLAG HOME", 34, ty+66, 1, colGood)
 		} else if p.Carrying == 1 {
-			drawText(screen, "CARRY RED FLAG HOME", 34, 86, 1, colGood)
+			drawText(screen, "CARRY RED FLAG HOME", 34, ty+66, 1, colGood)
 		}
 	case MODE_WAVES:
-		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, 60, 2, colText)
+		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, ty+40, 2, colText)
 		alive := 0
 		for _, a := range g.Actors {
 			if a.IsBot && a.Alive {
 				alive++
 			}
 		}
-		drawText(screen, "RATS ALIVE "+itoa(alive), 34, 86, 1, colDim)
+		drawText(screen, "RATS ALIVE "+itoa(alive), 34, ty+66, 1, colDim)
 	}
 
 	// --- top-right: scoreboard / kill feed ---
@@ -333,11 +339,12 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		pw := 220
 		ph := 52 + len(rows)*18
 		px := SCRW - pw - 20
-		fillRect(screen, px, 20, pw, ph, colPanel)
-		strokeRect(screen, px, 20, pw, ph, 2, acc)
-		drawText(screen, "SCORE", px+12, 28, 1.2, colDim)
+		sy := 20 - topOff
+		fillRect(screen, px, sy, pw, ph, colPanel)
+		strokeRect(screen, px, sy, pw, ph, 2, acc)
+		drawText(screen, "SCORE", px+12, sy+8, 1.2, colDim)
 		for i, r := range rows {
-			yy := 46 + i*18
+			yy := sy + 26 + i*18
 			c := colText
 			if r.you {
 				c = colGood
@@ -348,9 +355,9 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// kill feed, below the scoreboard
-	feedY := 232
+	feedY := 232 - topOff
 	if g.Mode == MODE_DM {
-		feedY = 20 + 52 + len(g.Actors)*18 + 12
+		feedY = 20 - topOff + 52 + len(g.Actors)*18 + 12
 	}
 	for _, f := range g.Feed {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)

@@ -47,6 +47,7 @@ func startSoloWith(cfg rr.Config) {
 	gameInst = rr.NewSoloGame(cfg, rng)
 	curFOV = settings.FOV
 	zoomAmount = 0
+	moveFovCur = 0
 	if gameInst.Player != nil {
 		gameInst.Player.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
 	}
@@ -379,8 +380,13 @@ func readInput(p *Actor) rr.Input {
 	return in
 }
 
-// updateFOV smooths the view field of view toward its target: zoom while
-// the right mouse button is held, plus a little extra FOV at speed.
+// smoothed speed-FOV contribution (degrees), so backpedal/strafe changes
+// ease in rather than snapping
+var moveFovCur = 0.0
+
+// updateFOV smooths the view field of view: zoom while the right mouse
+// button is held, plus a little FOV that follows your speed along the
+// camera's forward direction (forward widens, backpedalling narrows).
 func updateFOV(p *Actor, zooming bool, dt float64) {
 	base := settings.FOV
 	z := settings.ZoomFOV
@@ -390,12 +396,10 @@ func updateFOV(p *Actor, zooming bool, dt float64) {
 	if z > base {
 		z = base
 	}
-	// how far zoomed we are (0 = normal, 1 = fully zoomed)
 	target := 0.0
 	if zooming && p != nil && p.Alive {
 		target = 1
 	}
-	// exponential smoothing so the zoom transition speed is in "per second"
 	k := 1 - math.Exp(-settings.ZoomSpeed*dt)
 	zoomAmount += (target - zoomAmount) * k
 	if zoomAmount < 0.001 {
@@ -405,12 +409,21 @@ func updateFOV(p *Actor, zooming bool, dt float64) {
 		zoomAmount = 1
 	}
 	fov := lerp(base, z, zoomAmount)
-	// speed-based FOV: widen a little while moving fast (not while zoomed)
+
+	// speed-based FOV, signed by velocity projected on the view direction
+	wantMove := 0.0
 	if settings.MoveFOV > 0 && p != nil && zoomAmount < 0.5 {
-		sp := math.Hypot(p.Vel.X, p.Vel.Y)
-		f := clamp(sp/7.4, 0, 1.4)
-		fov += settings.MoveFOV * f * (1 - zoomAmount*2)
+		cy, sy := math.Cos(p.Yaw), math.Sin(p.Yaw)
+		along := p.Vel.X*cy + p.Vel.Y*sy // + forward, - backpedal
+		along = clamp(along/7.4, -1, 1.4)
+		wantMove = settings.MoveFOV * along
 	}
+	// smooth the move-FOV contribution toward its target
+	moveFovCur += (wantMove - moveFovCur) * k
+	if math.Abs(moveFovCur) < 0.01 {
+		moveFovCur = 0
+	}
+	fov += moveFovCur * (1 - zoomAmount*2)
 	curFOV = fov
 }
 
