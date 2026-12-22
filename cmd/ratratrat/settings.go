@@ -31,6 +31,7 @@ type Settings struct {
 	GrenadeType        int     `json:"grenade_type"`        // 0 frag, 1 sticky, 2 molotov
 	ShowFPS            bool    `json:"show_fps"`            // draw an FPS counter
 	AA                 int     `json:"aa"`                  // 0 off, 1 light, 2 strong
+	GPUPost            bool    `json:"gpu_post"`            // post-processing on the GPU (Kage shader)
 	WindowSize         string  `json:"window"`              // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
@@ -99,6 +100,7 @@ func defaultSettings() Settings {
 		GrenadeType:        0,
 		ShowFPS:            false,
 		AA:                 1,
+		GPUPost:            true,
 		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
@@ -451,6 +453,10 @@ func loadSettings() {
 
 	if !decodeField(raw, "smooth_textures", &s.SmoothTextures) {
 		s.SmoothTextures = d.SmoothTextures
+		changed = true
+	}
+	if !decodeField(raw, "gpu_post", &s.GPUPost) {
+		s.GPUPost = d.GPUPost
 		changed = true
 	}
 	if !decodeField(raw, "aa", &s.AA) || s.AA < 0 || s.AA > 2 {

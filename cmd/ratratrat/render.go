@@ -614,12 +614,7 @@ func postProcess() {
 			fb[o+2] = byte(b)
 		}
 	})
-	if len(orbLights) > 0 {
-		applyOrbLights()
-	}
-	if flashlightOn {
-		applyFlashlight(settings.FlashlightStrength)
-	}
+	postLighting()
 	if settings.AA > 0 {
 		applyAA(settings.AA)
 	}
@@ -632,6 +627,18 @@ func postProcess() {
 	}
 	if settings.Fisheye > 0.01 {
 		applyFisheye(settings.Fisheye)
+	}
+}
+
+// postLighting applies the software lighting passes (dynamic orb lights and
+// the flashlight). They stay on the CPU because they need the depth buffer
+// and the lit-colour buffer; the GPU shader runs after this.
+func postLighting() {
+	if len(orbLights) > 0 {
+		applyOrbLights()
+	}
+	if flashlightOn {
+		applyFlashlight(settings.FlashlightStrength)
 	}
 }
 

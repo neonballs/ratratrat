@@ -185,6 +185,14 @@ func videoRows() []setRow {
 				return 0
 			},
 			setIdx: func(i int) { settings.SmoothTextures = i == 1 }},
+		{kind: rowButtons, label: "POST-PROCESSING", buttons: []string{"CPU", "GPU"},
+			getIdx: func() int {
+				if settings.GPUPost {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.GPUPost = i == 1 }},
 		{kind: rowButtons, label: "ANTI-ALIASING", buttons: []string{"OFF", "LOW", "HIGH"},
 			getIdx: func() int { return settings.AA },
 			setIdx: func(i int) { settings.AA = i }},

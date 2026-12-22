@@ -88,5 +88,6 @@
       "bluebots": 0,
       "noregen": false
     }
-  }
+  },
+  "gpu_post": true
 }

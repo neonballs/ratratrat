@@ -755,11 +755,18 @@ func (a *App) Draw(screen *ebiten.Image) {
 	}
 	g := gameInst
 	renderGame(g)
-	postProcess()
-	screenImg.WritePixels(fb)
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(float64(SCRW)/float64(SW), float64(SCRH)/float64(SH))
-	screen.DrawImage(screenImg, op)
+	if sh := gpuPostShader(); sh != nil {
+		// GPU path: software lighting only, then the shader does the rest
+		postLighting()
+		screenImg.WritePixels(fb)
+		drawPostGPU(screen, sh)
+	} else {
+		postProcess()
+		screenImg.WritePixels(fb)
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Scale(float64(SCRW)/float64(SW), float64(SCRH)/float64(SH))
+		screen.DrawImage(screenImg, op)
+	}
 	drawHUD(g, screen)
 	drawOverlays(screen)
 	if settingsOpen {
