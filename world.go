@@ -19,6 +19,7 @@ type Box struct {
 	Min, Max Vec3
 	Tex      int
 	NoClip   bool // decorative (flags etc) — not solid
+	NoShadow bool // not a light blocker (ceiling cage: keeps the sun)
 
 	// Baked light grids, one per face: (LNX+1) x (LNY+1) samples of the
 	// light level (0..1), combining ambient, sun shadowing and hemisphere
@@ -63,7 +64,7 @@ func (w *World) rayWorldExcept(o, d Vec3, maxT float64, skip int) (float64, bool
 	best := maxT
 	hit := false
 	for i := range w.Boxes {
-		if i == skip || w.Boxes[i].NoClip {
+		if i == skip || w.Boxes[i].NoClip || w.Boxes[i].NoShadow {
 			continue
 		}
 		t, _, ok := rayBox(o, d, w.Boxes[i], best)
@@ -197,6 +198,10 @@ func (w *World) room(x0, y0, x1, y1, h float64, floorTex, wallTex int) {
 	w.add(x1-1, y0, 0, x1, y1, h, wallTex)
 	w.add(x0, y0, 0, x1, y0+1, h, wallTex)
 	w.add(x0, y1-1, 0, x1, y1, h, wallTex)
+	// ceiling cage: keeps you inside the arena (no flying out the top).
+	// NoShadow so the baked sun lighting on the floor below is unchanged.
+	w.add(x0, y0, h, x1, y1, h+1, wallTex)
+	w.Boxes[len(w.Boxes)-1].NoShadow = true
 }
 
 // stairs builds a staircase going in +X from (x,y,z).

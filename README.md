@@ -216,6 +216,10 @@ mid-game class key).
 
 Bots pick a class on every spawn and fight at a distance suited to it.
 
+All three maps are enclosed by a ceiling cage, so you cannot fly out the
+top (the ceiling is flagged NoShadow so the baked sun lighting below is
+unchanged).
+
 ## Modes
 
 - 1 DEATHMATCH (arena map)
