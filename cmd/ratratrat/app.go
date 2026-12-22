@@ -409,7 +409,7 @@ func readInput(p *Actor) rr.Input {
 	in.WishX, in.WishY = wx, wy
 	in.Jump = keyHeld(&settings, "jump")
 	in.Dash = keyHeld(&settings, "dash")
-	in.Slide = inpututil.IsKeyJustPressed(bindKey(&settings, "slide"))
+	in.Slide = keyHeld(&settings, "slide")
 	in.Grenade = keyHeld(&settings, "grenade")
 	in.Flashlight = inpututil.IsKeyJustPressed(bindKey(&settings, "flashlight"))
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
@@ -636,6 +636,11 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			if p != nil && e.Actor == p.ID {
 				addViewShake(0.06)
 			}
+		case "slam":
+			if p != nil && e.Actor == p.ID {
+				addViewShake(1.0)
+			}
+			playSFX("land", 0.9)
 		case "knife":
 			playSFX("knife", vol*0.7)
 			if p != nil && e.Actor == p.ID {

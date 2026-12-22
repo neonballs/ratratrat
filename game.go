@@ -587,6 +587,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.BurstLeft = 0
 	a.MustPick = false
 	a.Sliding = false
+	a.Slamming = false
+	a.SlamLanded = false
 	a.SlideT = 0
 	a.SlideCD = 0
 	a.BodyH = PH
@@ -1084,9 +1086,22 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 		wish = wish.Norm()
 	}
 	if in.Slide {
-		a.startSlide(wish)
+		if a.OnGround {
+			if !a.Sliding {
+				a.startSlide(wish)
+			}
+		} else if !a.Slamming {
+			a.startSlam()
+		}
+	} else {
+		a.ReleaseSlide(g.World)
 	}
 	StepActor(a, g.World, wish, in.Jump, dt)
+	if a.SlamLanded {
+		a.SlamLanded = false
+		g.emit("slam", a.Pos, a.ID)
+		g.impact(a.Pos.Add(V3(0, 0, 0.1)), 18, [3]byte{220, 220, 230})
+	}
 	if in.Dash && a.DashCD <= 0 {
 		f := a.facing()
 		a.Vel = a.Vel.Add(f.Mul(19))

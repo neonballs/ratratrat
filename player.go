@@ -97,7 +97,9 @@ type Actor struct {
 
 	// slide (crouch-dash): squashes the body to a pancake and cuts friction
 	Sliding   bool
-	SlideT    float64 // seconds of slide left
+	Slamming  bool    // driving down from an air slam
+	SlamLanded bool   // set on the frame a slam lands (read by the game)
+	SlideT    float64 // (legacy) unused
 	SlideCD   float64 // cooldown before sliding again
 	BodyH     float64 // current body height (PH when standing)
 	BodyR     float64 // current body radius (PR when standing)
@@ -238,39 +240,46 @@ func friction(v *Vec3, dt float64) {
 // ---- slide (crouch-dash) ----
 
 const (
-	SLIDE_TIME     = 0.62 // how long a slide lasts
+	SLIDE_TIME     = 0.62 // (legacy) unused now that sliding is hold-to-slide
 	SLIDE_COOLDOWN = 0.85 // before you can slide again
 	SLIDE_HEIGHT   = 0.58 // squashed body height (pancake with thickness)
 	SLIDE_RADIUS   = 0.56 // wider while flattened
 	SLIDE_FRICTION = 0.10 // fraction of normal ground friction while sliding
 	SLIDE_BOOST    = 1.45 // speed multiplier applied at the start of a slide
 	SLIDE_MIN_SPD  = 2.2  // slide ends when you slow below this
+	SLAM_SPEED     = 34.0 // downward speed of an air slam
 )
 
 // startSlide begins a slide if the actor is on the ground and moving.
+// startSlide begins a ground slide if the actor is on the ground and moving.
 func (a *Actor) startSlide(dir Vec3) bool {
-	if a.Sliding || a.SlideCD > 0 || !a.OnGround {
+	if a.Sliding || a.SlideCD > 0 || !a.OnGround || a.Slamming {
 		return false
 	}
 	sp := math.Hypot(a.Vel.X, a.Vel.Y)
-	if sp < 2.2 {
+	if sp < SLIDE_MIN_SPD {
 		return false
 	}
 	a.Sliding = true
-	a.SlideT = SLIDE_TIME
 	a.BodyH = SLIDE_HEIGHT
 	a.BodyR = SLIDE_RADIUS
 	d := dir
 	if d.Len() < 0.1 {
-		if sp > 0.01 {
-			d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
-		} else {
-			return true
-		}
+		d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
 	}
 	d = d.Norm()
 	a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
 	a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
+	return true
+}
+
+// startSlam drives the actor down hard when slide is pressed in the air.
+func (a *Actor) startSlam() bool {
+	if a.OnGround || a.Slamming || a.SlideCD > 0 {
+		return false
+	}
+	a.Slamming = true
+	a.Vel.Z = -SLAM_SPEED
 	return true
 }
 
@@ -312,11 +321,8 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.SlideCD > 0 {
 		a.SlideCD -= dt
 	}
-	if a.Sliding {
-		a.SlideT -= dt
-		if a.SlideT <= 0 || math.Hypot(a.Vel.X, a.Vel.Y) < SLIDE_MIN_SPD {
-			a.stopSlide(w)
-		}
+	if a.Sliding && math.Hypot(a.Vel.X, a.Vel.Y) < SLIDE_MIN_SPD {
+		a.stopSlide(w)
 	}
 	if a.OnGround {
 		fdt := dt
@@ -342,6 +348,19 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	}
 	a.Vel.Z -= GRAV * dt
 	a.moveBody(w, dt)
+	if a.Slamming && a.OnGround {
+		// landed hard
+		a.Slamming = false
+		a.SlideCD = SLIDE_COOLDOWN * 0.5
+		a.SlamLanded = true
+	}
+}
+
+// ReleaseSlide ends a slide (called when the slide key is released).
+func (a *Actor) ReleaseSlide(w *World) {
+	if a.Sliding {
+		a.stopSlide(w)
+	}
 }
 
 func (a *Actor) addVelocity(d Vec3) {

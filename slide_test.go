@@ -38,12 +38,10 @@ func TestSlideSquashesAndSlides(t *testing.T) {
 	if mid < start*0.5 {
 		t.Errorf("friction while sliding too high: %.2f -> %.2f", start, mid)
 	}
-	// and it ends by itself, restoring the standing body
-	for i := 0; i < 60; i++ {
-		StepActor(p, g.World, V3(1, 0, 0), false, dt)
-	}
+	// releasing the slide restores the standing body and sets the cooldown
+	p.ReleaseSlide(g.World)
 	if p.Sliding {
-		t.Error("slide never ended")
+		t.Error("slide did not end on release")
 	}
 	if p.BodyH != PH || p.BodyR != PR {
 		t.Errorf("body not restored: h=%v r=%v", p.BodyH, p.BodyR)

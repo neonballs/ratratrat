@@ -261,6 +261,10 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && edist < 20 && g.Rng.Float64() < sk.DashProb*3 {
 		b.startSlide(wish)
 	}
+	// bots hold a slide for a bit, then let go (hold-to-slide is player-driven)
+	if b.Sliding && g.Rng.Float64() < 0.04 {
+		b.ReleaseSlide(g.World)
+	}
 
 	// dash: burst toward the target when engaged, or to close distance
 	if b.DashCD <= 0 && ((sees && edist > 8 && g.Rng.Float64() < sk.DashProb*4) ||

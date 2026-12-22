@@ -159,8 +159,10 @@ faint glow at your position.
 - RIGHT CLICK zoom — hold to zoom in (see the Zoom settings)
 - F jump orb — lobs a ball that detonates on impact and launches you away
   from it (no damage, stronger when close)
-- C slide — squashes you into a pancake: low ground friction, a speed kick,
-  a shorter/wider hitbox and a lower camera for ~0.6s (0.85s cooldown)
+- C slide (hold) — while held on the ground you slide: low ground friction,
+  a speed kick, a squashed pancake hitbox and a lower camera. Let go and you
+  stand straight back up. Press C in mid-air to slam straight down — hard
+  landing with a big screen shake. (0.85s cooldown after a slide)
 - the knife reaches 3.8 units and sweeps a small cone (a swing, not a ray)
 - T flashlight toggle (only while flashlight mode is on)
 - G frag grenade — bounces off walls/floors, explodes after ~2s,
