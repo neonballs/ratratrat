@@ -189,13 +189,14 @@ func resDims(name string) (int, int) {
 
 var resNames = []string{"low", "medium", "high", "native"}
 
+// resIndex returns the index of a resolution name, or -1 if unknown.
 func resIndex(name string) int {
 	for i, n := range resNames {
 		if n == name {
 			return i
 		}
 	}
-	return 1
+	return -1
 }
 
 var (
@@ -215,32 +216,232 @@ func settingsFile() string {
 	return filepath.Join(dir, "ratratrat", "settings.json")
 }
 
+// decodeField unmarshals one JSON field into dst; false if missing or bad.
+func decodeField(raw map[string]json.RawMessage, key string, dst any) bool {
+	b, ok := raw[key]
+	if !ok {
+		return false
+	}
+	return json.Unmarshal(b, dst) == nil
+}
+
+// sanitizeSettings repairs any out-of-range or invalid value, resetting it
+// to the default. It reports whether anything had to be changed.
+func sanitizeSettings(s *Settings, def Settings) bool {
+	changed := false
+	fix := func(cond bool, apply func()) {
+		if cond {
+			apply()
+			changed = true
+		}
+	}
+	fix(s.FOV < 60 || s.FOV > 130, func() { s.FOV = def.FOV })
+	fix(s.Sensitivity < 0.05 || s.Sensitivity > 10, func() { s.Sensitivity = def.Sensitivity })
+	for i := 0; i < 3; i++ {
+		fix(s.Collar[i] < 0 || s.Collar[i] > 255, func() { s.Collar = def.Collar })
+		fix(s.DeathColor[i] < 0 || s.DeathColor[i] > 255, func() { s.DeathColor = def.DeathColor })
+	}
+	fix(resIndex(s.Resolution) < 0 || s.Resolution == "", func() { s.Resolution = def.Resolution })
+	fix(s.Threads < 0 || s.Threads > 16, func() { s.Threads = def.Threads })
+	fix(s.Brightness < 0.5 || s.Brightness > 1.5, func() { s.Brightness = def.Brightness })
+	fix(s.Contrast < 0.5 || s.Contrast > 1.5, func() { s.Contrast = def.Contrast })
+	fix(s.Saturation < 0 || s.Saturation > 2, func() { s.Saturation = def.Saturation })
+	fix(s.Bloom < 0 || s.Bloom > 1, func() { s.Bloom = def.Bloom })
+	fix(s.Vignette < 0 || s.Vignette > 1, func() { s.Vignette = def.Vignette })
+	fix(s.Scanlines < 0 || s.Scanlines > 1, func() { s.Scanlines = def.Scanlines })
+	fix(s.FlashlightStrength < 0 || s.FlashlightStrength > 1, func() { s.FlashlightStrength = def.FlashlightStrength })
+	fix(s.Fisheye < 0 || s.Fisheye > 1, func() { s.Fisheye = def.Fisheye })
+	fix(s.DeathColorStrength < 0.05 || s.DeathColorStrength > 2, func() { s.DeathColorStrength = def.DeathColorStrength })
+	fix(s.ZoomFOV < 15 || s.ZoomFOV > 90, func() { s.ZoomFOV = def.ZoomFOV })
+	fix(s.ZoomSpeed < 2 || s.ZoomSpeed > 40, func() { s.ZoomSpeed = def.ZoomSpeed })
+	fix(s.ZoomSens < 0.1 || s.ZoomSens > 1.5, func() { s.ZoomSens = def.ZoomSens })
+	fix(s.MoveFOV < 0 || s.MoveFOV > 20, func() { s.MoveFOV = def.MoveFOV })
+
+	// controls: every action must exist and name a real key
+	defC := defaultControls()
+	if s.Controls == nil {
+		s.Controls = defC
+		changed = true
+	}
+	for action, dk := range defC {
+		name, ok := s.Controls[action]
+		if !ok || name == "" {
+			s.Controls[action] = dk
+			changed = true
+			continue
+		}
+		if _, valid := keyNameToCode[name]; !valid {
+			s.Controls[action] = dk
+			changed = true
+		}
+	}
+	// drop unknown actions
+	for action := range s.Controls {
+		if _, known := defC[action]; !known {
+			delete(s.Controls, action)
+			changed = true
+		}
+	}
+
+	// presets: repair each stored preset
+	if s.Presets == nil {
+		s.Presets = map[string]SoloPreset{}
+		changed = true
+	}
+	for k, p := range s.Presets {
+		if k != "dm" && k != "ctf" && k != "waves" {
+			delete(s.Presets, k)
+			changed = true
+			continue
+		}
+		bad := false
+		if p.Bots < 0 || p.Bots > 15 {
+			p.Bots = 7
+			bad = true
+		}
+		if p.Difficulty < 0 || p.Difficulty > 2 {
+			p.Difficulty = 1
+			bad = true
+		}
+		if p.FragLim < 1 || p.FragLim > 200 {
+			p.FragLim = 15
+			bad = true
+		}
+		if p.Team < -1 || p.Team > 1 {
+			p.Team = 0
+			bad = true
+		}
+		if p.Darkness < 0 || p.Darkness > 1 {
+			p.Darkness = 0
+			bad = true
+		}
+		if p.Fog < 0 || p.Fog > 1 {
+			p.Fog = 0
+			bad = true
+		}
+		if bad {
+			s.Presets[k] = p
+			changed = true
+		}
+	}
+	return changed
+}
+
 func loadSettings() {
-	settingsPath = settingsFile()
+	if settingsPath == "" {
+		settingsPath = settingsFile()
+	}
+	def := defaultSettings()
 	data, err := os.ReadFile(settingsPath)
 	if err != nil {
-		settings = defaultSettings()
+		settings = def
 		saveSettings()
 		return
 	}
-	s := defaultSettings()
-	if err := json.Unmarshal(data, &s); err != nil {
-		settings = defaultSettings()
+	// parse into a raw field map so one corrupt field cannot wipe the file
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		// the whole file is not valid JSON: start clean
+		settings = def
+		saveSettings()
 		return
 	}
-	// fill in any missing control bindings
-	if s.Controls == nil {
-		s.Controls = defaultControls()
-	}
-	if s.Presets == nil {
-		s.Presets = map[string]SoloPreset{}
-	}
-	for k, v := range defaultControls() {
-		if _, ok := s.Controls[k]; !ok {
-			s.Controls[k] = v
+
+	s := def
+	changed := false
+
+	// numbers and strings: keep the default when the field is missing or bad
+	field := func(key string, dst any, valid func() bool) {
+		if !decodeField(raw, key, dst) {
+			changed = true
+			return
+		}
+		if !valid() {
+			changed = true
 		}
 	}
+
+	// capture the defaults for the per-field fallback
+	d := def
+	field("fov", &s.FOV, func() bool { return s.FOV >= 60 && s.FOV <= 130 })
+	if s.FOV < 60 || s.FOV > 130 {
+		s.FOV = d.FOV
+	}
+	field("sensitivity", &s.Sensitivity, func() bool { return s.Sensitivity >= 0.05 && s.Sensitivity <= 10 })
+	if s.Sensitivity < 0.05 || s.Sensitivity > 10 {
+		s.Sensitivity = d.Sensitivity
+	}
+	field("collar", &s.Collar, func() bool { return true })
+	for i := 0; i < 3; i++ {
+		if s.Collar[i] < 0 || s.Collar[i] > 255 {
+			s.Collar = d.Collar
+			changed = true
+		}
+	}
+	field("resolution", &s.Resolution, func() bool { return resIndex(s.Resolution) >= 0 && s.Resolution != "" })
+	if resIndex(s.Resolution) < 0 || s.Resolution == "" {
+		s.Resolution = d.Resolution
+	}
+	field("threads", &s.Threads, func() bool { return s.Threads >= 0 && s.Threads <= 16 })
+	if s.Threads < 0 || s.Threads > 16 {
+		s.Threads = d.Threads
+	}
+	num := func(key string, dst *float64, lo, hi, defv float64) {
+		if !decodeField(raw, key, dst) {
+			*dst = defv
+			changed = true
+			return
+		}
+		if *dst < lo || *dst > hi {
+			*dst = defv
+			changed = true
+		}
+	}
+	num("brightness", &s.Brightness, 0.5, 1.5, d.Brightness)
+	num("contrast", &s.Contrast, 0.5, 1.5, d.Contrast)
+	num("saturation", &s.Saturation, 0, 2, d.Saturation)
+	num("bloom", &s.Bloom, 0, 1, d.Bloom)
+	num("vignette", &s.Vignette, 0, 1, d.Vignette)
+	num("scanlines", &s.Scanlines, 0, 1, d.Scanlines)
+	num("flashlight_strength", &s.FlashlightStrength, 0, 1, d.FlashlightStrength)
+	num("fisheye", &s.Fisheye, 0, 1, d.Fisheye)
+	num("death_color_strength", &s.DeathColorStrength, 0.05, 2, d.DeathColorStrength)
+	num("zoom_fov", &s.ZoomFOV, 15, 90, d.ZoomFOV)
+	num("zoom_speed", &s.ZoomSpeed, 2, 40, d.ZoomSpeed)
+	num("zoom_sens", &s.ZoomSens, 0.1, 1.5, d.ZoomSens)
+	num("move_fov", &s.MoveFOV, 0, 20, d.MoveFOV)
+
+	if !decodeField(raw, "death_color_on", &s.DeathColorOn) {
+		s.DeathColorOn = d.DeathColorOn
+		changed = true
+	}
+	if !decodeField(raw, "death_color", &s.DeathColor) {
+		s.DeathColor = d.DeathColor
+		changed = true
+	}
+	for i := 0; i < 3; i++ {
+		if s.DeathColor[i] < 0 || s.DeathColor[i] > 255 {
+			s.DeathColor = d.DeathColor
+			changed = true
+		}
+	}
+	if !decodeField(raw, "controls", &s.Controls) {
+		s.Controls = defaultControls()
+		changed = true
+	}
+	if !decodeField(raw, "presets", &s.Presets) {
+		s.Presets = map[string]SoloPreset{}
+		changed = true
+	}
+
+	// fill in missing/invalid keys, presets and anything out of range
+	if sanitizeSettings(&s, def) {
+		changed = true
+	}
 	settings = s
+	if changed {
+		saveSettings()
+	}
 }
 
 func saveSettings() {

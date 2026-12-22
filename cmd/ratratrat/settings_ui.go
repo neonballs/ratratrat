@@ -139,7 +139,13 @@ func gameRows() []setRow {
 func videoRows() []setRow {
 	return []setRow{
 		{kind: rowButtons, buttons: resNames,
-			getIdx: func() int { return resIndex(settings.Resolution) },
+			getIdx: func() int {
+				i := resIndex(settings.Resolution)
+				if i < 0 {
+					return 1
+				}
+				return i
+			},
 			setIdx: func(i int) { settings.Resolution = resNames[i]; applyResolution() }},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "BRIGHTNESS", lo: 0.5, hi: 1.5,

@@ -80,6 +80,11 @@ Press `S` in the main menu for the settings screen (three tabs):
 Everything is stored in `settings.json`. The client reads `./settings.json` if
 present, otherwise `~/.config/ratratrat/settings.json`, and saves changes there.
 
+Loading is field-by-field and forgiving: a missing field, a field of the wrong
+type, an out-of-range value, an unknown control binding, a bad preset or a
+corrupt file each fall back to that field's default (not the whole file), and
+the repaired settings are written back immediately.
+
 ## Skins
 
 Every rat has a body colour (skin) and a collar band (drawn in its exact
