@@ -27,6 +27,7 @@ var (
 	menuStatus   = ""
 	menuStatusT  = 0.0
 	connectTries = 0
+	paused       = false
 )
 
 func menuSetStatus(s string) {
@@ -37,6 +38,7 @@ func menuSetStatus(s string) {
 type App struct{}
 
 func startOffline(mode int) {
+	paused = false
 	if netClient != nil {
 		netClient.Close()
 		netClient = nil
@@ -70,6 +72,7 @@ func startNet() {
 }
 
 func backToMenu() {
+	paused = false
 	modeMenu = true
 	ebiten.SetCursorMode(ebiten.CursorModeVisible)
 	if netClient != nil {
@@ -209,12 +212,61 @@ func (a *App) Update() error {
 		return nil
 	}
 	g := gameInst
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		if ebiten.CursorMode() == ebiten.CursorModeCaptured {
-			ebiten.SetCursorMode(ebiten.CursorModeVisible)
-		} else {
+
+	// settings overlay in game (pauses offline play while open)
+	if settingsOpen {
+		updateSettingsInput()
+		if !settingsOpen {
+			// closed: resume capture unless we are still in the pause menu
+			if !paused && ebiten.CursorMode() != ebiten.CursorModeCaptured {
+				ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+				mouseInit = false
+			}
+		}
+		return nil
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.Key5) {
+		openGameSettings()
+		return nil
+	}
+
+	// pause menu (offline only; online games cannot be paused)
+	if paused {
+		pauseClick()
+		if !paused || settingsOpen {
+			return nil
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+			paused = false
 			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 			mouseInit = false
+			return nil
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+			paused = false
+			startOffline(g.Mode)
+			return nil
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+			paused = false
+			backToMenu()
+			return nil
+		}
+		return nil
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if netMode {
+			if ebiten.CursorMode() == ebiten.CursorModeCaptured {
+				ebiten.SetCursorMode(ebiten.CursorModeVisible)
+			} else {
+				ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+				mouseInit = false
+			}
+		} else {
+			paused = true
+			ebiten.SetCursorMode(ebiten.CursorModeVisible)
 		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
@@ -235,6 +287,18 @@ func (a *App) Update() error {
 		updateOffline(g, dt)
 	}
 	return nil
+}
+
+// openGameSettings shows the settings screen over the running game.
+// Offline play pauses while it is open.
+func openGameSettings() {
+	settingsOpen = true
+	settingsTab = tabGame
+	settingsDirty = false
+	if !netMode {
+		paused = true
+	}
+	ebiten.SetCursorMode(ebiten.CursorModeVisible)
 }
 
 // readInput builds one tick of input from keyboard + mouse.
@@ -421,6 +485,94 @@ func (a *App) Draw(screen *ebiten.Image) {
 	screen.DrawImage(screenImg, op)
 	drawHUD(g, screen)
 	drawOverlays(screen)
+	if settingsOpen {
+		drawSettings(screen)
+		return
+	}
+	if paused {
+		drawPause(screen)
+	}
+}
+
+// drawPause dims the frozen game and shows the pause menu.
+func drawPause(screen *ebiten.Image) {
+	initUI()
+	fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{6, 5, 12, 190})
+	drawTextCenteredShadow(screen, "PAUSED", SCRW/2, 210, 5, color.RGBA{250, 240, 230, 255})
+	fillRect(screen, SCRW/2-200, 300, 400, 3, color.RGBA{255, 120, 60, 255})
+
+	px, py, pw, ph := SCRW/2-220, 340, 440, 230
+	fillRect(screen, px, py, pw, ph, color.RGBA{14, 14, 24, 240})
+	strokeRect(screen, px, py, pw, ph, 2, color.RGBA{90, 90, 120, 255})
+
+	type item struct {
+		key   string
+		label string
+		accent color.RGBA
+	}
+	items := []item{
+		{"ESC", "RESUME", color.RGBA{120, 230, 150, 255}},
+		{"5", "SETTINGS", color.RGBA{255, 180, 90, 255}},
+		{"R", "RESTART", color.RGBA{170, 200, 255, 255}},
+		{"M", "QUIT TO MENU", color.RGBA{240, 120, 110, 255}},
+	}
+	mx, my := ebiten.CursorPosition()
+	hoverIdx := -1
+	for i := range items {
+		iy := py + 24 + i*48
+		if mx >= px+20 && mx < px+pw-20 && my >= iy && my < iy+40 {
+			hoverIdx = i
+		}
+	}
+	for i, it := range items {
+		iy := py + 24 + i*48
+		bg := color.RGBA{22, 22, 36, 240}
+		bd := color.RGBA{70, 70, 96, 255}
+		if i == hoverIdx {
+			bg = color.RGBA{40, 36, 60, 240}
+			bd = it.accent
+		}
+		fillRect(screen, px+20, iy, pw-40, 40, bg)
+		strokeRect(screen, px+20, iy, pw-40, 40, 2, bd)
+		// key badge
+		fillRect(screen, px+30, iy+6, 64, 28, color.RGBA{10, 10, 18, 240})
+		strokeRect(screen, px+30, iy+6, 64, 28, 1, it.accent)
+		drawTextCentered(screen, it.key, px+62, iy+12, 1.5, it.accent)
+		drawText(screen, it.label, px+112, iy+12, 1.8, color.RGBA{230, 230, 245, 255})
+	}
+	drawTextCentered(screen, "GAME PAUSED — OFFLINE ONLY", SCRW/2, 600, 1.3, color.RGBA{120, 120, 140, 255})
+}
+
+// pauseClick handles mouse clicks on the pause menu items (called from Update).
+func pauseClick() {
+	if !paused || settingsOpen {
+		return
+	}
+	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		return
+	}
+	mx, my := ebiten.CursorPosition()
+	px, py, pw := SCRW/2-220, 340, 440
+	labels := []int{0, 1, 2, 3}
+	for i := range labels {
+		iy := py + 24 + i*48
+		if mx >= px+20 && mx < px+pw-20 && my >= iy && my < iy+40 {
+			switch i {
+			case 0: // resume
+				paused = false
+				ebiten.SetCursorMode(ebiten.CursorModeCaptured)
+				mouseInit = false
+			case 1: // settings
+				openGameSettings()
+			case 2: // restart
+				paused = false
+				startOffline(gameInst.Mode)
+			case 3: // quit
+				paused = false
+				backToMenu()
+			}
+		}
+	}
 }
 
 // renderGame draws the world into the software framebuffer.

@@ -89,6 +89,8 @@ The collar is always the player's chosen collar colour, in every mode.
   damage falls off with distance and the blast knocks actors away
 - 1 / 2 / 3 switch weapon
 - R restart (offline) / leave (online), M menu
+- 5 opens settings at any time (pauses offline play while open)
+- ESC in offline play opens the pause menu (resume / settings / restart / quit)
 
 ## Weapons
 

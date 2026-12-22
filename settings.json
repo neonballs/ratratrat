@@ -1,13 +1,13 @@
 {
   "fov": 90,
-  "sensitivity": 1,
+  "sensitivity": 1.1916666666666667,
   "collar": [
     255,
     200,
     60
   ],
   "resolution": "medium",
-  "brightness": 1.1645833333333333,
+  "brightness": 1.0,
   "contrast": 1,
   "saturation": 1,
   "bloom": 0.25,
