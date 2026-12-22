@@ -770,7 +770,8 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 	if in.Grenade {
 		g.fireGrenade(a)
 	}
-	if in.Flashlight {
+	if in.Flashlight && g.Flashlight {
+		// the torch can only be toggled while flashlight mode is on
 		a.Flashlight = !a.Flashlight
 		g.emit("flashlight", a.Pos, a.ID)
 	}

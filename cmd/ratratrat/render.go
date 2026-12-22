@@ -39,6 +39,12 @@ var fogLUT [1024]float64
 // lightMul scales the baked light level (1 = normal, lower = darker).
 var lightMul = 1.0
 
+// curFOV is the smoothed field of view currently rendered (zoom + move FOV).
+var curFOV = 90.0
+
+// zoomAmount is 0..1: how far into the zoom the view currently is.
+var zoomAmount = 0.0
+
 // lastFocal is the focal length of the camera used for the last frame,
 // needed by the flashlight pass in postProcess.
 var lastFocal = 1.0
@@ -123,12 +129,15 @@ func (c *Camera) Setup() {
 	c.Fwd = Vec3{cy * cp, sy * cp, sp}
 	c.Right = Vec3{sy, -cy, 0}
 	c.Up = c.Right.Cross(c.Fwd)
-	fov := settings.FOV
-	if fov < 60 {
-		fov = 60
+	fov := curFOV
+	if fov < 10 {
+		fov = settings.FOV
 	}
-	if fov > 130 {
-		fov = 130
+	if fov < 10 {
+		fov = 10
+	}
+	if fov > 150 {
+		fov = 150
 	}
 	c.Focal = float64(SW) / 2 / math.Tan(fov*0.5*math.Pi/180)
 }
@@ -483,9 +492,6 @@ func postProcess() {
 			fb[o+2] = byte(b)
 		}
 	})
-	// personal light: you always give off a little light, so nearby geometry
-	// stays readable even in the dark
-	applyPersonalLight(settings.PersonalLight)
 	if flashlightOn {
 		applyFlashlight(settings.FlashlightStrength)
 	}
@@ -497,36 +503,6 @@ func postProcess() {
 
 // flashlightOn is set by the renderer when the local player's torch is lit.
 var flashlightOn bool
-
-// applyPersonalLight lifts pixels close to the camera using the depth buffer,
-// as if the player gives off a faint glow. Strength is 0..1.
-func applyPersonalLight(strength float64) {
-	if strength <= 0.001 {
-		return
-	}
-	const radius = 9.0 // world units
-	parallelFor(func(band, bands int) {
-		y0 := band * SH / bands
-		y1 := (band + 1) * SH / bands
-		for y := y0; y < y1; y++ {
-			for x := 0; x < SW; x++ {
-				idx := y*SW + x
-				d := zbuf[idx]
-				if d > 1e29 || d >= radius {
-					continue
-				}
-				k := strength * 0.34 * (1 - d/radius)
-				if k <= 0.002 {
-					continue
-				}
-				o := idx * 4
-				fb[o] = clampByte(float64(fb[o]) + 255*k)
-				fb[o+1] = clampByte(float64(fb[o+1]) + 240*k)
-				fb[o+2] = clampByte(float64(fb[o+2]) + 220*k)
-			}
-		}
-	})
-}
 
 // applyFlashlight brightens a cone in the centre of the view, using the
 // depth buffer so it only lights what the torch actually reaches.

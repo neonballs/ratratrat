@@ -45,6 +45,8 @@ func startSoloWith(cfg rr.Config) {
 		netClient = nil
 	}
 	gameInst = rr.NewSoloGame(cfg, rng)
+	curFOV = settings.FOV
+	zoomAmount = 0
 	if gameInst.Player != nil {
 		gameInst.Player.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
 	}
@@ -332,7 +334,9 @@ func readInput(p *Actor) rr.Input {
 		dx := float64(cx - lastMX)
 		dy := float64(cy - lastMY)
 		lastMX, lastMY = cx, cy
-		sens := 0.0026 * settings.Sensitivity
+		// sensitivity shrinks while zoomed so the aim stays controllable
+		sensMul := lerp(1, settings.ZoomSens, clamp(zoomAmount, 0, 1))
+		sens := 0.0026 * settings.Sensitivity * sensMul
 		in.Yaw -= dx * sens
 		in.Pitch -= dy * sens
 		in.Pitch = clamp(in.Pitch, -1.5, 1.5)
@@ -361,7 +365,8 @@ func readInput(p *Actor) rr.Input {
 	in.Grenade = keyHeld(&settings, "grenade")
 	in.Flashlight = inpututil.IsKeyJustPressed(bindKey(&settings, "flashlight"))
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
-	in.Orb = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	in.Orb = inpututil.IsKeyJustPressed(bindKey(&settings, "orb"))
+	in.Zoom = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
 		in.Weapon = W_RAIL
 	}
@@ -372,6 +377,41 @@ func readInput(p *Actor) rr.Input {
 		in.Weapon = W_MGUN
 	}
 	return in
+}
+
+// updateFOV smooths the view field of view toward its target: zoom while
+// the right mouse button is held, plus a little extra FOV at speed.
+func updateFOV(p *Actor, zooming bool, dt float64) {
+	base := settings.FOV
+	z := settings.ZoomFOV
+	if z < 15 {
+		z = 15
+	}
+	if z > base {
+		z = base
+	}
+	// how far zoomed we are (0 = normal, 1 = fully zoomed)
+	target := 0.0
+	if zooming && p != nil && p.Alive {
+		target = 1
+	}
+	// exponential smoothing so the zoom transition speed is in "per second"
+	k := 1 - math.Exp(-settings.ZoomSpeed*dt)
+	zoomAmount += (target - zoomAmount) * k
+	if zoomAmount < 0.001 {
+		zoomAmount = 0
+	}
+	if zoomAmount > 0.999 {
+		zoomAmount = 1
+	}
+	fov := lerp(base, z, zoomAmount)
+	// speed-based FOV: widen a little while moving fast (not while zoomed)
+	if settings.MoveFOV > 0 && p != nil && zoomAmount < 0.5 {
+		sp := math.Hypot(p.Vel.X, p.Vel.Y)
+		f := clamp(sp/7.4, 0, 1.4)
+		fov += settings.MoveFOV * f * (1 - zoomAmount*2)
+	}
+	curFOV = fov
 }
 
 // recoilKick is how much the view jumps when each weapon fires (radians).
@@ -402,6 +442,7 @@ func updateOffline(g *Game, dt float64) {
 		coolBefore := p.Cool[p.Weapon]
 		g.StepPlayer(p, in, dt)
 		applyRecoil(p, coolBefore)
+		updateFOV(p, in.Zoom, dt)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)
 		}
@@ -427,6 +468,7 @@ func updateNet(g *Game, dt float64) {
 		coolBefore := p.Cool[p.Weapon]
 		g.StepPlayer(p, in, dt)
 		applyRecoil(p, coolBefore)
+		updateFOV(p, in.Zoom, dt)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)
 		}

@@ -65,8 +65,8 @@ const (
 	tabW      = 200
 	tabH      = 44
 	tabStep   = 220
-	rowStartY = 200
-	rowStep   = 54
+	rowStartY = 202
+	rowStep   = 44
 	sliderX   = 470
 	sliderW   = 480
 	btnW      = 150
@@ -90,6 +90,30 @@ func gameRows() []setRow {
 			disp: fmtF2,
 		}},
 		{kind: rowHeader},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "ZOOM FOV", lo: 15, hi: 90,
+			get:  func() float64 { return settings.ZoomFOV },
+			set:  func(v float64) { settings.ZoomFOV = v },
+			disp: func(v float64) string { return fmt.Sprintf("%.0f deg", v) },
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "ZOOM SPEED", lo: 2, hi: 40,
+			get:  func() float64 { return settings.ZoomSpeed },
+			set:  func(v float64) { settings.ZoomSpeed = v },
+			disp: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "ZOOM SENSITIVITY", lo: 0.1, hi: 1.5,
+			get:  func() float64 { return settings.ZoomSens },
+			set:  func(v float64) { settings.ZoomSens = v },
+			disp: fmtF2,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "MOVE FOV", lo: 0, hi: 20,
+			get:  func() float64 { return settings.MoveFOV },
+			set:  func(v float64) { settings.MoveFOV = v },
+			disp: func(v float64) string { return fmt.Sprintf("+%.0f deg", v) },
+		}},
 		{kind: rowSlider, slider: &sliderDef{
 			label: "COLLAR RED", lo: 0, hi: 255,
 			get:  func() float64 { return float64(settings.Collar[0]) },
@@ -150,12 +174,6 @@ func videoRows() []setRow {
 			label: "SCANLINES", lo: 0.0, hi: 1.0,
 			get: func() float64 { return settings.Scanlines },
 			set: func(v float64) { settings.Scanlines = v },
-			disp: fmtF2,
-		}},
-		{kind: rowSlider, slider: &sliderDef{
-			label: "PERSONAL LIGHT", lo: 0.0, hi: 1.0,
-			get: func() float64 { return settings.PersonalLight },
-			set: func(v float64) { settings.PersonalLight = v },
 			disp: fmtF2,
 		}},
 		{kind: rowSlider, slider: &sliderDef{
@@ -414,7 +432,7 @@ func drawSettings(screen *ebiten.Image) {
 
 	// GAME tab: collar preview
 	if settingsTab == tabGame {
-		px, py := 1010, 330
+		px, py := 1016, 400
 		fillRect(screen, px, py, 150, 150, color.RGBA{20, 20, 32, 240})
 		strokeRect(screen, px, py, 150, 150, 2, color.RGBA{90, 90, 120, 255})
 		drawTextCentered(screen, "COLLAR", px+75, py+10, 1.4, color.RGBA{150, 150, 170, 255})

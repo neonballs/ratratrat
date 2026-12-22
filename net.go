@@ -9,6 +9,7 @@ type Input struct {
 	Weapon       int
 	Grenade      bool
 	Flashlight   bool // toggle request
+	Zoom         bool // zoom held (client-side view effect)
 }
 
 // ActorState is one actor inside a snapshot.

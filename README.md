@@ -68,7 +68,9 @@ N edits your name, A edits the server address, T cycles your team.
 
 Press `S` in the main menu for the settings screen (three tabs):
 
-- **GAME** — field of view (60-130°), mouse sensitivity, collar colour (RGB)
+- **GAME** — field of view (60-130°), mouse sensitivity, zoom FOV, zoom
+  speed (transition), zoom sensitivity, move FOV (widens with speed),
+  collar colour (RGB)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
   brightness, contrast, saturation, bloom, vignette, scanlines
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
@@ -129,9 +131,10 @@ faint glow at your position.
 - SPACE jump (hold to bunnyhop)
 - SHIFT dash (forward, in the direction you're facing)
 - LEFT CLICK fire weapon
-- RIGHT CLICK jump orb — lobs a ball that detonates on impact and
-  launches you away from it (no damage, stronger when close)
-- F flashlight toggle (in flashlight mode / any time)
+- RIGHT CLICK zoom — hold to zoom in (see the Zoom settings)
+- F jump orb — lobs a ball that detonates on impact and launches you away
+  from it (no damage, stronger when close)
+- T flashlight toggle (only while flashlight mode is on)
 - G frag grenade — bounces off walls/floors, explodes after ~2s,
   damage falls off with distance and the blast knocks actors away
 - 1 / 2 / 3 switch weapon

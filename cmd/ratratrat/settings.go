@@ -23,7 +23,11 @@ type Settings struct {
 	Vignette   float64 `json:"vignette"`   // 0..1
 	Scanlines  float64 `json:"scanlines"`  // 0..1
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
-	PersonalLight      float64 `json:"personal_light"`      // 0..1 faint light around the player
+
+	ZoomFOV   float64 `json:"zoom_fov"`   // field of view while zoomed (degrees)
+	ZoomSpeed float64 `json:"zoom_speed"` // zoom in/out transition speed (per second)
+	ZoomSens  float64 `json:"zoom_sens"`  // mouse sensitivity multiplier while zoomed
+	MoveFOV   float64 `json:"move_fov"`   // extra FOV at full sprint speed (degrees)
 
 	Controls map[string]string `json:"controls"` // action -> key name
 
@@ -65,7 +69,10 @@ func defaultSettings() Settings {
 		Vignette:    0.6,
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
-		PersonalLight:      0.55,
+		ZoomFOV:            45,
+		ZoomSpeed:          12,
+		ZoomSens:           0.55,
+		MoveFOV:            6,
 		Controls:    defaultControls(),
 		Presets:     map[string]SoloPreset{},
 	}
@@ -80,12 +87,13 @@ func defaultControls() map[string]string {
 		"jump":    "Space",
 		"dash":    "Shift",
 		"grenade": "G",
-		"flashlight": "F",
+		"orb": "F",
+		"flashlight": "T",
 	}
 }
 
 // action order for the controls tab
-var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "grenade", "flashlight"}
+var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "grenade", "orb", "flashlight"}
 
 func controlLabel(a string) string {
 	switch a {
@@ -103,6 +111,8 @@ func controlLabel(a string) string {
 		return "DASH"
 	case "grenade":
 		return "FRAG GRENADE"
+	case "orb":
+		return "JUMP ORB"
 	case "flashlight":
 		return "FLASHLIGHT"
 	}
