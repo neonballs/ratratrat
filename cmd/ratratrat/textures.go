@@ -8,6 +8,59 @@ const TS = 32
 type Texture struct {
 	Base   [TS * TS * 3]byte
 	Shaded [16][TS * TS * 3]byte
+
+	// Mips is the pre-shaded mip chain: Mips[0] is the full TS x TS texture,
+	// Mips[1] is TS/2, etc. down to 1x1. Used to stop distant textures
+	// aliasing into moire line patterns.
+	Mips []*MipLevel
+}
+
+// MipLevel holds the 16 shade levels of one mipmap level.
+type MipLevel struct {
+	N     int // texels per side
+	Shade [16][]byte
+}
+
+// buildMips generates the mip chain from Shaded (call after build/buildRaw).
+func (t *Texture) buildMips() {
+	// level 0: copy of Shaded
+	base := &MipLevel{N: TS}
+	for l := 0; l < 16; l++ {
+		base.Shade[l] = make([]byte, TS*TS*3)
+		copy(base.Shade[l], t.Shaded[l][:])
+	}
+	t.Mips = []*MipLevel{base}
+	n := TS
+	for n > 1 {
+		prev := t.Mips[len(t.Mips)-1]
+		n /= 2
+		cur := &MipLevel{N: n}
+		for l := 0; l < 16; l++ {
+			dst := make([]byte, n*n*3)
+			src := prev.Shade[l]
+			pn := prev.N
+			for y := 0; y < n; y++ {
+				for x := 0; x < n; x++ {
+					// average the 2x2 block
+					var r, g, b int
+					for dy := 0; dy < 2; dy++ {
+						for dx := 0; dx < 2; dx++ {
+							i := ((y*2+dy)*pn + (x*2 + dx)) * 3
+							r += int(src[i])
+							g += int(src[i+1])
+							b += int(src[i+2])
+						}
+					}
+					o := (y*n + x) * 3
+					dst[o] = byte((r + 2) / 4)
+					dst[o+1] = byte((g + 2) / 4)
+					dst[o+2] = byte((b + 2) / 4)
+				}
+			}
+			cur.Shade[l] = dst
+		}
+		t.Mips = append(t.Mips, cur)
+	}
 }
 
 // 32-colour retro palette (Quake-ish grime + a few accents).
@@ -61,6 +114,7 @@ func (t *Texture) build() {
 			t.Shaded[l][i*3+2] = qb
 		}
 	}
+	t.buildMips()
 }
 
 // buildRaw fills the 16 shaded copies WITHOUT palette snapping, so a
@@ -81,6 +135,7 @@ func (t *Texture) buildRaw() {
 			t.Shaded[l][i*3+2] = clampByte(float64(t.Base[i*3+2]) * f * tb)
 		}
 	}
+	t.buildMips()
 }
 
 func setPx(t *Texture, x, y int, c [3]byte) {

@@ -10,7 +10,7 @@
   "threads": 16,
   "brightness": 1.5,
   "contrast": 1.0647058823529412,
-  "saturation": 0.4588235294117647,
+  "saturation": 0.6588235294117647,
   "bloom": 0,
   "vignette": 0,
   "scanlines": 0,
@@ -19,7 +19,7 @@
   "shake_scale": 2,
   "sharpness": 0,
   "crisp_pixels": true,
-  "window": "720",
+  "window": "1080",
   "nametags": false,
   "death_color_on": true,
   "death_color": [

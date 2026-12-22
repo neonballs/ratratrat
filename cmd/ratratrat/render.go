@@ -110,6 +110,7 @@ func fogAt(d float64) float64 {
 var clearRow []byte
 
 func clearFrame() {
+	lodCounts = [8]int{}
 	// a lit buffer is only needed when the world is darkened by the modifier
 	litActive = lightMul < 0.999
 	if litActive {
@@ -188,9 +189,13 @@ type drawTri struct {
 	a, b, c                vtx
 	tex                    *Texture
 	minx, maxx, miny, maxy int
+	lod                    int // mip level: 0 = full size
 }
 
 var triQueue []drawTri
+
+// lodCounts counts triangles emitted per mip level (debug / tests).
+var lodCounts [8]int
 
 type poolJob struct {
 	band, bands int
@@ -294,9 +299,31 @@ func emitTri(a, b, c vtx, tex *Texture) {
 	if minx > maxx || miny > maxy {
 		return
 	}
+	// choose a mip level: compare the triangle's texel footprint to its
+	// screen area (texels per pixel), so distant textures stop aliasing
+	lod := 0
+	uvArea := (b.u-a.u)*(c.v-a.v) - (c.u-a.u)*(b.v-a.v)
+	if uvArea < 0 {
+		uvArea = -uvArea
+	}
+	screenArea := math.Abs(area) * 0.5
+	texelsPerPix := 0.0
+	if screenArea > 0.01 && tex != nil && len(tex.Mips) > 0 {
+		texelsPerPix = math.Sqrt(uvArea * TS * TS / screenArea)
+	}
+	if texelsPerPix > 1 {
+		lod = int(math.Floor(math.Log2(texelsPerPix) + 0.5))
+	}
+	if tex != nil && lod >= len(tex.Mips) {
+		lod = len(tex.Mips) - 1
+	}
+	if lod >= 0 && lod < len(lodCounts) {
+		lodCounts[lod]++
+	}
 	triQueue = append(triQueue, drawTri{
 		a: a, b: b, c: c, tex: tex,
 		minx: minx, maxx: maxx, miny: miny, maxy: maxy,
+		lod: lod,
 	})
 }
 
@@ -345,7 +372,13 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 	dw1dx := (c.sy - a.sy) * inv
 	px0 := float64(t.minx) + 0.5
 	fogR, fogG, fogB := float64(fogColor[0]), float64(fogColor[1]), float64(fogColor[2])
-	shaded := &t.tex.Shaded
+	// pick the mip level for this triangle
+	mip := t.tex.Mips[0]
+	if t.lod > 0 && t.lod < len(t.tex.Mips) {
+		mip = t.tex.Mips[t.lod]
+	}
+	mn := mip.N
+	shaded := &mip.Shade
 	for y := ys; y <= ye; y++ {
 		py := float64(y) + 0.5
 		w0 := ((b.sx-px0)*(c.sy-py) - (c.sx-px0)*(b.sy-py)) * inv
@@ -371,13 +404,10 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 						} else if lvl > 15 {
 							lvl = 15
 						}
-						sh := &shaded[lvl]
-						tx := int(u*TS) & (TS - 1)
-						ty := int(v*TS) & (TS - 1)
-						ti := (ty*TS + tx) * 3
-						r, g, bl := sh[ti], sh[ti+1], sh[ti+2]
-						// fully-lit colour (for the flashlight to restore)
+						sh := shaded[lvl]
+						var r, g, bl byte
 						var lr, lg, lb byte
+						var lsh []byte
 						if litActive {
 							// the torch is a real light: bright, fully saturated
 							ll := int((0.62+l*0.45)*15 + 0.5)
@@ -386,8 +416,46 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 							} else if ll > 15 {
 								ll = 15
 							}
-							lsh := &shaded[ll]
-							lr, lg, lb = lsh[ti], lsh[ti+1], lsh[ti+2]
+							lsh = shaded[ll]
+						}
+						if t.lod == 0 {
+							// near: crisp nearest-texel sampling
+							tx := int(u*float64(mn)) & (mn - 1)
+							ty := int(v*float64(mn)) & (mn - 1)
+							ti := (ty*mn + tx) * 3
+							r, g, bl = sh[ti], sh[ti+1], sh[ti+2]
+							if lsh != nil {
+								lr, lg, lb = lsh[ti], lsh[ti+1], lsh[ti+2]
+							}
+						} else {
+							// far: bilinear filtering inside the mip level so
+							// distant surfaces stop showing moire line patterns
+							fu := u * float64(mn)
+							fv := v * float64(mn)
+							ix := int(math.Floor(fu))
+							iy := int(math.Floor(fv))
+							fx := fu - float64(ix)
+							fy := fv - float64(iy)
+							x0 := ix & (mn - 1)
+							y0 := iy & (mn - 1)
+							x1 := (ix + 1) & (mn - 1)
+							y1 := (iy + 1) & (mn - 1)
+							i00 := (y0*mn + x0) * 3
+							i10 := (y0*mn + x1) * 3
+							i01 := (y1*mn + x0) * 3
+							i11 := (y1*mn + x1) * 3
+							w00 := (1 - fx) * (1 - fy)
+							w10 := fx * (1 - fy)
+							w01 := (1 - fx) * fy
+							w11 := fx * fy
+							r = clampByte(float64(sh[i00])*w00 + float64(sh[i10])*w10 + float64(sh[i01])*w01 + float64(sh[i11])*w11 + 0.5)
+							g = clampByte(float64(sh[i00+1])*w00 + float64(sh[i10+1])*w10 + float64(sh[i01+1])*w01 + float64(sh[i11+1])*w11 + 0.5)
+							bl = clampByte(float64(sh[i00+2])*w00 + float64(sh[i10+2])*w10 + float64(sh[i01+2])*w01 + float64(sh[i11+2])*w11 + 0.5)
+							if lsh != nil {
+								lr = clampByte(float64(lsh[i00])*w00 + float64(lsh[i10])*w10 + float64(lsh[i01])*w01 + float64(lsh[i11])*w11 + 0.5)
+								lg = clampByte(float64(lsh[i00+1])*w00 + float64(lsh[i10+1])*w10 + float64(lsh[i01+1])*w01 + float64(lsh[i11+1])*w11 + 0.5)
+								lb = clampByte(float64(lsh[i00+2])*w00 + float64(lsh[i10+2])*w10 + float64(lsh[i01+2])*w01 + float64(lsh[i11+2])*w11 + 0.5)
+							}
 						}
 						if depth > fogStart {
 							f := fogAt(depth)

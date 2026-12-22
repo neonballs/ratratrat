@@ -278,8 +278,10 @@ hurt, death, flag pickup, wave horn. Distance-attenuated for other rats.
 ## Rendering
 
 Software 3D rasterizer into a variable-resolution framebuffer (480x270 up to
-1280x720), scaled to the window. Palette-quantized 32x32 procedural textures,
-depth buffer, distance fog.
+1920x1080), scaled to the window. Palette-quantized 32x32 procedural textures
+with a mipmap chain (32..1) picked per triangle from its texel footprint, and
+bilinear filtering on the mip levels — distant surfaces no longer alias into
+moire line patterns. Depth buffer, distance fog.
 
 Lighting is baked per map: every face is sampled on a ~4-unit grid for
 ambient + sun shadowing + hemisphere occlusion (contact shadows in corners
