@@ -171,6 +171,9 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	p := g.Player
 	acc := modeAccent(g.Mode)
 
+	// first-person viewmodel goes under the HUD panels
+	drawViewModel(g, screen)
+
 	// --- damage flash (red edge glow) ---
 	if p.HurtFlash > 0 {
 		a := byte(clamp(p.HurtFlash/0.25, 0, 1) * 110)
@@ -373,8 +376,6 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawTextCentered(screen, "[R] RESTART      [M] MENU", SCRW/2, SCRH/2+30, 2, colText)
 	}
 
-	// first-person viewmodel, drawn last so it sits above the HUD panels
-	drawViewModel(g, screen)
 }
 
 // drawOverlays applies vignette + scanlines after the HUD.

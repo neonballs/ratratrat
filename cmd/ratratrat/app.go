@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"strings"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -372,13 +373,34 @@ func readInput(p *Actor) rr.Input {
 	return in
 }
 
+// recoilKick is how much the view jumps when each weapon fires (radians).
+var recoilKick = [NUMW]float64{0.075, 0.10, 0.022}
+
+// applyRecoil kicks the player's view up (and a little sideways) after a shot.
+func applyRecoil(p *Actor, before float64) {
+	if p == nil {
+		return
+	}
+	// a shot happened if the cooldown was reset (went from 0 to positive)
+	if p.Cool[p.Weapon] > before {
+		k := recoilKick[p.Weapon]
+		p.Pitch += k
+		if p.Pitch > 1.5 {
+			p.Pitch = 1.5
+		}
+		p.Yaw += (float64(time.Now().UnixNano()%1000)/1000.0 - 0.5) * k * 0.45
+	}
+}
+
 func updateOffline(g *Game, dt float64) {
 	p := g.Player
 	in := readInput(p)
 	if p != nil {
 		wasGround := p.OnGround
 		dashWas := p.DashCD
+		coolBefore := p.Cool[p.Weapon]
 		g.StepPlayer(p, in, dt)
+		applyRecoil(p, coolBefore)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)
 		}
@@ -401,7 +423,9 @@ func updateNet(g *Game, dt float64) {
 	if p != nil && p.Alive {
 		wasGround := p.OnGround
 		dashWas := p.DashCD
+		coolBefore := p.Cool[p.Weapon]
 		g.StepPlayer(p, in, dt)
+		applyRecoil(p, coolBefore)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)
 		}

@@ -57,6 +57,7 @@ type Skill struct {
 	ThinkMin   float64
 	ThinkMax   float64
 	AimCone    float64 // radians of aim error tolerated before firing
+	AimError   float64 // radians of random aim scatter per shot (0 = perfect)
 	Reaction   float64 // seconds of delay before firing after spotting
 	DashProb   float64 // per-think chance to dash
 	JumpProb   float64 // per-jump-timer chance to jump
@@ -66,11 +67,11 @@ type Skill struct {
 
 var Skills = [3]Skill{
 	// EASY
-	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, Reaction: 0.70, DashProb: 0.004, JumpProb: 0.30, StrafeMin: 0.9, StrafeMax: 1.8},
+	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, AimError: 0.22, Reaction: 0.70, DashProb: 0.004, JumpProb: 0.30, StrafeMin: 0.9, StrafeMax: 1.8},
 	// NORMAL
-	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, Reaction: 0.30, DashProb: 0.015, JumpProb: 0.45, StrafeMin: 0.6, StrafeMax: 1.4},
+	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, AimError: 0.12, Reaction: 0.30, DashProb: 0.015, JumpProb: 0.45, StrafeMin: 0.6, StrafeMax: 1.4},
 	// HARD
-	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, Reaction: 0.08, DashProb: 0.035, JumpProb: 0.60, StrafeMin: 0.4, StrafeMax: 1.0},
+	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, AimError: 0.05, Reaction: 0.08, DashProb: 0.035, JumpProb: 0.60, StrafeMin: 0.4, StrafeMax: 1.0},
 }
 
 type Actor struct {

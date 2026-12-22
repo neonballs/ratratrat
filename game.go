@@ -559,6 +559,61 @@ func (g *Game) sparks(p Vec3, n int) {
 	}
 }
 
+// fireWeaponScattered fires with an additional random aim error (radians).
+func (g *Game) fireWeaponScattered(a *Actor, err float64) {
+	if err <= 0 {
+		g.fireWeapon(a)
+		return
+	}
+	if a.Cool[a.Weapon] > 0 {
+		return
+	}
+	w := &Weapons[a.Weapon]
+	a.Cool[a.Weapon] = w.CD
+	a.Recoil = 1
+	a.Muzzle = 0.075
+	switch a.Weapon {
+	case W_RAIL:
+		a.Muzzle = 0.14
+		g.emit("rail", a.Pos, a.ID)
+	case W_SHOTGUN:
+		a.Muzzle = 0.11
+		g.emit("shotgun", a.Pos, a.ID)
+	case W_MGUN:
+		g.emit("mgun", a.Pos, a.ID)
+	}
+	dir := a.aimDir()
+	// scatter: rotate the shot by a random angle within `err`
+	dir = g.scatterDir(dir, err)
+	if a.Weapon == W_RAIL {
+		g.hitscan(a, dir, w.Damage, w)
+		return
+	}
+	for i := 0; i < w.Pellets; i++ {
+		d := dir
+		if w.Spread > 0 {
+			d = g.scatterDir(d, w.Spread)
+		}
+		g.hitscan(a, d, w.Damage, nil)
+	}
+}
+
+// scatterDir perturbs dir by a random angle up to err radians.
+func (g *Game) scatterDir(dir Vec3, err float64) Vec3 {
+	// pick a random direction perpendicular to dir
+	var perp Vec3
+	if math.Abs(dir.Z) < 0.9 {
+		perp = V3(-dir.Y, dir.X, 0).Norm()
+	} else {
+		perp = V3(1, 0, 0).Cross(dir).Norm()
+	}
+	perp2 := dir.Cross(perp).Norm()
+	ang := (g.Rng.Float64()*2 - 1) * err
+	roll := g.Rng.Float64() * 2 * math.Pi
+	off := perp.Mul(math.Cos(roll)).Add(perp2.Mul(math.Sin(roll))).Mul(math.Tan(ang))
+	return dir.Add(off).Norm()
+}
+
 func (g *Game) fireWeapon(a *Actor) {
 	if a.Cool[a.Weapon] > 0 {
 		return

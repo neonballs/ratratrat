@@ -196,7 +196,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		if dl > 1e-3 && dl < sk.SightRange+12 {
 			ang := math.Acos(clamp(aim.Dot(d.Mul(1/dl)), -1, 1))
 			if ang < sk.AimCone {
-				g.fireWeapon(b)
+				g.fireWeaponScattered(b, sk.AimError)
 			}
 		}
 	}
