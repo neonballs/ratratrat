@@ -374,7 +374,7 @@ func readInput(p *Actor) rr.Input {
 }
 
 // recoilKick is how much the view jumps when each weapon fires (radians).
-var recoilKick = [NUMW]float64{0.075, 0.10, 0.022}
+var recoilKick = [NUMW]float64{0.075, 0.10, 0.009}
 
 // applyRecoil kicks the player's view up (and a little sideways) after a shot.
 func applyRecoil(p *Actor, before float64) {
@@ -725,7 +725,19 @@ func renderGame(g *Game) {
 		age := 1 - pt.Life/pt.Max
 		drawSprite(cam, pt.Pos, pt.Size*(0.45+0.75*age), pt.Color)
 	}
+	// the local player's own tracers start at the gun muzzle rather than at
+	// the eye, so they read as coming out of the barrel you can see
+	muzzleX := float64(SW) * 0.5
+	muzzleY := float64(SH)*0.5 + 41
 	for _, b := range g.Beams {
+		if b.Owner == p.ID {
+			ex, ey, ok := projectPoint(cam, b.B)
+			if !ok {
+				continue
+			}
+			drawLine2D(int(muzzleX), int(muzzleY), int(ex), int(ey), b.Color)
+			continue
+		}
 		drawLine3D(cam, b.A, b.B, b.Color)
 	}
 }

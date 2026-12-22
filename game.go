@@ -35,6 +35,7 @@ type Beam struct {
 	Life  float64
 	Max   float64
 	Color [3]byte
+	Owner int // actor ID that fired it (0 = world effect)
 }
 
 type Particle struct {
@@ -508,21 +509,21 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 		}
 		g.damage(victim, dmg, shooter)
 		if dmg >= 1000 {
-			g.beam(o, end, [3]byte{120, 255, 160}, 0.25)
+			g.beamOwner(o, end, [3]byte{120, 255, 160}, 0.25, shooter.ID)
 			g.impact(end, 18, [3]byte{140, 255, 180})
 		} else {
-			g.beam(o, end, [3]byte{255, 240, 160}, 0.08)
+			g.beamOwner(o, end, [3]byte{255, 240, 160}, 0.08, shooter.ID)
 			g.impact(end, 10, [3]byte{255, 170, 90})
 		}
 		g.puff(end, [3]byte{255, 90, 70})
 		return true
 	}
 	if hitW {
-		g.beam(o, end, [3]byte{255, 235, 170}, 0.05)
+		g.beamOwner(o, end, [3]byte{255, 235, 170}, 0.05, shooter.ID)
 		g.impact(end, 8, [3]byte{255, 230, 150})
 	}
 	if w != nil && dmg >= 1000 {
-		g.beam(o, end, [3]byte{120, 255, 160}, 0.25)
+		g.beamOwner(o, end, [3]byte{120, 255, 160}, 0.25, shooter.ID)
 	}
 	return false
 }
@@ -547,6 +548,11 @@ func (g *Game) puff(p Vec3, c [3]byte) {
 
 func (g *Game) beam(a, b Vec3, c [3]byte, life float64) {
 	g.Beams = append(g.Beams, &Beam{A: a, B: b, Life: life, Max: life, Color: c})
+}
+
+// beamOwner is beam() with the firing actor recorded.
+func (g *Game) beamOwner(a, b Vec3, c [3]byte, life float64, owner int) {
+	g.Beams = append(g.Beams, &Beam{A: a, B: b, Life: life, Max: life, Color: c, Owner: owner})
 }
 
 func (g *Game) sparks(p Vec3, n int) {
