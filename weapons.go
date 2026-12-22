@@ -86,6 +86,13 @@ var Classes = []ClassDef{
 	{"GUNNER", W_DBLBARREL, 0.95, 1.10, "CLOSE-RANGE DOUBLE BARREL", 8},
 }
 
+// Health regeneration: after RegenDelay seconds without damage, health
+// climbs at RegenRate HP/s back to the actor's max health.
+const (
+	RegenDelay = 3.0 // seconds without taking damage before regen starts
+	RegenRate  = 22.0 // HP per second once it starts
+)
+
 // FireArea is a lingering burning patch (molotov).
 type FireArea struct {
 	Pos    Vec3

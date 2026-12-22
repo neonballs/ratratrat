@@ -89,6 +89,8 @@ type Actor struct {
 	MaxHealth  int     // max health for this class
 	Loadout    []int   // weapon ids by slot
 	HoldRespawn bool   // server: don't auto-respawn yet (player is picking a class)
+	SinceHurt   float64 // seconds since last damage (drives regen)
+	RegenAcc    float64 // fractional health accumulator for regen
 	MustPick    bool   // class mode: must pick a class before spawning
 	BurstLeft   int    // shots left in the current burst
 

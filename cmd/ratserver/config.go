@@ -26,6 +26,7 @@ type Config struct {
 	Fog        float64
 	ClassMode  bool
 	Nametags   bool
+	Regen      bool
 }
 
 func defaultConfig() Config {
@@ -42,6 +43,7 @@ func defaultConfig() Config {
 		Darkness:   0,
 		Fog:        0,
 		Nametags:   true,
+		Regen:      true,
 	}
 }
 
@@ -131,6 +133,8 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "regen":
+			cfg.Regen = !(v == "0" || v == "false" || v == "off" || v == "no")
 		case "nametags":
 			cfg.Nametags = !(v == "0" || v == "false" || v == "off" || v == "no")
 		case "classmode":
@@ -176,6 +180,11 @@ func (c Config) Save(path string) error {
 		nt = "off"
 	}
 	fmt.Fprintf(&b, "nametags = %s\n", nt)
+	rg := "on"
+	if !c.Regen {
+		rg = "off"
+	}
+	fmt.Fprintf(&b, "regen = %s\n", rg)
 	fmt.Fprintf(&b, "darkness = %.2f\n", c.Darkness)
 	fmt.Fprintf(&b, "fog = %.2f\n", c.Fog)
 	return os.WriteFile(path, []byte(b.String()), 0644)

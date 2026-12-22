@@ -89,6 +89,7 @@ type Snapshot struct {
 	Fog        float64
 	ClassMode  bool
 	NoNametags bool
+	NoRegen    bool
 	Fires      []FireState
 }
 
@@ -119,6 +120,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		Fog:        g.Fog,
 		ClassMode:  g.ClassMode,
 		NoNametags: !g.Nametags,
+		NoRegen:    g.NoRegen,
 	}
 	for _, a := range g.Actors {
 		s.Actors = append(s.Actors, ActorState{
@@ -200,6 +202,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Fog = s.Fog
 	g.ClassMode = s.ClassMode
 	g.Nametags = !s.NoNametags
+	g.NoRegen = s.NoRegen
 
 	seen := map[int]bool{}
 	for _, as := range s.Actors {

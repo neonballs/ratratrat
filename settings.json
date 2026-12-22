@@ -43,7 +43,7 @@
   },
   "presets": {
     "dm": {
-      "bots": 0,
+      "bots": 1,
       "difficulty": 0,
       "fraglim": 15,
       "team": 0,

@@ -33,6 +33,7 @@ func (s *Server) handleConsole(line string) bool {
   kick <id>                    disconnect a player
   fraglimit <n>                set deathmatch frag limit
   nametags <on|off>            show name tags above players (live)
+  regen <on|off>               health regeneration (live)
   classmode <on|off>           class mode modifier (restarts round)
   flashlight <on|off>          flashlight mode for everyone
   darkness <0..1>              how dark the map lighting is
@@ -154,6 +155,17 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Println("no such player")
 
+	case "regen":
+		if len(args) < 1 {
+			fmt.Printf("regen is %v\n", s.cfg.Regen)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		on := !(v == "off" || v == "0" || v == "false" || v == "no")
+		s.cfg.Regen = on
+		s.game.NoRegen = !on
+		fmt.Printf("regen %s\n", map[bool]string{true: "on", false: "off"}[on])
+
 	case "nametags":
 		if len(args) < 1 {
 			fmt.Printf("nametags is %v\n", s.cfg.Nametags)
@@ -272,7 +284,7 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
-		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen)
 		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":

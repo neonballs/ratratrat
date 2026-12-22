@@ -91,6 +91,7 @@ type Config struct {
 	Fog        float64 // 0..1, fog density
 	ClassMode  bool    // class mode modifier
 	NoNametags bool    // server-side: hide name tags for everyone
+	NoRegen    bool    // disable health regeneration
 }
 
 type Game struct {
@@ -126,6 +127,7 @@ type Game struct {
 	Fog        float64
 	ClassMode  bool
 	Nametags   bool
+	NoRegen    bool
 	Fires      []*FireArea
 	NoSim      bool // client view: skip bot AI / world simulation
 }
@@ -175,6 +177,7 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.Fog = cfg.Fog
 	g.ClassMode = cfg.ClassMode
 	g.Nametags = !cfg.NoNametags
+	g.NoRegen = cfg.NoRegen
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -232,6 +235,7 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
 	g.ClassMode = cfg.ClassMode
+	g.NoRegen = cfg.NoRegen
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -509,6 +513,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.Pitch = 0
 	g.applyClass(a)
 	a.Health = a.MaxHealth
+	a.SinceHurt = 0
+	a.RegenAcc = 0
 	a.Alive = true
 	a.OnGround = true
 	a.Carrying = 0
@@ -596,6 +602,8 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	}
 	t.Health -= dmg
 	t.HurtFlash = 0.25
+	t.SinceHurt = 0
+	t.RegenAcc = 0
 	g.emit("hurt", t.Pos, t.ID)
 	if t.Health <= 0 {
 		t.Health = 0
@@ -1281,6 +1289,24 @@ func (g *Game) Update(dt float64) {
 		g.stepBurst(a, dt)
 		if a.HurtFlash > 0 {
 			a.HurtFlash -= dt
+		}
+		// health regeneration: wait a pause after the last hit, then tick up
+		if a.Alive {
+			a.SinceHurt += dt
+			if !g.NoRegen && a.SinceHurt >= RegenDelay && a.Health < a.MaxHealth {
+				// accumulate fractional HP so the rate is honoured exactly
+				a.RegenAcc += RegenRate * dt
+				if a.RegenAcc >= 1 {
+					add := int(a.RegenAcc)
+					a.RegenAcc -= float64(add)
+					a.Health += add
+					if a.Health > a.MaxHealth {
+						a.Health = a.MaxHealth
+					}
+				}
+			} else if a.Health >= a.MaxHealth {
+				a.RegenAcc = 0
+			}
 		}
 		if a.Recoil > 0 {
 			a.Recoil -= dt * 7

@@ -53,6 +53,7 @@ type SoloPreset struct {
 	Darkness   float64 `json:"darkness"`
 	Fog        float64 `json:"fog"`
 	ClassMode  bool    `json:"classmode"`
+	NoRegen    bool    `json:"noregen"` // regen off (default off => regen on)
 }
 
 func modeKey(m int) string {

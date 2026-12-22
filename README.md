@@ -122,10 +122,18 @@ Console: `configs` lists them, `config load <name>` switches to one,
 `config save <name>` writes the current settings to it, `config new <name>`
 creates one from defaults, `config del <name>` removes one.
 
+## Health regeneration
+
+After 3 seconds without taking damage, health climbs at 22 HP/s back up to
+your max (class max in class mode). Getting hit resets the pause. It can be
+turned off: single-player setup **HEALTH REGEN ON/OFF**, or on the server
+with `regen = off` in the config / `regen off` in the console.
+
 ## Modifiers
 
 Single-player setup (keys 1-3) has modifier rows: **flashlight mode**
-(on/off), **darkness** (0-100%) and **fog** (0-100%). The server has the
+(on/off), **darkness** (0-100%), **fog** (0-100%) and **class mode** /
+**health regen** toggles. The server has the
 same three as config keys and console commands:
 
     flashlight on|off     darkness 0..1     fog 0..1
