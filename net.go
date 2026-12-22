@@ -229,13 +229,16 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Flashlight = as.Flashlight
 		a.Class = as.Class
 		a.MustPick = as.MustPick
-		a.Sliding = as.Sliding
-		if as.Sliding {
-			a.BodyH = SLIDE_HEIGHT
-			a.BodyR = SLIDE_RADIUS
-		} else if a.BodyH != PH {
-			a.BodyH = PH
-			a.BodyR = PR
+		if as.ID != localID {
+			// remote actors: mirror the server's slide state
+			a.Sliding = as.Sliding
+			if as.Sliding {
+				a.BodyH = SLIDE_HEIGHT
+				a.BodyR = SLIDE_RADIUS
+			} else if a.BodyH != PH {
+				a.BodyH = PH
+				a.BodyR = PR
+			}
 		}
 		a.MaxHealth = as.MaxHealth
 		a.Loadout = as.Loadout

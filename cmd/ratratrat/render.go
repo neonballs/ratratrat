@@ -584,41 +584,38 @@ func applyFisheye(amount float64) {
 				s := 1 / (1 + k*r2)
 				su := u*s*float64(cx) + cx
 				sv := v*s*float64(cy) + cy
-				// bilinear sample
-				x0 := int(math.Floor(su))
-				y0i := int(math.Floor(sv))
+				o := (y*SW + x) * 4
+				// outside the source image: black, not a stretched edge line
+				if su < 0 || sv < 0 || su > float64(SW-1) || sv > float64(SH-1) {
+					fb[o], fb[o+1], fb[o+2], fb[o+3] = 0, 0, 0, 255
+					continue
+				}
+				// bilinear sample (weights: horizontal x vertical)
+				x0 := int(su)
+				y0i := int(sv)
 				fx := su - float64(x0)
 				fy := sv - float64(y0i)
-				o := (y*SW + x) * 4
+				x1 := x0 + 1
+				y1 := y0i + 1
+				if x1 >= SW {
+					x1 = SW - 1
+				}
+				if y1 >= SH {
+					y1 = SH - 1
+				}
+				i00 := (y0i*SW + x0) * 4
+				i10 := (y0i*SW + x1) * 4
+				i01 := (y1*SW + x0) * 4
+				i11 := (y1*SW + x1) * 4
+				w00 := (1 - fx) * (1 - fy)
+				w10 := fx * (1 - fy)
+				w01 := (1 - fx) * fy
+				w11 := fx * fy
 				for c := 0; c < 3; c++ {
-					acc := 0.0
-					for dy := 0; dy < 2; dy++ {
-						for dx := 0; dx < 2; dx++ {
-							px := x0 + dx
-							py := y0i + dy
-							if px < 0 {
-								px = 0
-							}
-							if py < 0 {
-								py = 0
-							}
-							if px >= SW {
-								px = SW - 1
-							}
-							if py >= SH {
-								py = SH - 1
-							}
-							w := (1 - fx)
-							if dx == 1 {
-								w = fx
-							}
-							w *= (1 - fy)
-							if dy == 1 {
-								w = fy
-							}
-							acc += float64(fisheyeTmp[(py*SW+px)*4+c]) * w
-						}
-					}
+					acc := float64(fisheyeTmp[i00+c])*w00 +
+						float64(fisheyeTmp[i10+c])*w10 +
+						float64(fisheyeTmp[i01+c])*w01 +
+						float64(fisheyeTmp[i11+c])*w11
 					fb[o+c] = clampByte(acc)
 				}
 				fb[o+3] = 255

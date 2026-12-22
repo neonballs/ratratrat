@@ -171,6 +171,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		"collar": [3]int{settings.Collar[0], settings.Collar[1], settings.Collar[2]},
 		"class":  netClassPick,
 		"hold":   classPickOpen,
+		"s":      in.Slide,
 	})
 	c.conn.Write(msg)
 }
