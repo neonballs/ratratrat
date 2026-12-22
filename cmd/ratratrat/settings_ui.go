@@ -164,6 +164,14 @@ func videoRows() []setRow {
 					settings.WindowSize = "720"
 				}
 			}},
+		{kind: rowButtons, label: "TEXTURES", buttons: []string{"SHARP", "BLURRY"},
+			getIdx: func() int {
+				if settings.SmoothTextures {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.SmoothTextures = i == 1 }},
 		{kind: rowButtons, label: "PIXEL FILTER", buttons: []string{"SMOOTH", "CRISP"},
 			getIdx: func() int {
 				if settings.CrispPixels {

@@ -83,7 +83,8 @@ Press `S` in the main menu for the settings screen (three tabs):
   and strength (the burst is also a light source)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720 /
   1920x1080), window size (1280x720 or 1920x1080), pixel filter (smooth or
-  crisp nearest-neighbour), sharpness (unsharp mask),
+  crisp nearest-neighbour), textures (sharp or blurry — blurry uses a
+  coarser mip and always bilinear-filters), sharpness (unsharp mask),
   brightness, contrast, saturation, bloom, vignette, scanlines,
   screen shake (0-2x; shake on being hit and a smaller kick when firing)
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade

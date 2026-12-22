@@ -27,6 +27,7 @@ type Settings struct {
 	ShakeScale         float64 `json:"shake_scale"`        // 0..2 screen-shake strength
 	Sharpness          float64 `json:"sharpness"`          // 0..1 unsharp mask strength
 	CrispPixels        bool    `json:"crisp_pixels"`       // nearest-neighbour screen scaling
+	SmoothTextures     bool    `json:"smooth_textures"`    // bilinear-filter textures at all distances
 	WindowSize         string  `json:"window"`             // "720" or "1080"
 
 	Nametags bool `json:"nametags"` // show name tags above other players
@@ -87,6 +88,7 @@ func defaultSettings() Settings {
 		ShakeScale:         1.0,
 		Sharpness:          0.35,
 		CrispPixels:        false,
+		SmoothTextures:     false,
 		WindowSize:         "720",
 		Nametags:           true,
 		DeathColorOn:       true,
@@ -433,6 +435,10 @@ func loadSettings() {
 	num("zoom_sens", &s.ZoomSens, 0.1, 1.5, d.ZoomSens)
 	num("move_fov", &s.MoveFOV, 0, 20, d.MoveFOV)
 
+	if !decodeField(raw, "smooth_textures", &s.SmoothTextures) {
+		s.SmoothTextures = d.SmoothTextures
+		changed = true
+	}
 	if !decodeField(raw, "crisp_pixels", &s.CrispPixels) {
 		s.CrispPixels = d.CrispPixels
 		changed = true

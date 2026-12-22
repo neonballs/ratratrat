@@ -314,6 +314,10 @@ func emitTri(a, b, c vtx, tex *Texture) {
 	if texelsPerPix > 1 {
 		lod = int(math.Floor(math.Log2(texelsPerPix) + 0.5))
 	}
+	if settings.SmoothTextures {
+		// blurry-texture option: bias toward a smaller mip and always filter
+		lod++
+	}
 	if tex != nil && lod >= len(tex.Mips) {
 		lod = len(tex.Mips) - 1
 	}
@@ -418,7 +422,7 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 							}
 							lsh = shaded[ll]
 						}
-						if t.lod == 0 {
+						if t.lod == 0 && !settings.SmoothTextures {
 							// near: crisp nearest-texel sampling
 							tx := int(u*float64(mn)) & (mn - 1)
 							ty := int(v*float64(mn)) & (mn - 1)
