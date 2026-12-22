@@ -182,3 +182,98 @@ func TestWallRunSpeedsUp(t *testing.T) {
 		t.Errorf("wall running did not speed up: %.2f -> %.2f", atAttach, after)
 	}
 }
+
+// Dashing into a wall keeps the dash speed (it must not clamp down to a
+// normal run speed), and a wall-run speed is never capped below what you had.
+func TestWallRunDashKeepsSpeed(t *testing.T) {
+	g := NewGameWith(Config{Mode: MODE_TDM, Bots: 0}, rand.New(rand.NewSource(1)))
+	p := g.AddPlayerID(1, "P", -1)
+	p.Pos = V3(-88.5, -30, 0.05)
+	p.Yaw = math.Pi / 2
+	p.OnGround = true
+	dt := 1.0 / 60.0
+	in := Input{Weapon: -1, Yaw: math.Pi / 2, WishX: 0, WishY: 1}
+	for i := 0; i < 30; i++ {
+		g.StepPlayer(p, in, dt)
+	}
+	in.Dash = true
+	g.StepPlayer(p, in, dt)
+	in.Dash = false
+	dashSpd := math.Hypot(p.Vel.X, p.Vel.Y)
+	in.Jump = true
+	in.JumpPress = true
+	for i := 0; i < 20; i++ {
+		g.StepPlayer(p, in, dt)
+		in.JumpPress = false
+		if p.WallRun {
+			break
+		}
+	}
+	if !p.WallRun {
+		t.Fatal("did not wall run after dash")
+	}
+	att := math.Hypot(p.Vel.X, p.Vel.Y)
+	t.Logf("dash %.2f -> attach %.2f", dashSpd, att)
+	if att < dashSpd*0.95 {
+		t.Errorf("dash speed lost on attach: %.2f -> %.2f", dashSpd, att)
+	}
+	for i := 0; i < 20; i++ {
+		g.StepPlayer(p, in, dt)
+	}
+	after := math.Hypot(p.Vel.X, p.Vel.Y)
+	if after < att*0.9 {
+		t.Errorf("speed dropped while wall running: %.2f -> %.2f", att, after)
+	}
+}
+
+// Falling off a wall (not jumping) locks wall running until you land, and
+// you can't attach to a wall whose tangent points backwards.
+func TestWallRunNoReattachAfterFalling(t *testing.T) {
+	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(2)))
+	p := g.AddPlayerID(1, "P", -1)
+	p.Pos = V3(-38.45, -20, 4.0)
+	p.Yaw = math.Pi / 2
+	p.Vel = V3(0, 8, 0)
+	p.OnGround = false
+	dt := 1.0 / 60.0
+	wish := V3(0, 1, 0)
+	for i := 0; i < 5 && !p.WallRun; i++ {
+		StepActor(p, g.World, wish, false, dt)
+	}
+	if !p.WallRun {
+		t.Fatal("did not wall run")
+	}
+	// simulate running off the wall edge without jumping
+	p.Pos = V3(-30, -20, 4.0)
+	p.Vel = V3(0, 9, 0)
+	p.WallRun = false
+	p.WallLeft = true
+	p.Pos = V3(-38.45, -18, 4.0)
+	p.Vel = V3(0, 9, 0)
+	for i := 0; i < 10; i++ {
+		StepActor(p, g.World, wish, false, dt)
+		if p.WallRun {
+			t.Fatal("attached after falling off a wall without landing")
+		}
+	}
+	// landing clears the lockout
+	p.Pos = V3(-20, -20, 0.3)
+	p.Vel = V3(0, 0, 0)
+	for i := 0; i < 30 && !p.OnGround; i++ {
+		StepActor(p, g.World, wish, false, dt)
+	}
+	p.Pos = V3(-38.45, -20, 4.0)
+	p.Vel = V3(0, 9, 0)
+	p.OnGround = false
+	att := false
+	for i := 0; i < 10; i++ {
+		StepActor(p, g.World, wish, false, dt)
+		if p.WallRun {
+			att = true
+			break
+		}
+	}
+	if !att {
+		t.Error("could not attach after landing")
+	}
+}

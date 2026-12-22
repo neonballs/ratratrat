@@ -95,6 +95,7 @@ type Actor struct {
 	WallNormal         Vec3    // outward normal of the wall being run on
 	WallRoll           float64 // model roll angle so the legs touch the wall
 	WallJumped         bool    // jumped off a wall; can't re-attach to the SAME wall until landing
+	WallLeft           bool    // fell off / lost a wall without jumping: no wall-run until landing
 	LastWallNormal     Vec3    // normal of the wall we last jumped off
 	WallRunJustStarted bool    // set on the tick a wallrun attaches
 	WallJumpedNow      bool    // set on the tick a wall jump happens (for the event)
@@ -405,6 +406,7 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.OnGround {
 		// touching the ground resets wall running
 		a.WallJumped = false
+		a.WallLeft = false
 		a.WallRun = false
 		a.WallRoll = 0
 		a.WallNormal = Vec3{}
@@ -423,6 +425,7 @@ const (
 	WALLRUN_ACCEL   = 20.0 // speed gained per second along the wall
 	WALLRUN_MAXSPD  = 14.0 // cap along the wall
 	WALLRUN_BOOST   = 1.25 // speed multiplier applied when you attach
+	WALLRUN_HARDMAX = 26.0 // wall-run speed ceiling (dash speed): the boost never exceeds max(base, this)
 	WALLRUN_JUMPUP  = 6.6  // upward velocity of a wall jump
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
@@ -473,8 +476,11 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 		// the wall must still be there
 		t, n, hit := w.rayWorld(V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.05), a.WallNormal.Mul(-1), WALLRUN_REACH)
 		if !hit || t <= 0.01 {
+			// ran off the edge of the wall without jumping: no wall-run until
+			// we touch the ground again
 			a.WallRun = false
 			a.WallRoll = 0
+			a.WallLeft = true
 			return
 		}
 		a.WallNormal = n
@@ -505,6 +511,7 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 			a.WallRun = false
 			a.WallRoll = 0
 			a.WallJumped = true
+			a.WallLeft = false
 			a.LastWallNormal = vn
 			a.WallJumpedNow = true
 			a.OnGround = false
@@ -520,15 +527,19 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 		if sp < 0.05 {
 			a.WallRun = false
 			a.WallRoll = 0
+			a.WallLeft = true
 			return
 		}
 		tg := hv.Mul(1 / sp)
-		a.Vel = a.Vel.Add(tg.Mul(WALLRUN_ACCEL * dt))
-		// clamp horizontal speed
-		hv = V3(a.Vel.X, a.Vel.Y, 0)
-		if l := hv.Len(); l > WALLRUN_MAXSPD {
-			hv = hv.Mul(WALLRUN_MAXSPD / l)
-			a.Vel.X, a.Vel.Y = hv.X, hv.Y
+		// accelerate along the wall, but never past the cap and never slow
+		// a faster-than-cap entry down
+		if sp < WALLRUN_MAXSPD {
+			ns := sp + WALLRUN_ACCEL*dt
+			if ns > WALLRUN_MAXSPD {
+				ns = WALLRUN_MAXSPD
+			}
+			a.Vel.X = tg.X * ns
+			a.Vel.Y = tg.Y * ns
 		}
 		// being on the wall greatly slows vertical movement: no launching up
 		a.Vel.Z = clamp(a.Vel.Z, -WALLRUN_VZ_MAX, WALLRUN_VZ_MAX)
@@ -543,6 +554,10 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	}
 	n, _, ok := wallProbe(w, a)
 	if !ok {
+		return
+	}
+	// fell off a wall without jumping: no wall-run until we land
+	if a.WallLeft {
 		return
 	}
 	// after a wall jump you cannot re-attach to the same wall until you land
@@ -567,6 +582,15 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 		tsp = tg.Len()
 	}
 	tg = tg.Mul(1 / tsp)
+	// the wall must actually run along the way we are going: if we have a
+	// real tangential velocity and the chosen tangent points backwards (e.g.
+	// we just ran off the end of a box and found its perpendicular face)
+	// don't attach. A head-on approach has no tangential motion to check.
+	if hvt := hv.Sub(n.Mul(hv.Dot(n))); hvt.Len() > 1.0 {
+		if tg.Dot(hvt.Mul(1/hvt.Len())) < 0.15 {
+			return
+		}
+	}
 	// immediately multiply the horizontal speed along that direction
 	base := a.PreMoveHSpd
 	if hv.Len() > base {
@@ -578,7 +602,15 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	if maxSpd > base {
 		base = maxSpd
 	}
-	runSpd := clamp(base*WALLRUN_BOOST, WALLRUN_MINSPD, WALLRUN_MAXSPD)
+	runSpd := base * WALLRUN_BOOST
+	// the boost never pushes past the hard ceiling, and a speed already
+	// above the ceiling (a dash) is kept as-is — never clamped down
+	if hi := math.Max(base, WALLRUN_HARDMAX); runSpd > hi {
+		runSpd = hi
+	}
+	if runSpd < WALLRUN_MINSPD {
+		runSpd = WALLRUN_MINSPD
+	}
 	a.WallRun = true
 	a.WallRunJustStarted = true
 	a.WallNormal = n

@@ -624,6 +624,7 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.SlamLanded = false
 	a.WallRun = false
 	a.WallJumped = false
+	a.WallLeft = false
 	a.WallRoll = 0
 	a.LastWallNormal = Vec3{}
 	a.WallRunJustStarted = false

@@ -182,7 +182,16 @@ replaces the standard loadout with a list of weapon ids:
 - **Horizontal speed is multiplied along the wall where you're facing**:
   on attach the speed is redirected to the wall tangent closest to your
   facing direction and boosted (x1.25, never starting below your normal run
-  speed — running into a wall used to give a slower base — cap 14 u/s).
+  speed — running into a wall used to give a slower base). A faster entry
+  (a dash) is kept, never clamped down; the boost is capped at 26 u/s.
+- While wall running you accelerate up to 14 u/s, but a higher entry speed
+  is never reduced.
+- You can only attach to a wall if its tangent roughly matches the way
+  you're travelling (so running off the end of a box doesn't grab its
+  perpendicular face backwards).
+- **If you fall off / lose a wall without jumping, you cannot wall-run
+  again until you touch the ground.** After a wall jump you can attach to a
+  different wall, but not the same one until you land.
 - **Wall jump**: press jump while on the wall to kick off — away from the
   wall, up, keeping your along-wall speed. Look *at* the wall and jump for
   the boosted version.
