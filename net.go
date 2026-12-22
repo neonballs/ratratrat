@@ -10,6 +10,7 @@ type Input struct {
 	Grenade      bool
 	Flashlight   bool // toggle request
 	Zoom         bool // zoom held (client-side view effect)
+	ClassHold    bool // hold respawn while the class picker is open
 }
 
 // ActorState is one actor inside a snapshot.

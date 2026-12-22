@@ -483,6 +483,7 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.DashCD = 0
 	a.GrenadeCD = 0
 	a.Respawn = 0
+	a.HoldRespawn = false
 }
 
 func (g *Game) respawn(a *Actor) {
@@ -1199,7 +1200,7 @@ func (g *Game) Update(dt float64) {
 		if a.Muzzle > 0 {
 			a.Muzzle -= dt
 		}
-		if !a.Alive && !g.NoSim {
+		if !a.Alive && !g.NoSim && !a.HoldRespawn {
 			a.Respawn -= dt
 			if a.Respawn <= 0 {
 				g.respawn(a)

@@ -133,3 +133,31 @@ func TestNewWeaponsFire(t *testing.T) {
 		t.Error("molotov never left a fire area")
 	}
 }
+
+// A dead actor with HoldRespawn set must not auto-respawn until released,
+// which is how the online class picker waits for the player's choice.
+func TestHoldRespawn(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_DM, Bots: 0, ClassMode: true, Difficulty: 1, FragLim: 15}, rand.New(rand.NewSource(8)))
+	p := g.Player
+	g.PickClass(p, 0)
+	g.damage(p, 9999, nil)
+	p.HoldRespawn = true
+	for i := 0; i < 60*5; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if p.Alive {
+		t.Fatal("player respawned while HoldRespawn was set")
+	}
+	// pick a new class and release the hold
+	g.PickClass(p, 3)
+	p.HoldRespawn = false
+	for i := 0; i < 5; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if !p.Alive {
+		t.Fatal("player did not respawn after releasing the hold")
+	}
+	if p.Class != 3 || p.Weapon != W_ROCKET {
+		t.Errorf("class after respawn: class=%d weapon=%d", p.Class, p.Weapon)
+	}
+}

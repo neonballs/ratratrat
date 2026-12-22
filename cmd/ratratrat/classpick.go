@@ -22,6 +22,10 @@ var (
 	classPickOpen bool
 	classPickMode = classPickStart
 	classHover    = -1
+	// classPickArmed is true once the player has been alive since the last
+	// pick, so the death picker opens once per death (not every frame while
+	// waiting for the server to respawn us).
+	classPickArmed = true
 )
 
 func openClassPick(mode int) {
@@ -113,6 +117,7 @@ func updateClassPick() {
 		if netMode {
 			netClassPick = idx // sent with every input so the server applies it
 		}
+		classPickArmed = false // don't reopen until we're alive again
 		closeClassPick()
 	}
 

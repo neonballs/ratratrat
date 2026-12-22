@@ -48,6 +48,8 @@ func startSoloWith(cfg rr.Config) {
 		netClient = nil
 	}
 	gameInst = rr.NewSoloGame(cfg, rng)
+	classPickArmed = true
+	netClassPick = -1
 	curFOV = settings.FOV
 	zoomAmount = 0
 	moveFovCur = 0
@@ -83,6 +85,8 @@ func startNet() {
 	netClient = nc
 	netMode = true
 	gameInst = nil
+	netClassPick = -1
+	classPickArmed = true
 	modeMenu = false
 	mouseInit = false
 	connectTries = 0
@@ -276,11 +280,16 @@ func (a *App) Update() error {
 
 	// class pick overlay (class mode: start of game / respawn / C key)
 	if classPickOpen {
-		updateClassPick()
-		if netMode && netClient != nil {
-			netClient.SendInput(rr.Input{Weapon: -1, Yaw: lastViewYaw, Pitch: lastViewPitch})
+		if classPickMode == classPickOnline && g.Player != nil && g.Player.Alive {
+			// respawned before picking (e.g. cancelled): drop the overlay
+			closeClassPick()
+		} else {
+			updateClassPick()
+			if netMode && netClient != nil {
+				netClient.SendInput(rr.Input{Weapon: -1, Yaw: lastViewYaw, Pitch: lastViewPitch, ClassHold: true})
+			}
+			return nil
 		}
-		return nil
 	}
 
 	// pause menu (offline only; online games cannot be paused)
@@ -524,7 +533,11 @@ func updateOffline(g *Game, dt float64) {
 	}
 	g.Update(dt)
 	playEvents(g, g.DrainEvents(), p)
-	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused {
+	if p != nil && p.Alive {
+		classPickArmed = true
+	}
+	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
+		classPickArmed = false
 		openClassPick(classPickDeath)
 	}
 }
@@ -574,6 +587,15 @@ func updateNet(g *Game, dt float64) {
 	}
 	g.InterpActors(nc.Interp(), nc.ID())
 	g.Update(dt)
+	// class mode online: when dead, let the player pick the class they
+	// respawn as (the server holds the respawn while the picker is open)
+	if p != nil && p.Alive {
+		classPickArmed = true
+	}
+	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
+		classPickArmed = false
+		openClassPick(classPickOnline)
+	}
 }
 
 // playEvents turns simulation events into sounds, attenuated by distance.

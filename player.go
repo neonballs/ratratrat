@@ -88,6 +88,7 @@ type Actor struct {
 	SpeedMult  float64 // movement speed multiplier (class)
 	MaxHealth  int     // max health for this class
 	Loadout    []int   // weapon ids by slot
+	HoldRespawn bool   // server: don't auto-respawn yet (player is picking a class)
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {
