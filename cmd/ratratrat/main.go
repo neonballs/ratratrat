@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"math/rand"
 	"os"
 
@@ -166,8 +167,12 @@ func drawSprite(cam *Camera, p Vec3, size float64, col [3]byte) {
 	}
 }
 
-// drawGlow draws a soft radial additive glow at a world point (depth-tested).
-// Used for other players' flashlight beams so they read as a faint light.
+// drawGlow draws a soft radial additive glow at a world point.
+//
+// It is occlusion-aware: each pixel is only lit if the geometry already
+// rendered there is not closer than the glow's own depth, so a glow behind
+// a wall does not show through it. The falloff is a smooth gaussian that
+// reaches zero at the edge of the sprite, so there is no square cutoff.
 func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) {
 	cc := cam.ToCam(p)
 	if cc.Z < 0.2 {
@@ -180,8 +185,8 @@ func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) 
 	if px < 2 {
 		px = 2
 	}
-	if px > float64(SW) {
-		px = float64(SW)
+	if px > float64(SW)*1.2 {
+		px = float64(SW) * 1.2
 	}
 	r := px * 0.5
 	x0 := int(sx - r)
@@ -208,15 +213,20 @@ func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) 
 			dx := (float64(x) - sx) / r
 			dy := (float64(y) - sy) / r
 			d2 := dx*dx + dy*dy
-			if d2 > 1 {
+			if d2 >= 1 {
 				continue
 			}
 			idx := y*SW + x
-			if depth >= zbuf[idx] {
+			// occluded by nearer geometry?
+			if zbuf[idx] < depth-0.05 {
 				continue
 			}
-			g := k * (1 - d2)
-			g *= g
+			// smooth gaussian falloff, zero at the rim
+			g := math.Exp(-d2*4.5) - math.Exp(-4.5)
+			if g <= 0 {
+				continue
+			}
+			g *= k
 			o := idx * 4
 			fb[o] = clampByte(float64(fb[o]) + float64(col[0])*g)
 			fb[o+1] = clampByte(float64(fb[o+1]) + float64(col[1])*g)
