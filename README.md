@@ -142,6 +142,8 @@ faint glow at your position.
 - RIGHT CLICK zoom — hold to zoom in (see the Zoom settings)
 - F jump orb — lobs a ball that detonates on impact and launches you away
   from it (no damage, stronger when close)
+- C slide — squashes you into a pancake: low ground friction, a speed kick,
+  a shorter/wider hitbox and a lower camera for ~0.6s (0.85s cooldown)
 - T flashlight toggle (only while flashlight mode is on)
 - G frag grenade — bounces off walls/floors, explodes after ~2s,
   damage falls off with distance and the blast knocks actors away
@@ -180,6 +182,14 @@ is a main weapon plus stat modifiers:
 | DEMO | sticky grenade | 110 | 1.0x |
 | PYRO | molotov | 110 | 1.10x |
 | GUNNER | double barrel | 95 | 1.10x |
+
+The double barrel fires two shots in a fast burst (0.16s apart) then needs
+1.85s to recuperate.
+
+In class mode you spawn *after* picking a class: joining a server or a
+round restart puts you in the class picker instead of spawning you, and
+picking again on every death is how you change class (there is no
+mid-game class key).
 
 Bots pick a class on every spawn and fight at a distance suited to it.
 

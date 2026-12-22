@@ -32,29 +32,31 @@ const (
 
 // WeaponDef describes one weapon.
 type WeaponDef struct {
-	Name    string
-	CD      float64
-	Damage  int
-	Pellets int
-	Spread  float64
-	Kind    int
-	Speed   float64 // projectile speed (m/s)
-	Radius  float64 // explosion / fire radius
-	Short   string  // short label for the HUD
+	Name       string
+	CD         float64 // cooldown after the last shot of a burst
+	Damage     int
+	Pellets    int
+	Spread     float64
+	Kind       int
+	Speed      float64 // projectile speed (m/s)
+	Radius     float64 // explosion / fire radius
+	Short      string  // short label for the HUD
+	Burst      int     // shots per trigger pull (0 or 1 = single)
+	BurstDelay float64 // delay between burst shots
 }
 
 var Weapons = [NUMW]WeaponDef{
-	W_KNIFE:     {"KNIFE", 0.42, 101, 1, 0.0, WK_MELEE, 0, 0, "KNIFE"},
-	W_RAIL:      {"INSTAGIB", 2.0, 1000, 1, 0.0, WK_HITSCAN, 0, 0, "RAIL"},
-	W_SHOTGUN:   {"SHOTGUN", 0.85, 9, 8, 0.09, WK_SHOTGUN, 0, 0, "SHOT"},
-	W_MGUN:      {"MACHINEGUN", 0.085, 9, 1, 0.035, WK_HITSCAN, 0, 0, "MGUN"},
-	W_DBLBARREL: {"DOUBLE BARREL", 0.70, 11, 16, 0.12, WK_SHOTGUN, 0, 0, "DBAR"},
-	W_ROCKET:    {"ROCKET LAUNCHER", 0.90, 90, 1, 0.0, WK_ROCKET, 26, 6.0, "RCKT"},
-	W_BOW:       {"BOW", 1.00, 85, 1, 0.0, WK_ARROW, 55, 0, "BOW"},
-	W_AR:        {"ASSAULT RIFLE", 0.11, 8, 1, 0.03, WK_HITSCAN, 0, 0, "AR"},
-	W_KNIVES:    {"THROWING KNIVES", 0.22, 35, 1, 0.01, WK_THROW, 45, 0, "KNVS"},
-	W_STICKY:    {"STICKY GRENADE", 0.80, 100, 1, 0.0, WK_STICKY, 22, 6.0, "STKY"},
-	W_MOLOTOV:   {"MOLOTOV", 0.90, 18, 1, 0.0, WK_MOLOTOV, 18, 3.5, "MOLO"},
+	W_KNIFE:     {Name: "KNIFE", CD: 0.42, Damage: 101, Pellets: 1, Kind: WK_MELEE, Short: "KNIFE"},
+	W_RAIL:      {Name: "INSTAGIB", CD: 2.0, Damage: 1000, Pellets: 1, Kind: WK_HITSCAN, Short: "RAIL"},
+	W_SHOTGUN:   {Name: "SHOTGUN", CD: 0.85, Damage: 9, Pellets: 8, Spread: 0.09, Kind: WK_SHOTGUN, Short: "SHOT"},
+	W_MGUN:      {Name: "MACHINEGUN", CD: 0.085, Damage: 9, Pellets: 1, Spread: 0.035, Kind: WK_HITSCAN, Short: "MGUN"},
+	W_DBLBARREL: {Name: "DOUBLE BARREL", CD: 1.85, Damage: 11, Pellets: 10, Spread: 0.10, Kind: WK_SHOTGUN, Short: "DBAR", Burst: 2, BurstDelay: 0.16},
+	W_ROCKET:    {Name: "ROCKET LAUNCHER", CD: 0.90, Damage: 90, Pellets: 1, Kind: WK_ROCKET, Speed: 26, Radius: 6.0, Short: "RCKT"},
+	W_BOW:       {Name: "BOW", CD: 1.00, Damage: 85, Pellets: 1, Kind: WK_ARROW, Speed: 55, Short: "BOW"},
+	W_AR:        {Name: "ASSAULT RIFLE", CD: 0.11, Damage: 8, Pellets: 1, Spread: 0.03, Kind: WK_HITSCAN, Short: "AR"},
+	W_KNIVES:    {Name: "THROWING KNIVES", CD: 0.22, Damage: 35, Pellets: 1, Spread: 0.01, Kind: WK_THROW, Speed: 45, Short: "KNVS"},
+	W_STICKY:    {Name: "STICKY GRENADE", CD: 0.80, Damage: 100, Pellets: 1, Kind: WK_STICKY, Speed: 22, Radius: 6.0, Short: "STKY"},
+	W_MOLOTOV:   {Name: "MOLOTOV", CD: 0.90, Damage: 18, Pellets: 1, Kind: WK_MOLOTOV, Speed: 18, Radius: 3.5, Short: "MOLO"},
 }
 
 // Standard loadout (no class modifier): knife + instagib, shotgun, machinegun.

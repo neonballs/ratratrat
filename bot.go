@@ -224,6 +224,11 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 	StepActor(b, g.World, wish, jump, dt)
 
+	// slide: bots occasionally slide when moving fast and engaged
+	if !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && dist < 20 && g.Rng.Float64() < sk.DashProb*3 {
+		b.startSlide(wish)
+	}
+
 	// dash: burst toward the target when engaged, or to close distance
 	if b.DashCD <= 0 && ((sees && dist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
 		(!sees && chasing && g.Rng.Float64() < sk.DashProb)) {

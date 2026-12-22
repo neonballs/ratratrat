@@ -69,9 +69,17 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 
 	y := a.Yaw
 	p := a.Pos
+	// sliding squashes the whole model flat (and spreads it sideways) so it
+	// reads as a pancake with thickness
+	squash := 1.0
+	spread := 1.0
+	if a.Sliding {
+		squash = SLIDE_HEIGHT / PH
+		spread = SLIDE_RADIUS / PR
+	}
 	at := func(f, l, u float64) Vec3 {
 		cy, sy := math.Cos(y), math.Sin(y)
-		return V3(p.X+f*cy+l*sy, p.Y+f*sy-l*cy, p.Z+u)
+		return V3(p.X+f*cy+l*spread*sy, p.Y+f*sy-l*spread*cy, p.Z+u*squash)
 	}
 
 	// legs (four stubby blocks)

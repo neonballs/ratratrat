@@ -294,8 +294,44 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 		Class:      -1,
 	}
 	g.Actors = append(g.Actors, a)
+	if g.ClassMode {
+		// class mode: start dead and wait for the player to pick a class
+		a.MustPick = true
+		a.HoldRespawn = true
+		a.Alive = false
+		a.Respawn = 0
+		a.Pos = g.pickSpawn(a)
+		a.MaxHealth = 100
+		a.Health = 0
+		a.Loadout = nil
+		return a
+	}
 	g.spawnAt(a, g.pickSpawn(a))
 	return a
+}
+
+// RequireClassPick puts an actor into the "pick a class to spawn" state.
+func (g *Game) RequireClassPick(a *Actor) {
+	if a == nil {
+		return
+	}
+	a.MustPick = true
+	a.HoldRespawn = true
+	a.Alive = false
+	a.Respawn = 0
+	a.Health = 0
+	a.Class = -1
+	a.Loadout = nil
+}
+
+// RequireClassPickAll forces every human player to pick a class again
+// (used when class mode is switched on mid-session).
+func (g *Game) RequireClassPickAll() {
+	for _, a := range g.Actors {
+		if !a.IsBot {
+			g.RequireClassPick(a)
+		}
+	}
 }
 
 // RemoveBots deletes up to n bots (n < 0 removes them all). Returns how many.
@@ -484,6 +520,13 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.GrenadeCD = 0
 	a.Respawn = 0
 	a.HoldRespawn = false
+	a.BurstLeft = 0
+	a.MustPick = false
+	a.Sliding = false
+	a.SlideT = 0
+	a.SlideCD = 0
+	a.BodyH = PH
+	a.BodyR = PR
 }
 
 func (g *Game) respawn(a *Actor) {
@@ -537,6 +580,8 @@ func (g *Game) PickClass(a *Actor, class int) {
 	}
 	a.Class = class
 	g.applyClass(a)
+	a.MustPick = false
+	a.HoldRespawn = false
 	if !a.Alive {
 		a.Respawn = 0
 	} else {
@@ -682,78 +727,6 @@ func (g *Game) sparks(p Vec3, n int) {
 	}
 }
 
-// fireWeaponScattered fires with an additional random aim error (radians).
-func (g *Game) fireWeaponScattered(a *Actor, err float64) {
-	if err <= 0 {
-		g.fireWeapon(a)
-		return
-	}
-	if a.Cool[a.Weapon] > 0 {
-		return
-	}
-	w := &Weapons[a.Weapon]
-	a.Cool[a.Weapon] = w.CD
-	a.Recoil = 1
-	a.Muzzle = 0.075
-	switch a.Weapon {
-	case W_RAIL:
-		a.Muzzle = 0.14
-		g.emit("rail", a.Pos, a.ID)
-	case W_SHOTGUN, W_DBLBARREL:
-		a.Muzzle = 0.11
-		g.emit("shotgun", a.Pos, a.ID)
-	case W_MGUN, W_AR:
-		g.emit("mgun", a.Pos, a.ID)
-	case W_KNIFE:
-		g.emit("knife", a.Pos, a.ID)
-	case W_ROCKET, W_STICKY, W_MOLOTOV:
-		g.emit("launch", a.Pos, a.ID)
-	case W_BOW, W_KNIVES:
-		g.emit("bow", a.Pos, a.ID)
-	}
-	dir := g.scatterDir(a.aimDir(), err)
-	switch w.Kind {
-	case WK_MELEE:
-		g.hitscanRange(a, dir, w.Damage, 2.6)
-		return
-	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
-		gr := &Grenade{
-			Pos:    a.eyePos().Add(dir.Mul(0.6)),
-			Vel:    dir.Mul(w.Speed).Add(a.Vel.Mul(0.35)),
-			Fuse:   6.0,
-			Owner:  a,
-			Kind:   w.Kind,
-			Damage: w.Damage,
-			Radius: w.Radius,
-		}
-		if w.Kind == WK_STICKY {
-			gr.Fuse = 2.2
-		}
-		if w.Kind == WK_MOLOTOV {
-			gr.Fuse = 1.6
-		}
-		if w.Kind == WK_ARROW {
-			gr.Fuse = 4.0
-		}
-		if w.Kind == WK_THROW {
-			gr.Fuse = 1.6
-		}
-		g.Grenades = append(g.Grenades, gr)
-		return
-	}
-	if w.Pellets <= 1 {
-		g.hitscan(a, dir, w.Damage, w)
-		return
-	}
-	for i := 0; i < w.Pellets; i++ {
-		d := dir
-		if w.Spread > 0 {
-			d = g.scatterDir(d, w.Spread)
-		}
-		g.hitscan(a, d, w.Damage, nil)
-	}
-}
-
 // scatterDir perturbs dir by a random angle up to err radians.
 func (g *Game) scatterDir(dir Vec3, err float64) Vec3 {
 	// pick a random direction perpendicular to dir
@@ -770,12 +743,10 @@ func (g *Game) scatterDir(dir Vec3, err float64) Vec3 {
 	return dir.Add(off).Norm()
 }
 
-func (g *Game) fireWeapon(a *Actor) {
-	if a.Cool[a.Weapon] > 0 {
-		return
-	}
+// fireShot fires one projectile/pellet spread for the actor's current
+// weapon. It does no cooldown bookkeeping (see fireWeapon / stepBurst).
+func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
 	w := &Weapons[a.Weapon]
-	a.Cool[a.Weapon] = w.CD
 	a.Recoil = 1
 	a.Muzzle = 0.075
 	switch a.Weapon {
@@ -794,41 +765,36 @@ func (g *Game) fireWeapon(a *Actor) {
 	case W_BOW, W_KNIVES:
 		g.emit("bow", a.Pos, a.ID)
 	}
-	dir := a.aimDir()
-
+	if err > 0 {
+		dir = g.scatterDir(dir, err)
+	}
 	switch w.Kind {
 	case WK_MELEE:
-		// short-range hitscan swing
 		g.hitscanRange(a, dir, w.Damage, 2.6)
 		return
-
 	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
-		speed := w.Speed
 		gr := &Grenade{
 			Pos:    a.eyePos().Add(dir.Mul(0.6)),
-			Vel:    dir.Mul(speed).Add(a.Vel.Mul(0.35)),
+			Vel:    dir.Mul(w.Speed).Add(a.Vel.Mul(0.35)),
 			Fuse:   6.0,
 			Owner:  a,
 			Kind:   w.Kind,
 			Damage: w.Damage,
 			Radius: w.Radius,
 		}
-		if w.Kind == WK_STICKY {
+		switch w.Kind {
+		case WK_STICKY:
 			gr.Fuse = 2.2
-		}
-		if w.Kind == WK_MOLOTOV {
+		case WK_MOLOTOV:
 			gr.Fuse = 1.6
-		}
-		if w.Kind == WK_ARROW {
+		case WK_ARROW:
 			gr.Fuse = 4.0
-		}
-		if w.Kind == WK_THROW {
+		case WK_THROW:
 			gr.Fuse = 1.6
 		}
 		g.Grenades = append(g.Grenades, gr)
 		return
 	}
-
 	if w.Pellets <= 1 {
 		g.hitscan(a, dir, w.Damage, w)
 		return
@@ -836,13 +802,73 @@ func (g *Game) fireWeapon(a *Actor) {
 	for i := 0; i < w.Pellets; i++ {
 		d := dir
 		if w.Spread > 0 {
-			d = V3(
-				dir.X+(g.Rng.Float64()-0.5)*w.Spread*2,
-				dir.Y+(g.Rng.Float64()-0.5)*w.Spread*2,
-				dir.Z+(g.Rng.Float64()-0.5)*w.Spread*2,
-			).Norm()
+			if err > 0 {
+				d = g.scatterDir(d, w.Spread)
+			} else {
+				d = V3(
+					dir.X+(g.Rng.Float64()-0.5)*w.Spread*2,
+					dir.Y+(g.Rng.Float64()-0.5)*w.Spread*2,
+					dir.Z+(g.Rng.Float64()-0.5)*w.Spread*2,
+				).Norm()
+			}
 		}
 		g.hitscan(a, d, w.Damage, nil)
+	}
+}
+
+// fireWeapon starts a trigger pull: fires the first shot and schedules any
+// burst shots, then sets the cooldown.
+func (g *Game) fireWeapon(a *Actor) {
+	if a.Cool[a.Weapon] > 0 {
+		return
+	}
+	w := &Weapons[a.Weapon]
+	g.fireShot(a, a.aimDir(), 0)
+	if w.Burst > 1 {
+		a.BurstLeft = w.Burst - 1
+		a.Cool[a.Weapon] = w.BurstDelay
+	} else {
+		a.BurstLeft = 0
+		a.Cool[a.Weapon] = w.CD
+	}
+}
+
+// fireWeaponScattered is fireWeapon with a random aim error (bot aim).
+func (g *Game) fireWeaponScattered(a *Actor, err float64) {
+	if err <= 0 {
+		g.fireWeapon(a)
+		return
+	}
+	if a.Cool[a.Weapon] > 0 {
+		return
+	}
+	w := &Weapons[a.Weapon]
+	g.fireShot(a, a.aimDir(), err)
+	if w.Burst > 1 {
+		a.BurstLeft = w.Burst - 1
+		a.Cool[a.Weapon] = w.BurstDelay
+	} else {
+		a.BurstLeft = 0
+		a.Cool[a.Weapon] = w.CD
+	}
+}
+
+// stepBurst fires any pending burst shots once the short delay elapses.
+func (g *Game) stepBurst(a *Actor, dt float64) {
+	if a.BurstLeft <= 0 || a.Cool[a.Weapon] > 0 {
+		return
+	}
+	w := &Weapons[a.Weapon]
+	a.BurstLeft--
+	err := 0.0
+	if a.IsBot {
+		err = Skills[g.Difficulty].AimError
+	}
+	g.fireShot(a, a.aimDir(), err)
+	if a.BurstLeft > 0 {
+		a.Cool[a.Weapon] = w.BurstDelay
+	} else {
+		a.Cool[a.Weapon] = w.CD
 	}
 }
 
@@ -929,6 +955,9 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 	wish := V3(in.WishX, in.WishY, 0)
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
+	}
+	if in.Slide {
+		a.startSlide(wish)
 	}
 	StepActor(a, g.World, wish, in.Jump, dt)
 	if in.Dash && a.DashCD <= 0 {
@@ -1188,6 +1217,7 @@ func (g *Game) Update(dt float64) {
 		if a.GrenadeCD > 0 {
 			a.GrenadeCD -= dt
 		}
+		g.stepBurst(a, dt)
 		if a.HurtFlash > 0 {
 			a.HurtFlash -= dt
 		}

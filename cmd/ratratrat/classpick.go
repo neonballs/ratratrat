@@ -147,15 +147,12 @@ func drawClassPick(screen *ebiten.Image) {
 	fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{8, 7, 16, 232})
 	drawTextCenteredShadow(screen, "CHOOSE A CLASS", SCRW/2, 60, 4, color.RGBA{250, 240, 230, 255})
 	sub := "KNIFE + YOUR CLASS WEAPON"
-	switch classPickMode {
-	case classPickStart:
-		sub = "PICK YOUR CLASS TO START"
-	case classPickDeath:
+	mustPick := gameInst != nil && gameInst.Player != nil && gameInst.Player.MustPick
+	switch {
+	case mustPick:
+		sub = "PICK YOUR CLASS TO SPAWN"
+	case classPickMode == classPickDeath || classPickMode == classPickOnline:
 		sub = "PICK YOUR CLASS TO RESPAWN"
-	case classPickMenu:
-		sub = "CHANGE CLASS"
-	case classPickOnline:
-		sub = "CHANGE CLASS (TAKES EFFECT ON RESPAWN)"
 	}
 	drawTextCentered(screen, sub, SCRW/2, 130, 1.6, color.RGBA{170, 170, 190, 255})
 

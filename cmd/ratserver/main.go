@@ -229,7 +229,9 @@ func (s *Server) handlePacket(p packet) {
 			}
 		}
 		if c.actor != nil {
-			c.actor.HoldRespawn = m.Hold
+			// a player who still has to pick a class cannot be released by a
+			// stray hold=false packet (e.g. the pre-join loop)
+			c.actor.HoldRespawn = m.Hold || c.actor.MustPick
 			if m.Class >= 0 && c.actor.Class != m.Class {
 				s.game.PickClass(c.actor, m.Class)
 			}
@@ -326,6 +328,10 @@ func (s *Server) rebuild() {
 		if c.joined {
 			c.actor = g.AddPlayerID(c.cid, c.name, c.team)
 			c.actor.Collar = c.collar
+			// class mode: everyone respawns to pick their class
+			if g.ClassMode {
+				g.RequireClassPick(c.actor)
+			}
 		}
 	}
 	s.game = g

@@ -11,6 +11,7 @@ type Input struct {
 	Flashlight   bool // toggle request
 	Zoom         bool // zoom held (client-side view effect)
 	ClassHold    bool // hold respawn while the class picker is open
+	Slide        bool // slide request (crouch-dash)
 }
 
 // ActorState is one actor inside a snapshot.
@@ -33,6 +34,7 @@ type ActorState struct {
 	Collar     [3]byte
 	Flashlight bool
 	Class      int
+	MustPick   bool
 	MaxHealth  int
 	Loadout    []int
 	IsBot      bool
@@ -138,6 +140,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			Collar:    a.Collar,
 			Flashlight: a.Flashlight,
 			Class:     a.Class,
+			MustPick:  a.MustPick,
 			MaxHealth: a.MaxHealth,
 			Loadout:   a.Loadout,
 			IsBot:     a.IsBot,
@@ -214,6 +217,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Collar = as.Collar
 		a.Flashlight = as.Flashlight
 		a.Class = as.Class
+		a.MustPick = as.MustPick
 		a.MaxHealth = as.MaxHealth
 		a.Loadout = as.Loadout
 		a.IsBot = as.IsBot

@@ -89,17 +89,54 @@ type Actor struct {
 	MaxHealth  int     // max health for this class
 	Loadout    []int   // weapon ids by slot
 	HoldRespawn bool   // server: don't auto-respawn yet (player is picking a class)
+	MustPick    bool   // class mode: must pick a class before spawning
+	BurstLeft   int    // shots left in the current burst
+
+	// slide (crouch-dash): squashes the body to a pancake and cuts friction
+	Sliding   bool
+	SlideT    float64 // seconds of slide left
+	SlideCD   float64 // cooldown before sliding again
+	BodyH     float64 // current body height (PH when standing)
+	BodyR     float64 // current body radius (PR when standing)
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {
-	return V3(a.Pos.X-PR, a.Pos.Y-PR, a.Pos.Z), V3(a.Pos.X+PR, a.Pos.Y+PR, a.Pos.Z+PH)
+	h, r := a.BodyH, a.BodyR
+	if h <= 0 {
+		h = PH
+	}
+	if r <= 0 {
+		r = PR
+	}
+	return V3(a.Pos.X-r, a.Pos.Y-r, a.Pos.Z), V3(a.Pos.X+r, a.Pos.Y+r, a.Pos.Z+h)
+}
+
+// bodyH returns the actor's current height (PH if unset).
+func (a *Actor) bodyH() float64 {
+	if a.BodyH <= 0 {
+		return PH
+	}
+	return a.BodyH
+}
+
+// bodyR returns the actor's current radius (PR if unset).
+func (a *Actor) bodyR() float64 {
+	if a.BodyR <= 0 {
+		return PR
+	}
+	return a.BodyR
 }
 
 // EyePos returns the eye position of the actor.
 func (a *Actor) EyePos() Vec3 { return a.eyePos() }
 
 func (a *Actor) eyePos() Vec3 {
-	return V3(a.Pos.X, a.Pos.Y, a.Pos.Z+EYE)
+	e := EYE
+	if a.BodyH > 0 && a.BodyH < PH {
+		// eyes drop with the squashed body (a pancake still has eyes)
+		e = a.BodyH * 0.72
+	}
+	return V3(a.Pos.X, a.Pos.Y, a.Pos.Z+e)
 }
 
 func overlapBox(pmin, pmax Vec3, b Box) bool {
@@ -121,9 +158,9 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		mn, mx := a.aabb()
 		if overlapBox(mn, mx, *b) {
 			if a.Vel.X > 0 {
-				a.Pos.X = b.Min.X - PR - eps
+				a.Pos.X = b.Min.X - a.bodyR() - eps
 			} else if a.Vel.X < 0 {
-				a.Pos.X = b.Max.X + PR + eps
+				a.Pos.X = b.Max.X + a.bodyR() + eps
 			}
 			a.Vel.X = 0
 		}
@@ -138,9 +175,9 @@ func (a *Actor) moveBody(w *World, dt float64) {
 		mn, mx := a.aabb()
 		if overlapBox(mn, mx, *b) {
 			if a.Vel.Y > 0 {
-				a.Pos.Y = b.Min.Y - PR - eps
+				a.Pos.Y = b.Min.Y - a.bodyR() - eps
 			} else if a.Vel.Y < 0 {
-				a.Pos.Y = b.Max.Y + PR + eps
+				a.Pos.Y = b.Max.Y + a.bodyR() + eps
 			}
 			a.Vel.Y = 0
 		}
@@ -159,7 +196,7 @@ func (a *Actor) moveBody(w *World, dt float64) {
 				a.Pos.Z = b.Max.Z + eps
 				a.OnGround = true
 			} else {
-				a.Pos.Z = b.Min.Z - PH - eps
+				a.Pos.Z = b.Min.Z - a.bodyH() - eps
 			}
 			a.Vel.Z = 0
 		}
@@ -195,16 +232,100 @@ func friction(v *Vec3, dt float64) {
 	v.Y *= ns / sp
 }
 
+// ---- slide (crouch-dash) ----
+
+const (
+	SLIDE_TIME     = 0.62 // how long a slide lasts
+	SLIDE_COOLDOWN = 0.85 // before you can slide again
+	SLIDE_HEIGHT   = 0.58 // squashed body height (pancake with thickness)
+	SLIDE_RADIUS   = 0.56 // wider while flattened
+	SLIDE_FRICTION = 0.10 // fraction of normal ground friction while sliding
+	SLIDE_BOOST    = 1.45 // speed multiplier applied at the start of a slide
+	SLIDE_MIN_SPD  = 2.2  // slide ends when you slow below this
+)
+
+// startSlide begins a slide if the actor is on the ground and moving.
+func (a *Actor) startSlide(dir Vec3) bool {
+	if a.Sliding || a.SlideCD > 0 || !a.OnGround {
+		return false
+	}
+	sp := math.Hypot(a.Vel.X, a.Vel.Y)
+	if sp < 2.2 {
+		return false
+	}
+	a.Sliding = true
+	a.SlideT = SLIDE_TIME
+	a.BodyH = SLIDE_HEIGHT
+	a.BodyR = SLIDE_RADIUS
+	d := dir
+	if d.Len() < 0.1 {
+		if sp > 0.01 {
+			d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
+		} else {
+			return true
+		}
+	}
+	d = d.Norm()
+	a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
+	a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
+	return true
+}
+
+// canStand reports whether the actor fits standing up at its position.
+func (a *Actor) canStand(w *World) bool {
+	mn := V3(a.Pos.X-PR, a.Pos.Y-PR, a.Pos.Z)
+	mx := V3(a.Pos.X+PR, a.Pos.Y+PR, a.Pos.Z+PH)
+	for i := range w.Boxes {
+		b := &w.Boxes[i]
+		if b.NoClip {
+			continue
+		}
+		if overlapBox(mn, mx, *b) {
+			return false
+		}
+	}
+	return true
+}
+
+// stopSlide restores the standing body (if there is room).
+func (a *Actor) stopSlide(w *World) {
+	if w != nil && !a.canStand(w) {
+		a.SlideT = 0.05
+		return
+	}
+	a.Sliding = false
+	a.SlideT = 0
+	a.BodyH = PH
+	a.BodyR = PR
+	a.SlideCD = SLIDE_COOLDOWN
+}
+
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
 func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	maxSpd := MAXSPD
 	if a.SpeedMult > 0 {
 		maxSpd = MAXSPD * a.SpeedMult
 	}
+	if a.SlideCD > 0 {
+		a.SlideCD -= dt
+	}
+	if a.Sliding {
+		a.SlideT -= dt
+		if a.SlideT <= 0 || math.Hypot(a.Vel.X, a.Vel.Y) < SLIDE_MIN_SPD {
+			a.stopSlide(w)
+		}
+	}
 	if a.OnGround {
-		friction(&a.Vel, dt)
+		fdt := dt
+		if a.Sliding {
+			fdt = dt * SLIDE_FRICTION
+		}
+		friction(&a.Vel, fdt)
 		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
 		if jumpHeld {
+			if a.Sliding {
+				a.stopSlide(w)
+			}
 			a.Vel.Z = JUMPVEL
 			a.OnGround = false
 		}

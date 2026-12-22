@@ -267,17 +267,6 @@ func (a *App) Update() error {
 		return nil
 	}
 
-	// C changes class in class mode (mid-game, offline or online)
-	if inpututil.IsKeyJustPressed(ebiten.KeyC) && g.ClassMode && !paused && !classPickOpen {
-		if netMode {
-			openClassPick(classPickOnline)
-		} else {
-			paused = true
-			openClassPick(classPickMenu)
-		}
-		return nil
-	}
-
 	// class pick overlay (class mode: start of game / respawn / C key)
 	if classPickOpen {
 		if classPickMode == classPickOnline && g.Player != nil && g.Player.Alive {
@@ -302,10 +291,6 @@ func (a *App) Update() error {
 			paused = false
 			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 			mouseInit = false
-			return nil
-		}
-		if inpututil.IsKeyJustPressed(ebiten.KeyC) && g.ClassMode {
-			openClassPick(classPickMenu)
 			return nil
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyT) && g.Mode == MODE_CTF {
@@ -422,6 +407,7 @@ func readInput(p *Actor) rr.Input {
 	in.WishX, in.WishY = wx, wy
 	in.Jump = keyHeld(&settings, "jump")
 	in.Dash = keyHeld(&settings, "dash")
+	in.Slide = inpututil.IsKeyJustPressed(bindKey(&settings, "slide"))
 	in.Grenade = keyHeld(&settings, "grenade")
 	in.Flashlight = inpututil.IsKeyJustPressed(bindKey(&settings, "flashlight"))
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
@@ -587,6 +573,10 @@ func updateNet(g *Game, dt float64) {
 	}
 	g.InterpActors(nc.Interp(), nc.ID())
 	g.Update(dt)
+	if p != nil && p.MustPick {
+		// the server wants a fresh pick: forget the previous choice
+		netClassPick = -1
+	}
 	// class mode online: when dead, let the player pick the class they
 	// respawn as (the server holds the respawn while the picker is open)
 	if p != nil && p.Alive {
@@ -704,9 +694,6 @@ func pauseItems() []pauseItem {
 		{"ESC", "RESUME", color.RGBA{120, 230, 150, 255}, "resume"},
 		{"5", "SETTINGS", color.RGBA{255, 180, 90, 255}, "settings"},
 	}
-	if gameInst != nil && gameInst.ClassMode && !netMode {
-		items = append(items, pauseItem{"C", "CHANGE CLASS", color.RGBA{120, 220, 255, 255}, "class"})
-	}
 	if gameInst != nil && gameInst.Mode == MODE_CTF && !netMode {
 		items = append(items, pauseItem{"T", "SWITCH TEAM", color.RGBA{140, 190, 255, 255}, "team"})
 	}
@@ -796,8 +783,6 @@ func pauseClick() {
 				mouseInit = false
 			case "settings":
 				openGameSettings()
-			case "class":
-				openClassPick(classPickMenu)
 			case "team":
 				switchTeam()
 			case "restart":

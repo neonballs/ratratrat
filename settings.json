@@ -16,6 +16,7 @@
   "scanlines": 0.2833333333333333,
   "flashlight_strength": 0.85,
   "fisheye": 0,
+  "nametags": true,
   "death_color_on": true,
   "death_color": [
     80,

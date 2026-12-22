@@ -103,11 +103,12 @@ func defaultControls() map[string]string {
 		"grenade": "G",
 		"orb": "F",
 		"flashlight": "T",
+		"slide": "C",
 	}
 }
 
 // action order for the controls tab
-var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "grenade", "orb", "flashlight"}
+var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "slide", "grenade", "orb", "flashlight"}
 
 func controlLabel(a string) string {
 	switch a {
@@ -123,6 +124,8 @@ func controlLabel(a string) string {
 		return "JUMP"
 	case "dash":
 		return "DASH"
+	case "slide":
+		return "SLIDE"
 	case "grenade":
 		return "FRAG GRENADE"
 	case "orb":

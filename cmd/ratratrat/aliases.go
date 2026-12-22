@@ -24,6 +24,11 @@ type Input = rr.Input
 type Config = rr.Config
 
 const (
+	PR = rr.PR
+	PH = rr.PH
+	SLIDE_HEIGHT = rr.SLIDE_HEIGHT
+	SLIDE_RADIUS = rr.SLIDE_RADIUS
+
 	MODE_DM    = rr.MODE_DM
 	MODE_CTF   = rr.MODE_CTF
 	MODE_WAVES = rr.MODE_WAVES
