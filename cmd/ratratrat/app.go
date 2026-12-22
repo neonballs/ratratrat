@@ -478,8 +478,21 @@ func updateFOV(p *Actor, zooming bool, dt float64) {
 	curFOV = fov
 }
 
-// recoilKick is how much the view jumps when each weapon fires (radians).
-var recoilKick = [NUMW]float64{0.075, 0.10, 0.009}
+// recoilKick is how much the view jumps when each weapon fires (radians),
+// indexed by weapon id.
+var recoilKick = [NUMW]float64{
+	W_KNIFE:     0.010,
+	W_RAIL:      0.075,
+	W_SHOTGUN:   0.100,
+	W_MGUN:      0.020,
+	W_DBLBARREL: 0.140,
+	W_ROCKET:    0.090,
+	W_BOW:       0.060,
+	W_AR:        0.015,
+	W_KNIVES:    0.012,
+	W_STICKY:    0.070,
+	W_MOLOTOV:   0.060,
+}
 
 // applyRecoil kicks the player's view up (and a little sideways) after a shot.
 func applyRecoil(p *Actor, before float64) {
