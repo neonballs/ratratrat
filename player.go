@@ -427,7 +427,8 @@ const (
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
 	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
 	WALLRUN_GAP     = 0.06 // gap kept between the body and the wall
-	WALLRUN_POP     = 2.2  // upward kick when you attach to a wall
+	WALLRUN_VZ_KEEP = 0.15 // fraction of vertical speed kept on attach
+	WALLRUN_VZ_MAX  = 1.2  // vertical speed cap while wall running
 )
 
 // wallProbe looks for a vertical wall around an actor. It probes 8 horizontal
@@ -529,6 +530,8 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 			hv = hv.Mul(WALLRUN_MAXSPD / l)
 			a.Vel.X, a.Vel.Y = hv.X, hv.Y
 		}
+		// being on the wall greatly slows vertical movement: no launching up
+		a.Vel.Z = clamp(a.Vel.Z, -WALLRUN_VZ_MAX, WALLRUN_VZ_MAX)
 		return
 	}
 
@@ -546,44 +549,40 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 	if a.WallJumped && a.LastWallNormal.Dot(n) > 0.5 {
 		return
 	}
-	// tangent along the wall: the part of our velocity along the wall
-	tg := hv.Sub(n.Mul(hv.Dot(n)))
+	// direction along the wall: where the player is FACING, projected onto
+	// the wall plane (fallbacks: wish direction, velocity, perpendicular)
+	facing := V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
+	tg := facing.Sub(n.Mul(facing.Dot(n)))
 	tsp := tg.Len()
-	if tsp < WALLRUN_MINSPD {
-		// moving straight at the wall: use the wish direction projected on
-		// the wall, else the facing direction
-		if wishDir.Len() > 0.1 {
-			tg = wishDir.Sub(n.Mul(wishDir.Dot(n)))
-			tsp = tg.Len()
-		}
-		if tsp < 0.1 {
-			facing := V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
-			tg = facing.Sub(n.Mul(facing.Dot(n)))
-			tsp = tg.Len()
-		}
-		if tsp < 0.1 {
-			return
-		}
+	if tsp < 0.1 && wishDir.Len() > 0.1 {
+		tg = wishDir.Sub(n.Mul(wishDir.Dot(n)))
+		tsp = tg.Len()
+	}
+	if tsp < 0.1 {
+		tg = hv.Sub(n.Mul(hv.Dot(n)))
+		tsp = tg.Len()
+	}
+	if tsp < 0.1 {
+		tg = V3(-n.Y, n.X, 0) // straight at the wall: pick a side
+		tsp = tg.Len()
 	}
 	tg = tg.Mul(1 / tsp)
-	// keep the speed you came in with (collision with the wall ate some of
-	// it) and give it a small boost — wall running should speed you up
-	base := tsp
-	if a.PreMoveHSpd > base {
-		base = a.PreMoveHSpd
+	// immediately multiply the horizontal speed along that direction
+	base := a.PreMoveHSpd
+	if hv.Len() > base {
+		base = hv.Len()
+	}
+	if base < WALLRUN_MINSPD {
+		base = WALLRUN_MINSPD
 	}
 	runSpd := clamp(base*WALLRUN_BOOST, WALLRUN_MINSPD, WALLRUN_MAXSPD)
 	a.WallRun = true
 	a.WallRunJustStarted = true
 	a.WallNormal = n
-	// only the horizontal part is redirected along the wall: keep the
-	// vertical velocity so a jump onto the wall still rises
 	a.Vel.X = tg.X * runSpd
 	a.Vel.Y = tg.Y * runSpd
-	if a.Vel.Z < 1.2 {
-		a.Vel.Z = 1.2 // never sink on attach
-	}
-	a.Vel.Z += WALLRUN_POP // lift a tad when grabbing the wall
+	// vertical speed is greatly slowed: a jump at the wall does not launch you
+	a.Vel.Z = clamp(a.Vel.Z*WALLRUN_VZ_KEEP, 0.2, WALLRUN_VZ_MAX)
 	// roll the model so its legs point at the wall
 	// n points from the wall toward us, so n·right > 0 means the wall is on
 	// our left: roll negative so the legs point left (at the wall)

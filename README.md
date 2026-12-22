@@ -176,7 +176,12 @@ replaces the standard loadout with a list of weapon ids:
   accelerate along the wall up to 14 u/s.
 - The rat model **rolls 77° so its legs touch the wall**, and your view leans
   ~17° away from the wall (camera roll, eased in/out).
-- Grabbing a wall gives a small upward pop (+2.2 u/s) so you lift a little.
+- **Vertical speed is heavily damped** on the wall: attaching keeps only 15%
+  of your vertical speed (capped at 1.2 u/s), and while running it stays
+  within ±1.2 u/s — you can't launch up.
+- **Horizontal speed is multiplied along the wall where you're facing**:
+  on attach the speed is redirected to the wall tangent closest to your
+  facing direction and boosted (x1.15, cap 14 u/s).
 - **Wall jump**: press jump while on the wall to kick off — away from the
   wall, up, keeping your along-wall speed. Look *at* the wall and jump for
   the boosted version.

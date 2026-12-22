@@ -33,9 +33,6 @@ func TestWallRunFromGroundAlongWall(t *testing.T) {
 
 	// jump onto the wall
 	StepActor(p, g.World, wish, true, dt)
-	if p.Vel.Z < 5 {
-		t.Fatalf("jump did not give upward speed: vz=%.2f", p.Vel.Z)
-	}
 	attached := false
 	for i := 0; i < 20; i++ {
 		StepActor(p, g.World, wish, false, dt)
@@ -49,14 +46,23 @@ func TestWallRunFromGroundAlongWall(t *testing.T) {
 	}
 	attSpd := math.Hypot(p.Vel.X, p.Vel.Y)
 	t.Logf("attach: speed=%.2f (ground %.2f) vz=%.2f", attSpd, groundSpd, p.Vel.Z)
-	if p.Vel.Z < 3 {
-		t.Errorf("jump's upward velocity was crushed on attach: vz=%.2f", p.Vel.Z)
+	// vertical speed is greatly slowed on the wall (no launching up)
+	if p.Vel.Z > WALLRUN_VZ_MAX+0.05 {
+		t.Errorf("vertical speed not damped on attach: vz=%.2f", p.Vel.Z)
 	}
+	// horizontal speed is multiplied along the wall where we face
 	if attSpd <= groundSpd {
 		t.Errorf("wall run did not boost speed: %.2f -> %.2f", groundSpd, attSpd)
 	}
+	// direction: facing +Y along the wall
+	if p.Vel.Y <= 0 {
+		t.Errorf("wall run direction is not along the facing direction: vel=%v", p.Vel)
+	}
 	for i := 0; i < 20; i++ {
 		StepActor(p, g.World, wish, false, dt)
+		if math.Abs(p.Vel.Z) > WALLRUN_VZ_MAX+0.05 {
+			t.Errorf("vertical speed grew while wall running: vz=%.2f", p.Vel.Z)
+		}
 	}
 	after := math.Hypot(p.Vel.X, p.Vel.Y)
 	t.Logf("after 0.33s wall running: speed=%.2f", after)
