@@ -25,6 +25,11 @@ type Settings struct {
 	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 	Fisheye            float64 `json:"fisheye"`            // 0..1 lens distortion
 
+	// enemy death burst
+	DeathColorOn       bool    `json:"death_color_on"`
+	DeathColor         [3]int  `json:"death_color"`
+	DeathColorStrength float64 `json:"death_color_strength"`
+
 	ZoomFOV   float64 `json:"zoom_fov"`   // field of view while zoomed (degrees)
 	ZoomSpeed float64 `json:"zoom_speed"` // zoom in/out transition speed (per second)
 	ZoomSens  float64 `json:"zoom_sens"`  // mouse sensitivity multiplier while zoomed
@@ -44,6 +49,7 @@ type SoloPreset struct {
 	Flashlight bool    `json:"flashlight"`
 	Darkness   float64 `json:"darkness"`
 	Fog        float64 `json:"fog"`
+	ClassMode  bool    `json:"classmode"`
 }
 
 func modeKey(m int) string {
@@ -71,6 +77,9 @@ func defaultSettings() Settings {
 		Scanlines:   0.5,
 		FlashlightStrength: 0.85,
 		Fisheye:            0,
+		DeathColorOn:       true,
+		DeathColor:         [3]int{80, 255, 120},
+		DeathColorStrength: 0.8,
 		ZoomFOV:            45,
 		ZoomSpeed:          12,
 		ZoomSens:           0.55,

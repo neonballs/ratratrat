@@ -24,6 +24,7 @@ type Config struct {
 	Flashlight bool
 	Darkness   float64
 	Fog        float64
+	ClassMode  bool
 }
 
 func defaultConfig() Config {
@@ -128,6 +129,8 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "classmode":
+			cfg.ClassMode = v == "1" || v == "true" || v == "on"
 		case "flashlight":
 			cfg.Flashlight = v == "1" || v == "true" || v == "on"
 		case "darkness":
@@ -159,6 +162,11 @@ func (c Config) Save(path string) error {
 		fl = "on"
 	}
 	fmt.Fprintf(&b, "flashlight = %s\n", fl)
+	cm := "off"
+	if c.ClassMode {
+		cm = "on"
+	}
+	fmt.Fprintf(&b, "classmode = %s\n", cm)
 	fmt.Fprintf(&b, "darkness = %.2f\n", c.Darkness)
 	fmt.Fprintf(&b, "fog = %.2f\n", c.Fog)
 	return os.WriteFile(path, []byte(b.String()), 0644)

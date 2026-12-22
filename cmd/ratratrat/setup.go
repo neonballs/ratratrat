@@ -21,6 +21,7 @@ var (
 	setupFlash   = false
 	setupDark    = 0.0
 	setupFog     = 0.0
+	setupClass   = false
 	lastSoloCfg  = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
 )
 
@@ -47,6 +48,7 @@ func openSetup(mode int) {
 		setupFlash = p.Flashlight
 		setupDark = p.Darkness
 		setupFog = p.Fog
+		setupClass = p.ClassMode
 		if mode == rr.MODE_CTF && (setupTeam < 0 || setupTeam > 1) {
 			setupTeam = 0
 		}
@@ -73,6 +75,7 @@ func savePreset() {
 		Flashlight: setupFlash,
 		Darkness:   setupDark,
 		Fog:        setupFog,
+		ClassMode:  setupClass,
 	}
 	saveSettings()
 }
@@ -92,7 +95,7 @@ func defaultSoloCfg(mode int) rr.Config {
 
 func setupConfig() rr.Config {
 	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1,
-		Flashlight: setupFlash, Darkness: setupDark, Fog: setupFog}
+		Flashlight: setupFlash, Darkness: setupDark, Fog: setupFog, ClassMode: setupClass}
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
 	}
@@ -109,7 +112,7 @@ func setupHasBots() bool  { return setupMode != rr.MODE_WAVES }
 func setupHasFrag() bool  { return setupMode == rr.MODE_DM }
 
 func setupRowCount() int {
-	n := 5 // difficulty + flashlight + darkness + fog + start
+	n := 6 // difficulty + flashlight + darkness + fog + class + start
 	if setupHasBots() {
 		n++
 	}
@@ -152,6 +155,8 @@ func setupRowKind(i int) string {
 		return "dark"
 	case 2:
 		return "fog"
+	case 3:
+		return "class"
 	}
 	return "start"
 }
@@ -245,6 +250,13 @@ func updateSetupInput() {
 					setupFog = f
 				} else {
 					dragSlider = -1
+				}
+			}
+		case "class":
+			for v := 0; v < 2; v++ {
+				bx := setCtlX + v*(setBtnW+10)
+				if clicked && hit(mx, my, bx, y, setBtnW, setBtnH) {
+					setupClass = v == 1
 				}
 			}
 		case "start":
@@ -383,6 +395,29 @@ func drawSetup(screen *ebiten.Image) {
 				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
 				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
 			}
+		case "class":
+			drawText(screen, "CLASS MODE", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			names := []string{"OFF", "ON"}
+			for v := 0; v < 2; v++ {
+				bx := setCtlX + v*(setBtnW+10)
+				active := (v == 1) == setupClass
+				hover := hit(mx, my, bx, y, setBtnW, setBtnH)
+				bg := color.RGBA{20, 20, 32, 240}
+				bd := color.RGBA{70, 70, 96, 255}
+				tc := color.RGBA{170, 170, 190, 255}
+				if active {
+					bg = color.RGBA{26, 40, 50, 240}
+					bd = color.RGBA{120, 220, 255, 255}
+					tc = color.RGBA{230, 248, 255, 255}
+				} else if hover {
+					bd = color.RGBA{130, 130, 170, 255}
+					tc = color.RGBA{220, 220, 235, 255}
+				}
+				fillRect(screen, bx, y, setBtnW, setBtnH, bg)
+				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
+				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
+			}
+			drawText(screen, "PICK A CLASS, GET KNIFE + CLASS WEAPON", 130, y+38, 1.0, color.RGBA{120, 120, 140, 255})
 		case "dark":
 			drawText(screen, "DARKNESS", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
 			frac := clamp(setupDark, 0, 1)

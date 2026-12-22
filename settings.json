@@ -41,5 +41,12 @@
       "darkness": 1,
       "fog": 0.66875
     }
-  }
+  },
+  "death_color_on": true,
+  "death_color": [
+    80,
+    255,
+    120
+  ],
+  "death_color_strength": 0.8
 }

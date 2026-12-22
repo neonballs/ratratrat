@@ -21,10 +21,11 @@ var (
 const (
 	tabGame = iota
 	tabVideo
+	tabFx
 	tabControls
 )
 
-var tabNames = []string{"GAME", "VIDEO", "CONTROLS"}
+var tabNames = []string{"GAME", "VIDEO", "FX", "CONTROLS"}
 
 type sliderDef struct {
 	label string
@@ -68,7 +69,7 @@ const (
 	rowStartY = 202
 	rowStep   = 44
 	sliderX   = 470
-	sliderW   = 480
+	sliderW   = 340
 	btnW      = 150
 	btnH      = 36
 	keyW      = 240
@@ -202,6 +203,43 @@ func videoRows() []setRow {
 	}
 }
 
+func fxRows() []setRow {
+	return []setRow{
+		{kind: rowButtons, buttons: []string{"OFF", "ON"},
+			getIdx: func() int {
+				if settings.DeathColorOn {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.DeathColorOn = i == 1 }},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "DEATH RED", lo: 0, hi: 255,
+			get: func() float64 { return float64(settings.DeathColor[0]) },
+			set: func(v float64) { settings.DeathColor[0] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "DEATH GREEN", lo: 0, hi: 255,
+			get: func() float64 { return float64(settings.DeathColor[1]) },
+			set: func(v float64) { settings.DeathColor[1] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "DEATH BLUE", lo: 0, hi: 255,
+			get: func() float64 { return float64(settings.DeathColor[2]) },
+			set: func(v float64) { settings.DeathColor[2] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "DEATH STRENGTH", lo: 0.1, hi: 1.5,
+			get: func() float64 { return settings.DeathColorStrength },
+			set: func(v float64) { settings.DeathColorStrength = v },
+			disp: fmtF2,
+		}},
+	}
+}
+
 func controlRows() []setRow {
 	rows := make([]setRow, 0, len(controlActions))
 	for _, a := range controlActions {
@@ -214,6 +252,8 @@ func settingsRows() []setRow {
 	switch settingsTab {
 	case tabVideo:
 		return videoRows()
+	case tabFx:
+		return fxRows()
 	case tabControls:
 		return controlRows()
 	}
@@ -247,14 +287,12 @@ func updateSettingsInput() {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		settingsOpen = false
 		dragSlider = -1
-		if settingsDirty {
-			saveSettings()
-			settingsDirty = false
-		}
+		saveSettings()
+		settingsDirty = false
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
-		settingsTab = (settingsTab + 1) % 3
+		settingsTab = (settingsTab + 1) % len(tabNames)
 		dragSlider = -1
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
@@ -266,6 +304,10 @@ func updateSettingsInput() {
 		dragSlider = -1
 	}
 	if inpututil.IsKeyJustPressed(ebiten.Key3) {
+		settingsTab = tabFx
+		dragSlider = -1
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key4) {
 		settingsTab = tabControls
 		dragSlider = -1
 	}
@@ -389,7 +431,11 @@ func drawSettings(screen *ebiten.Image) {
 			fillRect(screen, kx-3, ty-4, 6, trackH+8, color.RGBA{250, 240, 230, 255})
 			drawText(screen, s.disp(s.get()), sliderX+sliderW+16, y+6, 1.5, color.RGBA{170, 220, 255, 255})
 		case rowButtons:
-			drawText(screen, "RESOLUTION", 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
+			btnLabel := "RESOLUTION"
+			if settingsTab == tabFx {
+				btnLabel = "ENEMY DEATH BURST"
+			}
+			drawText(screen, btnLabel, 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})
 			cur := r.getIdx()
 			for j, b := range r.buttons {
 				bx := sliderX + j*(btnW+10)
@@ -409,9 +455,13 @@ func drawSettings(screen *ebiten.Image) {
 				}
 				fillRect(screen, bx, by, btnW, btnH, bg)
 				strokeRect(screen, bx, by, btnW, btnH, 2, bd)
-				w, h := resDims(b)
-				drawTextCentered(screen, b, bx+btnW/2, by+4, 1.4, tc)
-				drawTextCentered(screen, fmt.Sprintf("%dx%d", w, h), bx+btnW/2, by+20, 1.0, color.RGBA{130, 130, 150, 255})
+				if settingsTab == tabVideo {
+					w, h := resDims(b)
+					drawTextCentered(screen, b, bx+btnW/2, by+4, 1.4, tc)
+					drawTextCentered(screen, fmt.Sprintf("%dx%d", w, h), bx+btnW/2, by+20, 1.0, color.RGBA{130, 130, 150, 255})
+				} else {
+					drawTextCentered(screen, b, bx+btnW/2, by+10, 1.5, tc)
+				}
 			}
 		case rowKey:
 			drawText(screen, controlLabel(r.action), 130, y+6, 1.6, color.RGBA{220, 220, 235, 255})

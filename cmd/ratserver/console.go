@@ -32,6 +32,7 @@ func (s *Server) handleConsole(line string) bool {
   team <id> <red|blue|auto>    move a player/bot to a team (ctf)
   kick <id>                    disconnect a player
   fraglimit <n>                set deathmatch frag limit
+  classmode <on|off>           class mode modifier (restarts round)
   flashlight <on|off>          flashlight mode for everyone
   darkness <0..1>              how dark the map lighting is
   fog <0..1>                   fog density
@@ -151,6 +152,17 @@ func (s *Server) handleConsole(line string) bool {
 			}
 		}
 		fmt.Println("no such player")
+
+	case "classmode":
+		if len(args) < 1 {
+			fmt.Printf("class mode is %v\n", s.cfg.ClassMode)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		on := v == "on" || v == "1" || v == "true"
+		s.cfg.ClassMode = on
+		s.rebuild()
+		fmt.Printf("class mode %s — round restarted\n", map[bool]string{true: "on", false: "off"}[on])
 
 	case "flashlight":
 		if len(args) < 1 {

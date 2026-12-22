@@ -424,7 +424,10 @@ func main() {
 	// every frame is fully redrawn by the software renderer, so the
 	// automatic screen clear is wasted GPU work
 	ebiten.SetScreenClearedEveryFrame(false)
-	if err := ebiten.RunGame(&App{}); err != nil {
+	err := ebiten.RunGame(&App{})
+	// always persist settings on the way out
+	saveSettings()
+	if err != nil {
 		panic(err)
 	}
 }

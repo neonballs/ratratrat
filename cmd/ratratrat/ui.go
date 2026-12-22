@@ -263,19 +263,37 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 	bar(screen, wx+14, wy+84, 272, 8, cdFrac, cdCol)
 
-	// weapon slots 1/2/3
-	for i := 0; i < NUMW; i++ {
-		sx := wx + 14 + i*94
+	// weapon slots (from the actor's loadout: 1 knife, then the rest)
+	loadout := p.Loadout
+	if len(loadout) == 0 {
+		loadout = StandardLoadout
+	}
+	slotW := 88
+	if len(loadout) > 4 {
+		slotW = 88
+	}
+	for i, wid := range loadout {
+		if i > 4 {
+			break
+		}
+		sx := wx + 14 + i*(slotW+6)
 		sy := wy + 60
-		fillRect(screen, sx, sy, 88, 16, color.RGBA{26, 26, 38, 220})
+		fillRect(screen, sx, sy, slotW, 16, color.RGBA{26, 26, 38, 220})
 		cc := colDim
-		if i == p.Weapon {
+		if wid == p.Weapon {
 			cc = acc
-			strokeRect(screen, sx, sy, 88, 16, 1, acc)
+			strokeRect(screen, sx, sy, slotW, 16, 1, acc)
 		}
 		drawText(screen, itoa(i+1), sx+6, sy+2, 1, cc)
-		short := []string{"RAIL", "SHOT", "MGUN"}[i]
+		short := ""
+		if wid >= 0 && wid < NUMW {
+			short = weapons[wid].Short
+		}
 		drawText(screen, short, sx+22, sy+2, 1, cc)
+	}
+	// class label (class mode): right side of the panel header
+	if g.ClassMode && p.Class >= 0 && p.Class < len(Classes) {
+		drawText(screen, Classes[p.Class].Name, wx+196, wy+10, 1.4, acc)
 	}
 
 	// --- bottom-right: abilities ---

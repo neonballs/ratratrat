@@ -189,11 +189,21 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 
 	fwd := V3(math.Cos(b.Yaw), math.Sin(b.Yaw), 0)
 	right := V3(math.Sin(b.Yaw), -math.Cos(b.Yaw), 0)
+	// preferred fighting distance from the class (default 14)
+	pref := 14.0
+	if g.ClassMode && b.Class >= 0 && b.Class < len(Classes) {
+		pref = Classes[b.Class].PreferredRange
+	}
 	var wish Vec3
 	if chasing {
 		wish = fwd.Mul(1)
-		if sees && dist < 14 {
-			wish = fwd.Mul(0.3).Add(right.Mul(b.AI.StrafeDir))
+		if sees && dist < pref {
+			// close enough: strafe around instead of pushing in
+			if dist > pref*0.6 {
+				wish = fwd.Mul(0.1).Add(right.Mul(b.AI.StrafeDir))
+			} else {
+				wish = fwd.Mul(-0.5).Add(right.Mul(b.AI.StrafeDir))
+			}
 		}
 	}
 	if wish.Len() > 0.01 {
@@ -256,10 +266,13 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			dir = dir.Norm()
 			g.emit("throw", b.Pos, b.ID)
 			g.Grenades = append(g.Grenades, &Grenade{
-				Pos:   b.eyePos().Add(dir.Mul(0.5)),
-				Vel:   dir.Mul(17).Add(b.Vel.Mul(0.5)),
-				Fuse:  2.1,
-				Owner: b,
+				Pos:    b.eyePos().Add(dir.Mul(0.5)),
+				Vel:    dir.Mul(17).Add(b.Vel.Mul(0.5)),
+				Fuse:   2.1,
+				Owner:  b,
+				Kind:   WK_FRAG,
+				Damage: int(GREN_DAMAGE),
+				Radius: GREN_RADIUS,
 			})
 		}
 	}

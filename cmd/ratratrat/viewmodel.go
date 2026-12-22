@@ -65,11 +65,37 @@ func drawViewModel(g *Game, screen *ebiten.Image) {
 		trap(botY-34, botY, 60, 110, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 210, 120, 255})
 
-	case W_MGUN:
+	case W_MGUN, W_AR:
 		trap(tipY+70, botY, 20, 74, metal)
 		trap(tipY, tipY+70, 4, 16, metalLite)
 		trap(botY-34, botY, 56, 100, metalDark)
 		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 235, 150, 255})
+
+	case W_KNIFE, W_KNIVES:
+		// small blade: thin wedge
+		trap(tipY+30, botY-30, 3, 14, metalLite)
+		trap(botY-30, botY, 20, 44, metalDark)
+
+	case W_DBLBARREL:
+		trap(tipY, botY, 34, 104, metal)
+		trap(tipY, tipY+80, 14, 36, metalDark)
+		fillRect(screen, int(cx-16*wScale), int(tipY-2), int(10*wScale), 12, color.RGBA{16, 16, 22, 255})
+		fillRect(screen, int(cx+6*wScale), int(tipY-2), int(10*wScale), 12, color.RGBA{16, 16, 22, 255})
+		trap(botY-34, botY, 66, 116, metalDark)
+		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 210, 120, 255})
+
+	case W_ROCKET, W_STICKY, W_MOLOTOV:
+		// fat tube
+		trap(tipY, botY, 30, 96, metalDark)
+		trap(tipY+4, tipY+80, 18, 40, metal)
+		fillRect(screen, int(cx-18*wScale), int(tipY-4), int(36*wScale), 8, color.RGBA{16, 16, 22, 255})
+		trap(botY-34, botY, 60, 110, metalDark)
+		drawMuzzle(screen, int(cx), int(tipY), p.Muzzle, color.RGBA{255, 170, 80, 255})
+
+	case W_BOW:
+		// thin bow limbs
+		trap(tipY, botY-20, 2, 10, metalLite)
+		trap(botY-20, botY, 14, 34, metalDark)
 	}
 
 	// instagib cooldown, a thin line under the weapon

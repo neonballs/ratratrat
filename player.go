@@ -11,27 +11,6 @@ const (
 	MAXSPD  = 7.4
 )
 
-const (
-	W_RAIL = iota
-	W_SHOTGUN
-	W_MGUN
-	NUMW
-)
-
-type WeaponDef struct {
-	Name    string
-	CD      float64
-	Damage  int
-	Pellets int
-	Spread  float64
-}
-
-var Weapons = [NUMW]WeaponDef{
-	{"INSTAGIB", 2.0, 1000, 1, 0.0},
-	{"SHOTGUN", 0.85, 9, 8, 0.09},
-	{"MACHINEGUN", 0.085, 9, 1, 0.035},
-}
-
 type AIState struct {
 	Target     int
 	Think      float64
@@ -105,6 +84,10 @@ type Actor struct {
 	Recoil     float64 // 0..1 viewmodel kick
 	Muzzle     float64 // seconds of muzzle flash left
 	Flashlight bool    // flashlight mode: own torch on/off
+	Class      int     // class index (-1 = standard loadout)
+	SpeedMult  float64 // movement speed multiplier (class)
+	MaxHealth  int     // max health for this class
+	Loadout    []int   // weapon ids by slot
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {
@@ -213,16 +196,20 @@ func friction(v *Vec3, dt float64) {
 
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
 func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
+	maxSpd := MAXSPD
+	if a.SpeedMult > 0 {
+		maxSpd = MAXSPD * a.SpeedMult
+	}
 	if a.OnGround {
 		friction(&a.Vel, dt)
-		accelerate(&a.Vel, wishDir, MAXSPD, 10, dt)
+		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
 		if jumpHeld {
 			a.Vel.Z = JUMPVEL
 			a.OnGround = false
 		}
 	} else {
 		// Quake-style air acceleration: wish speed clamped to 30 for strafe gain.
-		ws := MAXSPD
+		ws := maxSpd
 		if ws > 30 {
 			ws = 30
 		}

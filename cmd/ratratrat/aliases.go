@@ -28,14 +28,24 @@ const (
 	MODE_CTF   = rr.MODE_CTF
 	MODE_WAVES = rr.MODE_WAVES
 
-	W_RAIL    = rr.W_RAIL
+	W_KNIFE     = rr.W_KNIFE
+	W_RAIL      = rr.W_RAIL
+	W_DBLBARREL = rr.W_DBLBARREL
+	W_ROCKET    = rr.W_ROCKET
+	W_BOW       = rr.W_BOW
+	W_AR        = rr.W_AR
+	W_KNIVES    = rr.W_KNIVES
+	W_STICKY    = rr.W_STICKY
+	W_MOLOTOV   = rr.W_MOLOTOV
 	W_SHOTGUN = rr.W_SHOTGUN
 	W_MGUN    = rr.W_MGUN
 	NUMW      = rr.NUMW
 )
 
 var (
-	weapons = rr.Weapons
+	weapons         = rr.Weapons
+	Classes         = rr.Classes
+	StandardLoadout = rr.StandardLoadout
 	SunDir  = rr.SunDir
 	V3      = rr.V3
 )

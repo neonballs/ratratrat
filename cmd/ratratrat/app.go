@@ -54,6 +54,11 @@ func startSoloWith(cfg rr.Config) {
 	netMode = false
 	modeMenu = false
 	setupOpen = false
+	if gameInst.ClassMode {
+		paused = true
+		openClassPick(true)
+		return
+	}
 	ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 	mouseInit = false
 }
@@ -182,11 +187,17 @@ func updateMenuInput(dt float64) {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		ebiten.SetCursorMode(ebiten.CursorModeVisible)
+		saveSettings()
 		panic(ebiten.Termination)
 	}
 }
 
 func (a *App) Update() error {
+	// window close button: save and quit
+	if ebiten.IsWindowBeingClosed() {
+		saveSettings()
+		return ebiten.Termination
+	}
 	dt := 1.0 / 60.0
 	if modeMenu {
 		uiTime += dt
@@ -242,6 +253,12 @@ func (a *App) Update() error {
 
 	if inpututil.IsKeyJustPressed(ebiten.Key5) {
 		openGameSettings()
+		return nil
+	}
+
+	// class pick overlay (class mode: start of game / respawn)
+	if classPickOpen {
+		updateClassPick()
 		return nil
 	}
 
@@ -368,14 +385,18 @@ func readInput(p *Actor) rr.Input {
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	in.Orb = inpututil.IsKeyJustPressed(bindKey(&settings, "orb"))
 	in.Zoom = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
-	if inpututil.IsKeyJustPressed(ebiten.Key1) {
-		in.Weapon = W_RAIL
+	// weapon slots: 1 = knife, then the rest of the loadout
+	var lo []int
+	if p != nil && len(p.Loadout) > 0 {
+		lo = p.Loadout
+	} else {
+		lo = StandardLoadout
 	}
-	if inpututil.IsKeyJustPressed(ebiten.Key2) {
-		in.Weapon = W_SHOTGUN
-	}
-	if inpututil.IsKeyJustPressed(ebiten.Key3) {
-		in.Weapon = W_MGUN
+	keys := []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4}
+	for i, k := range keys {
+		if inpututil.IsKeyJustPressed(k) && i < len(lo) {
+			in.Weapon = lo[i]
+		}
 	}
 	return in
 }
@@ -467,7 +488,10 @@ func updateOffline(g *Game, dt float64) {
 		}
 	}
 	g.Update(dt)
-	playEvents(g.DrainEvents(), p)
+	playEvents(g, g.DrainEvents(), p)
+	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused {
+		openClassPick(false)
+	}
 }
 
 func updateNet(g *Game, dt float64) {
@@ -504,13 +528,13 @@ func updateNet(g *Game, dt float64) {
 			g = ng
 			p = g.Player
 			nc.applied = s
-			playEvents(s.Events, p)
+			playEvents(g, s.Events, p)
 		} else {
 			g.ApplySnapshot(*s, nc.ID())
 			g.Player = g.ActorByID(nc.ID())
 			p = g.Player
 			nc.applied = s
-			playEvents(s.Events, p)
+			playEvents(g, s.Events, p)
 		}
 	}
 	g.InterpActors(nc.Interp(), nc.ID())
@@ -518,7 +542,7 @@ func updateNet(g *Game, dt float64) {
 }
 
 // playEvents turns simulation events into sounds, attenuated by distance.
-func playEvents(evs []Event, p *Actor) {
+func playEvents(g *Game, evs []Event, p *Actor) {
 	for _, e := range evs {
 		vol := 0.8
 		if p != nil {
@@ -543,6 +567,13 @@ func playEvents(evs []Event, p *Actor) {
 			playSFX("hurt", vol*0.7)
 		case "death":
 			playSFX("death", vol*0.8)
+			// enemy death burst in the configured colour (client-side visual)
+			if settings.DeathColorOn && (p == nil || e.Actor != p.ID) && g != nil {
+				c := [3]byte{byte(settings.DeathColor[0]), byte(settings.DeathColor[1]), byte(settings.DeathColor[2])}
+				dp := e.Pos.Add(rr.V3(0, 0, 0.9))
+				g.AddLight(dp, 10, 2.2*settings.DeathColorStrength, 0.7, c)
+				g.Burst(dp, c, 26)
+			}
 		case "pickup":
 			playSFX("pickup", vol*0.8)
 		case "throw":
@@ -585,6 +616,10 @@ func (a *App) Draw(screen *ebiten.Image) {
 	drawOverlays(screen)
 	if settingsOpen {
 		drawSettings(screen)
+		return
+	}
+	if classPickOpen {
+		drawClassPick(screen)
 		return
 	}
 	if paused {

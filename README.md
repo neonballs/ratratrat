@@ -71,6 +71,8 @@ Press `S` in the main menu for the settings screen (three tabs):
 - **GAME** — field of view (60-130°), mouse sensitivity, zoom FOV, zoom
   speed (transition), zoom sensitivity, move FOV (widens with speed),
   collar colour (RGB)
+- **FX** — enemy death burst on/off, its colour (RGB) and strength
+  (the burst is also a light source)
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
   brightness, contrast, saturation, bloom, vignette, scanlines
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
@@ -144,9 +146,33 @@ faint glow at your position.
 
 ## Weapons
 
-- 1 INSTAGIB — hitscan one-shot kill, 2s cooldown
-- 2 SHOTGUN — 8 pellets
-- 3 MACHINEGUN — fast hitscan
+Standard loadout (no modifier): **1 KNIFE**, **2 INSTAGIB**, **3 SHOTGUN**,
+**4 MACHINEGUN**.
+
+Class mode gives you the **KNIFE** plus one class weapon. Extra weapons:
+DOUBLE BARREL, ROCKET LAUNCHER, BOW, ASSAULT RIFLE, THROWING KNIVES,
+STICKY GRENADE, MOLOTOV.
+
+## Class mode
+
+A modifier (setup screen / server `classmode on`). You pick a class at the
+start and again while dead (you respawn with the new class). Each class
+is a main weapon plus stat modifiers:
+
+| class | weapon | hp | speed |
+|---|---|---|---|
+| RUNNER | shotgun | 75 | 1.25x |
+| HEAVY | machinegun | 180 | 0.75x |
+| SNIPER | instagib | 90 | 1.0x |
+| ROCKETEER | rocket launcher | 100 | 1.0x |
+| ARCHER | bow | 85 | 1.15x |
+| ASSAULT | assault rifle | 125 | 1.0x |
+| KNIFER | throwing knives | 80 | 1.30x |
+| DEMO | sticky grenade | 110 | 1.0x |
+| PYRO | molotov | 110 | 1.10x |
+| GUNNER | double barrel | 95 | 1.10x |
+
+Bots pick a class on every spawn and fight at a distance suited to it.
 
 ## Modes
 

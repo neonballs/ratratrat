@@ -31,6 +31,9 @@ type ActorState struct {
 	Color     [3]byte
 	Collar     [3]byte
 	Flashlight bool
+	Class      int
+	MaxHealth  int
+	Loadout    []int
 	IsBot      bool
 }
 
@@ -81,6 +84,15 @@ type Snapshot struct {
 	Flashlight bool
 	Darkness   float64
 	Fog        float64
+	ClassMode  bool
+	Fires      []FireState
+}
+
+type FireState struct {
+	Pos    [3]float64
+	Radius float64
+	Life   float64
+	Max    float64
 }
 
 // MakeSnapshot captures the current world state.
@@ -101,6 +113,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		Flashlight: g.Flashlight,
 		Darkness:   g.Darkness,
 		Fog:        g.Fog,
+		ClassMode:  g.ClassMode,
 	}
 	for _, a := range g.Actors {
 		s.Actors = append(s.Actors, ActorState{
@@ -129,6 +142,11 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 	}
 	for _, gr := range g.Grenades {
 		s.Gren = append(s.Gren, GrenadeState{Pos: [3]float64{gr.Pos.X, gr.Pos.Y, gr.Pos.Z}, Fuse: gr.Fuse})
+	}
+	for _, f := range g.Fires {
+		s.Fires = append(s.Fires, FireState{
+			Pos: [3]float64{f.Pos.X, f.Pos.Y, f.Pos.Z}, Radius: f.Radius, Life: f.Life, Max: f.Max,
+		})
 	}
 	for _, L := range g.Lights {
 		s.Lights = append(s.Lights, LightState{
@@ -171,6 +189,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Flashlight = s.Flashlight
 	g.Darkness = s.Darkness
 	g.Fog = s.Fog
+	g.ClassMode = s.ClassMode
 
 	seen := map[int]bool{}
 	for _, as := range s.Actors {
@@ -187,6 +206,9 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Color = as.Color
 		a.Collar = as.Collar
 		a.Flashlight = as.Flashlight
+		a.Class = as.Class
+		a.MaxHealth = as.MaxHealth
+		a.Loadout = as.Loadout
 		a.IsBot = as.IsBot
 		a.Team = as.Team
 		a.Health = as.Health
@@ -225,6 +247,13 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Orbs = g.Orbs[:0]
 	for _, os := range s.Orbs {
 		g.Orbs = append(g.Orbs, &Orb{Pos: V3(os.Pos[0], os.Pos[1], os.Pos[2])})
+	}
+	// fire areas
+	g.Fires = g.Fires[:0]
+	for _, fs := range s.Fires {
+		g.Fires = append(g.Fires, &FireArea{
+			Pos: V3(fs.Pos[0], fs.Pos[1], fs.Pos[2]), Radius: fs.Radius, Life: fs.Life, Max: fs.Max,
+		})
 	}
 	// flash lights
 	g.Lights = g.Lights[:0]

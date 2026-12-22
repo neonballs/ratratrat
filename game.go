@@ -32,6 +32,10 @@ type Grenade struct {
 	Fuse     float64
 	Owner    *Actor
 	Blink    float64
+	Kind     int     // WK_ROCKET / WK_ARROW / WK_THROW / WK_STICKY / WK_MOLOTOV
+	Damage   int     // impact damage (arrow / knife)
+	Radius   float64 // explosion / fire radius
+	Stuck    bool    // sticky: attached to a surface
 }
 
 type Orb struct {
@@ -85,6 +89,7 @@ type Config struct {
 	Flashlight bool    // flashlight mode on/off (modifier)
 	Darkness   float64 // 0..1, darkens the baked lighting
 	Fog        float64 // 0..1, fog density
+	ClassMode  bool    // class mode modifier
 }
 
 type Game struct {
@@ -118,6 +123,8 @@ type Game struct {
 	Flashlight bool
 	Darkness   float64
 	Fog        float64
+	ClassMode  bool
+	Fires      []*FireArea
 	NoSim      bool // client view: skip bot AI / world simulation
 }
 
@@ -164,6 +171,7 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
+	g.ClassMode = cfg.ClassMode
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -220,6 +228,7 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
+	g.ClassMode = cfg.ClassMode
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -279,6 +288,7 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 		Color:      botColors[g.Rng.Intn(len(botColors))],
 		Collar:     [3]byte{235, 235, 235},
 		Flashlight: g.Flashlight,
+		Class:      -1,
 	}
 	g.Actors = append(g.Actors, a)
 	g.spawnAt(a, g.pickSpawn(a))
@@ -373,6 +383,10 @@ func (g *Game) addBot(team int) *Actor {
 		Collar:     botColors[g.Rng.Intn(len(botColors))],
 		Team:       team,
 		Flashlight: g.Flashlight,
+		Class:      -1,
+	}
+	if g.ClassMode {
+		b.Class = g.Rng.Intn(len(Classes))
 	}
 	g.NextID++
 	g.Actors = append(g.Actors, b)
@@ -454,7 +468,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.Vel = Vec3{}
 	a.Yaw = g.Rng.Float64() * math.Pi * 2
 	a.Pitch = 0
-	a.Health = 100
+	g.applyClass(a)
+	a.Health = a.MaxHealth
 	a.Alive = true
 	a.OnGround = true
 	a.Carrying = 0
@@ -468,9 +483,61 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 }
 
 func (g *Game) respawn(a *Actor) {
+	if g.ClassMode && a.IsBot {
+		// bots pick a fresh class each spawn
+		a.Class = g.Rng.Intn(len(Classes))
+	}
 	g.spawnAt(a, g.pickSpawn(a))
 	if a.IsBot {
-		a.Weapon = g.Rng.Intn(NUMW)
+		if len(a.Loadout) > 1 {
+			a.Weapon = a.Loadout[1+g.Rng.Intn(len(a.Loadout)-1)]
+		} else {
+			a.Weapon = a.Loadout[0]
+		}
+	}
+}
+
+// applyClass sets health, speed and loadout from the actor's class.
+func (g *Game) applyClass(a *Actor) {
+	if !g.ClassMode || a.Class < 0 || a.Class >= len(Classes) {
+		a.Class = -1
+		a.SpeedMult = 1
+		a.MaxHealth = 100
+		a.Loadout = StandardLoadout
+		if len(a.Loadout) > 0 && !g.hasWeapon(a, a.Weapon) {
+			a.Weapon = a.Loadout[0]
+		}
+		return
+	}
+	c := Classes[a.Class]
+	a.SpeedMult = c.Speed
+	a.MaxHealth = int(float64(100)*c.Health + 0.5)
+	a.Loadout = []int{W_KNIFE, c.Weapon}
+	a.Weapon = c.Weapon
+}
+
+// hasWeapon reports whether the actor's loadout contains weapon w.
+func (g *Game) hasWeapon(a *Actor, w int) bool {
+	for _, x := range a.Loadout {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}
+
+// PickClass assigns a class to an actor and (if dead) queues a respawn.
+func (g *Game) PickClass(a *Actor, class int) {
+	if a == nil || class < 0 || class >= len(Classes) {
+		return
+	}
+	a.Class = class
+	g.applyClass(a)
+	if !a.Alive {
+		a.Respawn = 0
+	} else {
+		// alive: top up health to the new class max and switch weapon
+		a.Health = a.MaxHealth
 	}
 }
 
@@ -506,8 +573,13 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 
 // hitscan casts a ray, hitting the nearest actor.
 func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
+	return g.hitscanRange(shooter, dir, dmg, 200.0)
+}
+
+// hitscanRange is hitscan with a maximum range (melee).
+func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64) bool {
 	o := shooter.eyePos()
-	maxT := 200.0
+	maxT := maxRange
 	tw, _, hitW := g.World.rayWorld(o, dir, maxT)
 	if hitW {
 		maxT = tw
@@ -553,7 +625,7 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 		g.beamOwner(o, end, [3]byte{255, 235, 170}, 0.05, shooter.ID)
 		g.impact(end, 8, [3]byte{255, 230, 150})
 	}
-	if w != nil && dmg >= 1000 {
+	if dmg >= 1000 {
 		g.beamOwner(o, end, [3]byte{120, 255, 160}, 0.25, shooter.ID)
 	}
 	return false
@@ -613,16 +685,49 @@ func (g *Game) fireWeaponScattered(a *Actor, err float64) {
 	case W_RAIL:
 		a.Muzzle = 0.14
 		g.emit("rail", a.Pos, a.ID)
-	case W_SHOTGUN:
+	case W_SHOTGUN, W_DBLBARREL:
 		a.Muzzle = 0.11
 		g.emit("shotgun", a.Pos, a.ID)
-	case W_MGUN:
+	case W_MGUN, W_AR:
 		g.emit("mgun", a.Pos, a.ID)
+	case W_KNIFE:
+		g.emit("knife", a.Pos, a.ID)
+	case W_ROCKET, W_STICKY, W_MOLOTOV:
+		g.emit("launch", a.Pos, a.ID)
+	case W_BOW, W_KNIVES:
+		g.emit("bow", a.Pos, a.ID)
 	}
-	dir := a.aimDir()
-	// scatter: rotate the shot by a random angle within `err`
-	dir = g.scatterDir(dir, err)
-	if a.Weapon == W_RAIL {
+	dir := g.scatterDir(a.aimDir(), err)
+	switch w.Kind {
+	case WK_MELEE:
+		g.hitscanRange(a, dir, w.Damage, 2.6)
+		return
+	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
+		gr := &Grenade{
+			Pos:    a.eyePos().Add(dir.Mul(0.6)),
+			Vel:    dir.Mul(w.Speed).Add(a.Vel.Mul(0.35)),
+			Fuse:   6.0,
+			Owner:  a,
+			Kind:   w.Kind,
+			Damage: w.Damage,
+			Radius: w.Radius,
+		}
+		if w.Kind == WK_STICKY {
+			gr.Fuse = 2.2
+		}
+		if w.Kind == WK_MOLOTOV {
+			gr.Fuse = 1.6
+		}
+		if w.Kind == WK_ARROW {
+			gr.Fuse = 4.0
+		}
+		if w.Kind == WK_THROW {
+			gr.Fuse = 1.6
+		}
+		g.Grenades = append(g.Grenades, gr)
+		return
+	}
+	if w.Pellets <= 1 {
 		g.hitscan(a, dir, w.Damage, w)
 		return
 	}
@@ -663,14 +768,54 @@ func (g *Game) fireWeapon(a *Actor) {
 	case W_RAIL:
 		a.Muzzle = 0.14
 		g.emit("rail", a.Pos, a.ID)
-	case W_SHOTGUN:
+	case W_SHOTGUN, W_DBLBARREL:
 		a.Muzzle = 0.11
 		g.emit("shotgun", a.Pos, a.ID)
-	case W_MGUN:
+	case W_MGUN, W_AR:
 		g.emit("mgun", a.Pos, a.ID)
+	case W_KNIFE:
+		g.emit("knife", a.Pos, a.ID)
+	case W_ROCKET, W_STICKY, W_MOLOTOV:
+		g.emit("launch", a.Pos, a.ID)
+	case W_BOW, W_KNIVES:
+		g.emit("bow", a.Pos, a.ID)
 	}
 	dir := a.aimDir()
-	if a.Weapon == W_RAIL {
+
+	switch w.Kind {
+	case WK_MELEE:
+		// short-range hitscan swing
+		g.hitscanRange(a, dir, w.Damage, 2.6)
+		return
+
+	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
+		speed := w.Speed
+		gr := &Grenade{
+			Pos:    a.eyePos().Add(dir.Mul(0.6)),
+			Vel:    dir.Mul(speed).Add(a.Vel.Mul(0.35)),
+			Fuse:   6.0,
+			Owner:  a,
+			Kind:   w.Kind,
+			Damage: w.Damage,
+			Radius: w.Radius,
+		}
+		if w.Kind == WK_STICKY {
+			gr.Fuse = 2.2
+		}
+		if w.Kind == WK_MOLOTOV {
+			gr.Fuse = 1.6
+		}
+		if w.Kind == WK_ARROW {
+			gr.Fuse = 4.0
+		}
+		if w.Kind == WK_THROW {
+			gr.Fuse = 1.6
+		}
+		g.Grenades = append(g.Grenades, gr)
+		return
+	}
+
+	if w.Pellets <= 1 {
 		g.hitscan(a, dir, w.Damage, w)
 		return
 	}
@@ -810,6 +955,9 @@ func (g *Game) fireGrenade(a *Actor) {
 		Vel:   d.Mul(17).Add(a.Vel.Mul(0.5)),
 		Fuse:  2.1,
 		Owner: a,
+		Kind:  WK_FRAG,
+		Damage: int(GREN_DAMAGE),
+		Radius: GREN_RADIUS,
 	})
 }
 
@@ -823,16 +971,19 @@ func (g *Game) ExplodeGrenade(p Vec3, owner *Actor) { g.explodeGrenade(p, owner)
 
 // explodeGrenade damages and pushes everything near p.
 func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
+	g.explodeAt(p, owner, GREN_RADIUS, GREN_DAMAGE)
+}
+
+// explodeAt is a radius-damage blast with visuals, shake and knockback.
+func (g *Game) explodeAt(p Vec3, owner *Actor, radius, damage float64) {
 	g.emit("explode", p, 0)
 	g.Shake = 1.0
 	g.addLight(p.Add(V3(0, 0, 0.5)), 24, 3.4, 1.2, [3]byte{255, 200, 120})
-	// big flash core + fireball
 	g.Parts = append(g.Parts,
 		&Particle{Pos: p, Vel: Vec3{}, Life: 0.22, Max: 0.22, Color: [3]byte{255, 250, 220}, Size: 3.2},
 		&Particle{Pos: p, Vel: Vec3{}, Life: 0.34, Max: 0.34, Color: [3]byte{255, 150, 60}, Size: 4.6},
 		&Particle{Pos: p, Vel: Vec3{}, Life: 0.5, Max: 0.5, Color: [3]byte{120, 60, 30}, Size: 6.0},
 	)
-	// shrapnel cone
 	for i := 0; i < 48; i++ {
 		v := V3(g.Rng.Float64()*2-1, g.Rng.Float64()*2-1, g.Rng.Float64()*2-1).Norm().Mul(6 + g.Rng.Float64()*16)
 		g.Parts = append(g.Parts, &Particle{
@@ -840,7 +991,6 @@ func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 			Color: [3]byte{255, 190, 80}, Size: 0.16 + g.Rng.Float64()*0.12,
 		})
 	}
-	// expanding shock ring (flat, horizontal)
 	for i := 0; i < 20; i++ {
 		ang := float64(i) / 20 * 2 * math.Pi
 		dir := V3(math.Cos(ang), math.Sin(ang), 0.15)
@@ -857,12 +1007,11 @@ func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 		cp := V3(clamp(p.X, mn.X, mx.X), clamp(p.Y, mn.Y, mx.Y), clamp(p.Z, mn.Z, mx.Z))
 		d := cp.Sub(p)
 		dist := d.Len()
-		if dist > GREN_RADIUS {
+		if dist > radius {
 			continue
 		}
-		f := 1 - dist/GREN_RADIUS
-		// damage with a bit of falloff
-		dmg := int(GREN_DAMAGE*f + 0.5)
+		f := 1 - dist/radius
+		dmg := int(damage*f + 0.5)
 		if dmg > 0 {
 			by := owner
 			if g.Mode == MODE_WAVES && a.IsBot && owner != nil && owner.IsBot {
@@ -870,7 +1019,6 @@ func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 			}
 			g.damage(a, dmg, by)
 		}
-		// knockback
 		dir := d.Norm()
 		if dist < 0.05 {
 			dir = V3(0, 0, 1)
@@ -885,25 +1033,64 @@ func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 func (g *Game) updateGrenades(dt float64) {
 	n := g.Grenades[:0]
 	for _, gr := range g.Grenades {
-		gr.Fuse -= dt
 		gr.Blink += dt
-		if gr.Fuse <= 0 {
-			g.explodeGrenade(gr.Pos, gr.Owner)
+		gr.Fuse -= dt
+		if gr.Stuck {
+			if gr.Fuse <= 0 {
+				g.explodeAt(gr.Pos, gr.Owner, gr.Radius, 100)
+				continue
+			}
+			n = append(n, gr)
 			continue
 		}
-		gr.Vel.Z -= GRAV * 0.85 * dt
+		if gr.Fuse <= 0 {
+			g.projectileExpire(gr)
+			continue
+		}
+		// gravity per projectile kind
+		switch gr.Kind {
+		case WK_ROCKET, WK_THROW:
+			// flies straight
+		case WK_ARROW:
+			gr.Vel.Z -= GRAV * 0.25 * dt
+		default:
+			gr.Vel.Z -= GRAV * 0.85 * dt
+		}
 		step := gr.Vel.Mul(dt)
 		dist := step.Len()
 		if dist > 1e-6 {
 			dir := step.Mul(1 / dist)
+			// projectile hitting an actor (frag grenades pass through)
+			if gr.Kind != WK_FRAG {
+				if v := g.rayActor(gr.Owner, gr.Pos, dir, dist+0.15); v != nil {
+					g.projectileHitActor(gr, v)
+					continue
+				}
+			}
 			t, nrm, ok := g.World.rayWorld(gr.Pos, dir, dist+0.05)
 			if ok {
 				hit := gr.Pos.Add(dir.Mul(math.Max(t-0.05, 0)))
-				// reflect velocity about the surface normal
+				switch gr.Kind {
+				case WK_ROCKET:
+					g.explodeAt(hit, gr.Owner, gr.Radius, float64(gr.Damage))
+					continue
+				case WK_ARROW, WK_THROW:
+					g.impact(hit, 5, [3]byte{255, 220, 150})
+					continue
+				case WK_STICKY:
+					gr.Pos = hit.Add(nrm.Mul(0.06))
+					gr.Vel = Vec3{}
+					gr.Stuck = true
+					gr.Fuse = 1.5
+					n = append(n, gr)
+					continue
+				case WK_MOLOTOV:
+					g.spawnFire(hit, gr.Owner, gr.Radius)
+					continue
+				}
+				// frag grenade: bounce
 				vn := gr.Vel.Dot(nrm)
-				gr.Vel = gr.Vel.Sub(nrm.Mul(2 * vn))
-				// bounce: lose energy, scrape some tangential speed
-				gr.Vel = gr.Vel.Mul(0.55)
+				gr.Vel = gr.Vel.Sub(nrm.Mul(2 * vn)).Mul(0.55)
 				gr.Pos = hit.Add(nrm.Mul(0.06))
 				if gr.Vel.Len() < 1.5 {
 					gr.Vel = Vec3{}
@@ -916,6 +1103,36 @@ func (g *Game) updateGrenades(dt float64) {
 		n = append(n, gr)
 	}
 	g.Grenades = n
+}
+
+// updateFires ticks burning areas (molotov) and damages anyone standing in them.
+func (g *Game) updateFires(dt float64) {
+	n := g.Fires[:0]
+	for _, f := range g.Fires {
+		f.Life -= dt
+		if f.Life <= 0 {
+			continue
+		}
+		f.Tick -= dt
+		if f.Tick <= 0 {
+			f.Tick = 0.25
+			for _, a := range g.Actors {
+				if !a.Alive {
+					continue
+				}
+				d := a.Pos.Sub(f.Pos)
+				if d.X*d.X+d.Y*d.Y < f.Radius*f.Radius && a.Pos.Z < f.Pos.Z+2.2 {
+					by := f.Owner
+					if g.Mode == MODE_WAVES && a.IsBot && f.Owner != nil && f.Owner.IsBot {
+						by = nil
+					}
+					g.damage(a, 5, by)
+				}
+			}
+		}
+		n = append(n, f)
+	}
+	g.Fires = n
 }
 
 // Update advances the world: respawns, timers, bots, orbs, flags, waves, effects.
@@ -984,6 +1201,7 @@ func (g *Game) Update(dt float64) {
 		}
 		g.updateOrbs(dt)
 		g.updateGrenades(dt)
+		g.updateFires(dt)
 		nl := g.Lights[:0]
 		for _, L := range g.Lights {
 			L.Life -= dt
