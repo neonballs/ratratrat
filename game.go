@@ -17,6 +17,16 @@ type Event struct {
 	Actor int
 }
 
+// Light is a short-lived point light (explosion / impact flash).
+type Light struct {
+	Pos      Vec3
+	Life     float64
+	Max      float64
+	Radius   float64
+	Strength float64
+	Col      [3]byte
+}
+
 type Grenade struct {
 	Pos, Vel Vec3
 	Fuse     float64
@@ -84,6 +94,7 @@ type Game struct {
 	Mode       int
 	Orbs       []*Orb
 	Grenades   []*Grenade
+	Lights     []*Light
 	Beams      []*Beam
 	Parts      []*Particle
 	Flags      [2]*Flag
@@ -112,6 +123,11 @@ type Game struct {
 
 func (g *Game) emit(kind string, p Vec3, actor int) {
 	g.Events = append(g.Events, Event{Kind: kind, Pos: p, Actor: actor})
+}
+
+// addLight spawns a short-lived flash light.
+func (g *Game) addLight(p Vec3, radius, strength, life float64, col [3]byte) {
+	g.Lights = append(g.Lights, &Light{Pos: p, Life: life, Max: life, Radius: radius, Strength: strength, Col: col})
 }
 
 func (g *Game) setMsg(s string) {
@@ -686,9 +702,13 @@ func (g *Game) fireOrb(a *Actor) {
 	})
 }
 
+// OrbImpactAt is the exported orb impact entry point.
+func (g *Game) OrbImpactAt(p Vec3) { g.orbImpact(p) }
+
 // orbImpact applies a radial push (no damage) away from the impact point.
 func (g *Game) orbImpact(p Vec3) {
 	g.emit("orbhit", p, 0)
+	g.addLight(p.Add(V3(0, 0, 0.4)), 16, 2.6, 0.9, [3]byte{140, 210, 255})
 	g.sparks(p, 14)
 	g.beam(p, p.Add(V3(0, 0, 0.2)), [3]byte{120, 200, 255}, 0.2)
 	for _, a := range g.Actors {
@@ -805,6 +825,7 @@ func (g *Game) ExplodeGrenade(p Vec3, owner *Actor) { g.explodeGrenade(p, owner)
 func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 	g.emit("explode", p, 0)
 	g.Shake = 1.0
+	g.addLight(p.Add(V3(0, 0, 0.5)), 24, 3.4, 1.2, [3]byte{255, 200, 120})
 	// big flash core + fireball
 	g.Parts = append(g.Parts,
 		&Particle{Pos: p, Vel: Vec3{}, Life: 0.22, Max: 0.22, Color: [3]byte{255, 250, 220}, Size: 3.2},
@@ -963,6 +984,14 @@ func (g *Game) Update(dt float64) {
 		}
 		g.updateOrbs(dt)
 		g.updateGrenades(dt)
+		nl := g.Lights[:0]
+		for _, L := range g.Lights {
+			L.Life -= dt
+			if L.Life > 0 {
+				nl = append(nl, L)
+			}
+		}
+		g.Lights = nl
 		g.updateFlags(dt)
 		g.updateWaves(dt)
 	}

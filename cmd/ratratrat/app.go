@@ -792,17 +792,42 @@ func renderGame(g *Game) {
 		if cc.Z > 0.3 {
 			invz := 1 / cc.Z
 			orbLights = append(orbLights, screenLight{
-				sx:     float64(SW)/2 + cc.X*cam.Focal*invz,
-				sy:     float64(SH)/2 - cc.Y*cam.Focal*invz,
-				depth:  cc.Z,
-				radius: 13.0,
-				strength: 1.9,
-				col:    [3]byte{120, 200, 255},
+				sx:       float64(SW)/2 + cc.X*cam.Focal*invz,
+				sy:       float64(SH)/2 - cc.Y*cam.Focal*invz,
+				depth:    cc.Z,
+				radius:   8.0,
+				strength: 1.7,
+				col:      [3]byte{120, 200, 255},
+			})
+		}
+	}
+	// short-lived flash lights (orb impacts, grenade blasts)
+	for _, L := range g.Lights {
+		cc := cam.ToCam(L.Pos)
+		if cc.Z > 0.3 {
+			invz := 1 / cc.Z
+			// fade out with remaining life
+			f := L.Life / L.Max
+			orbLights = append(orbLights, screenLight{
+				sx:       float64(SW)/2 + cc.X*cam.Focal*invz,
+				sy:       float64(SH)/2 - cc.Y*cam.Focal*invz,
+				depth:    cc.Z,
+				radius:   L.Radius,
+				strength: L.Strength * f,
+				col:      L.Col,
 			})
 		}
 	}
 	for _, o := range g.Orbs {
-		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})
+		// soft radial halo so the orb itself glows and the light reads as
+		// emanating from it, plus a small bright core
+		drawGlow(cam, o.Pos, 3.4, [3]byte{120, 200, 255}, 0.75)
+		drawGlow(cam, o.Pos, 1.1, [3]byte{220, 245, 255}, 1.0)
+		drawSprite(cam, o.Pos, 0.30, [3]byte{230, 248, 255})
+	}
+	for _, L := range g.Lights {
+		f := L.Life / L.Max
+		drawGlow(cam, L.Pos, L.Radius*0.55, L.Col, 0.9*f)
 	}
 	for _, pt := range g.Parts {
 		// grow slightly over the particle's life (fireball / shock ring feel)

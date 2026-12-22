@@ -38,6 +38,15 @@ type OrbState struct {
 	Pos [3]float64
 }
 
+type LightState struct {
+	Pos      [3]float64
+	Life     float64
+	Max      float64
+	Radius   float64
+	Strength float64
+	Col      [3]byte
+}
+
 type GrenadeState struct {
 	Pos  [3]float64
 	Fuse float64
@@ -63,6 +72,7 @@ type Snapshot struct {
 	Actors  []ActorState
 	Orbs    []OrbState
 	Gren    []GrenadeState
+	Lights  []LightState
 	Flags   [2]FlagState
 	Events  []Event
 	Msg     string
@@ -119,6 +129,12 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 	}
 	for _, gr := range g.Grenades {
 		s.Gren = append(s.Gren, GrenadeState{Pos: [3]float64{gr.Pos.X, gr.Pos.Y, gr.Pos.Z}, Fuse: gr.Fuse})
+	}
+	for _, L := range g.Lights {
+		s.Lights = append(s.Lights, LightState{
+			Pos: [3]float64{L.Pos.X, L.Pos.Y, L.Pos.Z}, Life: L.Life, Max: L.Max,
+			Radius: L.Radius, Strength: L.Strength, Col: L.Col,
+		})
 	}
 	for i := 0; i < 2; i++ {
 		f := g.Flags[i]
@@ -209,6 +225,14 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Orbs = g.Orbs[:0]
 	for _, os := range s.Orbs {
 		g.Orbs = append(g.Orbs, &Orb{Pos: V3(os.Pos[0], os.Pos[1], os.Pos[2])})
+	}
+	// flash lights
+	g.Lights = g.Lights[:0]
+	for _, ls := range s.Lights {
+		g.Lights = append(g.Lights, &Light{
+			Pos: V3(ls.Pos[0], ls.Pos[1], ls.Pos[2]), Life: ls.Life, Max: ls.Max,
+			Radius: ls.Radius, Strength: ls.Strength, Col: ls.Col,
+		})
 	}
 	// grenades
 	g.Grenades = g.Grenades[:0]
