@@ -630,132 +630,390 @@ var flashlightOn bool
 
 // applyOrbLights lights the world around each jump orb using the depth
 // buffer, so an orb flying through the dark throws colour on nearby walls.
+const (
+	shadowShift = 2 // shadow grid is 4x4 pixels per cell
+	shadowScale = 1 << shadowShift
+	lightShift  = 2 // light buffer is evaluated every 4 pixels
+	lightScale  = 1 << lightShift
+)
+
+var (
+	lightHalf   []float32 // half-resolution light factor buffer
+	lightHalfW  int
+	lightHalfH  int
+	lightRows   []uint8 // per half-row: 1 if any cell in it is lit
+	lightMinX   []int32 // per half-row: first and last lit column
+	lightMaxX   []int32
+	shadowGrid []float32 // coarse shadow factor per cell (1 = lit, 0 = blocked)
+	shadowW    int
+	shadowH    int
+	// screenF LUT: gaussian falloff indexed by r^2 (0..1)
+	screenLUT [1025]float32
+	screenLUTOnce bool
+)
+
+func initScreenLUT() {
+	if screenLUTOnce {
+		return
+	}
+	screenLUTOnce = true
+	for i := 0; i <= 1024; i++ {
+		t := float64(i) / 1024.0
+		v := math.Exp(-t*3.2) - math.Exp(-3.2)
+		if v < 0 {
+			v = 0
+		}
+		screenLUT[i] = float32(v)
+	}
+}
+
+// buildShadowGrid computes, on a coarse grid, whether each pixel cell can see
+// the light. Interpolating this grid is far cheaper than marching per pixel.
+func buildShadowGrid(L screenLight) {
+	sw := (SW + shadowScale - 1) >> shadowShift
+	sh := (SH + shadowScale - 1) >> shadowShift
+	if shadowW != sw || shadowH != sh || len(shadowGrid) != sw*sh {
+		shadowW, shadowH = sw, sh
+		shadowGrid = make([]float32, sw*sh)
+	}
+	// only fill the part of the grid the light actually reaches
+	rpx := L.radius * lastFocal / L.depth
+	rpx = math.Min(rpx, math.Min(float64(SW)*0.42, 220))
+	gx0 := int(L.sx-rpx) >> shadowShift
+	gx1 := int(L.sx+rpx) >> shadowShift
+	gy0 := int(L.sy-rpx) >> shadowShift
+	gy1 := int(L.sy+rpx) >> shadowShift
+	if gx0 < 0 {
+		gx0 = 0
+	}
+	if gy0 < 0 {
+		gy0 = 0
+	}
+	if gx1 >= sw {
+		gx1 = sw - 1
+	}
+	if gy1 >= sh {
+		gy1 = sh - 1
+	}
+	invA := 1 / L.depth
+	for gy := gy0; gy <= gy1; gy++ {
+		py := (gy << shadowShift) + (shadowScale >> 1)
+		if py >= SH {
+			py = SH - 1
+		}
+		row := py * SW
+		for gx := gx0; gx <= gx1; gx++ {
+			px := (gx << shadowShift) + (shadowScale >> 1)
+			if px >= SW {
+				px = SW - 1
+			}
+			d := zbuf[row+px]
+			if d > 1e29 {
+				shadowGrid[gy*sw+gx] = 0
+				continue
+			}
+			invD := 1 / d
+			lit := float32(1)
+			for i := 1; i < 4; i++ {
+				t := float64(i) * 0.25
+				mx := int(float64(px) + (L.sx-float64(px))*t)
+				my := int(float64(py) + (L.sy-float64(py))*t)
+				if mx < 0 || my < 0 || mx >= SW || my >= SH {
+					continue
+				}
+				segDepth := 1 / (invD + (invA-invD)*t)
+				if zbuf[my*SW+mx] < segDepth*0.9 {
+					lit = 0
+					break
+				}
+			}
+			shadowGrid[gy*sw+gx] = lit
+		}
+	}
+}
+
 func applyOrbLights() {
 	focal := lastFocal
 	if focal <= 0 {
 		return
 	}
+	initScreenLUT()
 	restore := litActive && len(litBuf) == SW*SH*3
 	invFocal := 1 / focal
+	hw := (SW + lightShift - 1) >> lightShift
+	hh := (SH + lightShift - 1) >> lightShift
+	if lightHalfW != hw || lightHalfH != hh || len(lightHalf) != hw*hh {
+		lightHalfW, lightHalfH = hw, hh
+		lightHalf = make([]float32, hw*hh)
+		lightRows = make([]uint8, hh)
+		lightMinX = make([]int32, hh)
+		lightMaxX = make([]int32, hh)
+	}
 	for _, L := range orbLights {
-		// the light's projected sphere gives a screen-space radius; it is
-		// capped so a light right next to the eye does not flood the frame
 		rpx := L.radius * focal / L.depth
 		if rpx < 1 {
 			continue
 		}
-		const maxR = 0.75 // fraction of screen width
-		if rpx > float64(SW)*maxR {
-			rpx = float64(SW) * maxR
-		}
-		// if the light itself is hidden behind geometry, skip it entirely
+		// screen-space radius cap: a fraction of the width, but never more
+		// than an absolute pixel budget so the pass stays cheap at high res
+		rpx = math.Min(rpx, math.Min(float64(SW)*0.42, 220))
+		// whole-light visibility
 		lx, ly := int(L.sx), int(L.sy)
 		if lx >= 0 && ly >= 0 && lx < SW && ly < SH {
 			if zbuf[ly*SW+lx] < L.depth-0.05 {
 				continue
 			}
 		}
-		x0 := int(L.sx - rpx)
-		x1 := int(L.sx + rpx)
-		y0 := int(L.sy - rpx)
-		y1 := int(L.sy + rpx)
-		if x0 < 0 {
-			x0 = 0
+		buildShadowGrid(L)
+
+		// ---- pass 1: evaluate the light at half resolution ----
+		hx0 := int(L.sx-rpx) >> lightShift
+		hx1 := int(L.sx+rpx) >> lightShift
+		hy0 := int(L.sy-rpx) >> lightShift
+		hy1 := int(L.sy+rpx) >> lightShift
+		if hx0 < 0 {
+			hx0 = 0
 		}
-		if y0 < 0 {
-			y0 = 0
+		if hy0 < 0 {
+			hy0 = 0
 		}
+		if hx1 >= hw {
+			hx1 = hw - 1
+		}
+		if hy1 >= hh {
+			hy1 = hh - 1
+		}
+		r2 := L.radius * L.radius
+		invRpx := 1 / rpx
+		invR2 := 1 / r2
+		sw := shadowW
+		zFar := L.depth + L.radius
+		zNear := L.depth - L.radius
+		if zNear < 0.01 {
+			zNear = 0.01
+		}
+		for i := hy0*hw + hx0; i <= hy1*hw+hx1; i++ {
+			lightHalf[i] = 0
+		}
+		for i := hy0; i <= hy1; i++ {
+			lightRows[i] = 0
+			lightMinX[i] = int32(hw)
+			lightMaxX[i] = -1
+		}
+		hy0c, hy1c := hy0, hy1
+		parallelFor(func(band, bands int) {
+			b0 := hy0c + band*(hy1c-hy0c+1)/bands
+			b1 := hy0c + (band+1)*(hy1c-hy0c+1)/bands
+			for hy := b0; hy < b1; hy++ {
+				fy := float64(hy * lightScale)
+				sdy := (fy - L.sy) * invRpx
+				sdy2 := sdy * sdy
+				gy := (hy * lightScale >> shadowShift)
+				gyf := float64(hy*lightScale)/float64(shadowScale) - float64(gy)
+				grow0 := gy * sw
+				grow1 := grow0
+				if gy+1 < shadowH {
+					grow1 = (gy + 1) * sw
+				}
+				rowOut := hy * hw
+				for hx := hx0; hx <= hx1; hx++ {
+					fx := float64(hx * lightScale)
+					sdx := (fx - L.sx) * invRpx
+					sr2 := sdx*sdx + sdy2
+					if sr2 >= 1 {
+						continue
+					}
+					idx := (hy*lightScale)*SW + hx*lightScale
+					d := zbuf[idx]
+					if d > 1e29 || d > zFar || d < zNear {
+						continue
+					}
+					screenF := float64(screenLUT[int(sr2*1024)])
+					if screenF <= 0.0005 {
+						continue
+					}
+					dx := (fx - L.sx) * d * invFocal
+					dy := (fy - L.sy) * d * invFocal
+					dz := d - L.depth
+					t := (dx*dx + dy*dy + dz*dz) * invR2
+					if t >= 1 {
+						continue
+					}
+					worldF := 1/(1+8*t*t) - 1.0/9.0
+					if worldF < 0 {
+						continue
+					}
+					gx := (hx * lightScale >> shadowShift)
+					gxf := float64(hx*lightScale)/float64(shadowScale) - float64(gx)
+					s00 := float64(shadowGrid[grow0+gx])
+					s10 := s00
+					if gx+1 < sw {
+						s10 = float64(shadowGrid[grow0+gx+1])
+					}
+					s01, s11 := s00, s10
+					if grow1 != grow0 {
+						s01 = float64(shadowGrid[grow1+gx])
+						s11 = s01
+						if gx+1 < sw {
+							s11 = float64(shadowGrid[grow1+gx+1])
+						}
+					}
+					top := s00 + (s10-s00)*gxf
+					bot := s01 + (s11-s01)*gxf
+					shade := top + (bot-top)*gyf
+					if shade <= 0.01 {
+						continue
+					}
+					lightHalf[rowOut+hx] = float32(screenF * worldF * shade * L.strength)
+					lightRows[hy] = 1
+					if int32(hx) < lightMinX[hy] {
+						lightMinX[hy] = int32(hx)
+					}
+					if int32(hx) > lightMaxX[hy] {
+						lightMaxX[hy] = int32(hx)
+					}
+				}
+			}
+		})
+
+		// ---- pass 2: upsample bilinearly and apply to the framebuffer ----
+		colR0 := float64(L.col[0]) / 255 * 1.35
+		colR1 := float64(L.col[1]) / 255 * 1.35
+		colR2 := float64(L.col[2]) / 255 * 1.35
+		c0 := float64(L.col[0])
+		c1 := float64(L.col[1])
+		c2 := float64(L.col[2])
+		x0 := hx0 << lightShift
+		x1 := (hx1 << lightShift) + lightScale - 1
+		y0 := hy0 << lightShift
+		y1 := (hy1 << lightShift) + lightScale - 1
 		if x1 >= SW {
 			x1 = SW - 1
 		}
 		if y1 >= SH {
 			y1 = SH - 1
 		}
-		r2 := L.radius * L.radius
-		invR := 1 / rpx
-		for y := y0; y <= y1; y++ {
-			for x := x0; x <= x1; x++ {
-				idx := y*SW + x
-				d := zbuf[idx]
-				if d > 1e29 {
+		ly0, ly1 := y0, y1
+		fbp := fb
+		lbp := litBuf
+		parallelFor(func(band, bands int) {
+			b0 := ly0 + band*(ly1-ly0+1)/bands
+			b1 := ly0 + (band+1)*(ly1-ly0+1)/bands
+			for y := b0; y < b1; y++ {
+				hy := y >> lightShift
+				if lightRows[hy] == 0 && (hy+1 >= hh || lightRows[hy+1] == 0) {
 					continue
 				}
-				// screen-space radial falloff: guarantees a soft round pool
-				// of light rather than a lit rectangle
-				sdx := (float64(x) - L.sx) * invR
-				sdy := (float64(y) - L.sy) * invR
-				sr2 := sdx*sdx + sdy*sdy
-				if sr2 >= 1 {
-					continue
-				}
-				screenF := math.Exp(-sr2*3.2) - math.Exp(-3.2)
-				if screenF <= 0 {
-					continue
-				}
-				// world-space distance from the light to the surface point
-				dx := (float64(x) - L.sx) * d * invFocal
-				dy := (float64(y) - L.sy) * d * invFocal
-				dz := d - L.depth
-				dist2 := dx*dx + dy*dy + dz*dz
-				if dist2 >= r2 {
-					continue
-				}
-				t := dist2 / r2
-				worldF := 1/(1+8*t*t) - 1.0/9.0
-				if worldF < 0 {
-					worldF = 0
-				}
-				k := screenF * worldF * L.strength
-				if k <= 0.004 {
-					continue
-				}
-				// occlusion: march the screen-space ray toward the light and
-				// see if geometry blocks it (light rays, not light through walls)
-				if lightBlocked(L.sx, L.sy, L.depth, x, y, d) {
-					continue
-				}
-				o := idx * 4
-				if restore {
-					if k > 1 {
-						k = 1
+				rx0 := lightMinX[hy]
+				rx1 := lightMaxX[hy]
+				if hy+1 < hh && lightRows[hy+1] != 0 {
+					if lightMinX[hy+1] < rx0 {
+						rx0 = lightMinX[hy+1]
 					}
-					lo := idx * 3
-					tr := float64(litBuf[lo+0]) * float64(L.col[0]) / 255 * 1.35
-					tg := float64(litBuf[lo+1]) * float64(L.col[1]) / 255 * 1.35
-					tb := float64(litBuf[lo+2]) * float64(L.col[2]) / 255 * 1.35
-					fb[o+0] = clampByte(float64(fb[o+0]) + (tr-float64(fb[o+0]))*k)
-					fb[o+1] = clampByte(float64(fb[o+1]) + (tg-float64(fb[o+1]))*k)
-					fb[o+2] = clampByte(float64(fb[o+2]) + (tb-float64(fb[o+2]))*k)
-				} else {
-					fb[o+0] = clampByte(float64(fb[o+0]) + float64(L.col[0])*k)
-					fb[o+1] = clampByte(float64(fb[o+1]) + float64(L.col[1])*k)
-					fb[o+2] = clampByte(float64(fb[o+2]) + float64(L.col[2])*k)
+					if lightMaxX[hy+1] > rx1 {
+						rx1 = lightMaxX[hy+1]
+					}
+				}
+				if rx1 < 0 {
+					continue
+				}
+				rx0--
+				rx1++
+				if rx0 < 0 {
+					rx0 = 0
+				}
+				if int(rx1) > hw-1 {
+					rx1 = int32(hw - 1)
+				}
+				xa := int(rx0) << lightShift
+				xb := (int(rx1) << lightShift) + lightScale - 1
+				if xa < x0 {
+					xa = x0
+				}
+				if xb > x1 {
+					xb = x1
+				}
+				fy := float64(y)/float64(lightScale) - float64(hy)
+				row0 := hy * hw
+				row1 := row0
+				if hy+1 < hh {
+					row1 = (hy + 1) * hw
+				}
+				rowOut := y * SW
+				for x := xa; x <= xb; x++ {
+					hx := x >> lightShift
+					fx := float64(x)/float64(lightScale) - float64(hx)
+					a := float64(lightHalf[row0+hx])
+					b := a
+					if hx+1 < hw {
+						b = float64(lightHalf[row0+hx+1])
+					}
+					c := a
+					d := b
+					if row1 != row0 {
+						c = float64(lightHalf[row1+hx])
+						d = c
+						if hx+1 < hw {
+							d = float64(lightHalf[row1+hx+1])
+						}
+					}
+					top := a + (b-a)*fx
+					bot := c + (d-c)*fx
+					k := top + (bot-top)*fy
+					if k <= 0.004 {
+						continue
+					}
+					o := (rowOut + x) * 4
+					if restore {
+						if k > 1 {
+							k = 1
+						}
+						lo := (rowOut + x) * 3
+						v := float64(fbp[o+0])
+						v += (float64(lbp[lo+0])*colR0 - v) * k
+						if v < 0 {
+							v = 0
+						} else if v > 255 {
+							v = 255
+						}
+						fbp[o+0] = byte(v)
+						v = float64(fbp[o+1])
+						v += (float64(lbp[lo+1])*colR1 - v) * k
+						if v < 0 {
+							v = 0
+						} else if v > 255 {
+							v = 255
+						}
+						fbp[o+1] = byte(v)
+						v = float64(fbp[o+2])
+						v += (float64(lbp[lo+2])*colR2 - v) * k
+						if v < 0 {
+							v = 0
+						} else if v > 255 {
+							v = 255
+						}
+						fbp[o+2] = byte(v)
+					} else {
+						v := float64(fbp[o+0]) + c0*k
+						if v > 255 {
+							v = 255
+						}
+						fbp[o+0] = byte(v)
+						v = float64(fbp[o+1]) + c1*k
+						if v > 255 {
+							v = 255
+						}
+						fbp[o+1] = byte(v)
+						v = float64(fbp[o+2]) + c2*k
+						if v > 255 {
+							v = 255
+						}
+						fbp[o+2] = byte(v)
+					}
 				}
 			}
-		}
+		})
 	}
-}
-
-// lightBlocked walks the screen-space segment from a surface pixel to the
-// light and reports whether something closer than the segment is in the way.
-func lightBlocked(sx, sy, lightDepth float64, x, y int, pixelDepth float64) bool {
-	const steps = 5
-	invA := 1 / pixelDepth
-	invB := 1 / lightDepth
-	for i := 1; i < steps; i++ {
-		t := float64(i) / float64(steps)
-		px := int(float64(x) + (sx-float64(x))*t)
-		py := int(float64(y) + (sy-float64(y))*t)
-		if px < 0 || py < 0 || px >= SW || py >= SH {
-			continue
-		}
-		segDepth := 1 / (invA + (invB-invA)*t)
-		z := zbuf[py*SW+px]
-		if z < segDepth*0.9 {
-			return true
-		}
-	}
-	return false
 }
 
 // applyFlashlight lights a soft cone in the centre of the view. When the

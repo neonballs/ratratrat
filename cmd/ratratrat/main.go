@@ -167,6 +167,24 @@ func drawSprite(cam *Camera, p Vec3, size float64, col [3]byte) {
 	}
 }
 
+var glowLUT [1024]float64
+var glowLUTOnce bool
+
+func initGlowLUT() {
+	if glowLUTOnce {
+		return
+	}
+	glowLUTOnce = true
+	for i := 0; i < 1024; i++ {
+		t := float64(i) / 1023.0
+		v := math.Exp(-t*4.5) - math.Exp(-4.5)
+		if v < 0 {
+			v = 0
+		}
+		glowLUT[i] = v
+	}
+}
+
 // drawGlow draws a soft radial additive glow at a world point.
 //
 // It is occlusion-aware: each pixel is only lit if the geometry already
@@ -174,6 +192,7 @@ func drawSprite(cam *Camera, p Vec3, size float64, col [3]byte) {
 // a wall does not show through it. The falloff is a smooth gaussian that
 // reaches zero at the edge of the sprite, so there is no square cutoff.
 func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) {
+	initGlowLUT()
 	cc := cam.ToCam(p)
 	if cc.Z < 0.2 {
 		return
@@ -202,37 +221,54 @@ func drawGlow(cam *Camera, p Vec3, size float64, col [3]byte, strength float64) 
 	if k <= 0.01 {
 		return
 	}
-	for y := y0; y <= y1; y++ {
-		if y < 0 || y >= SH {
-			continue
-		}
-		for x := x0; x <= x1; x++ {
-			if x < 0 || x >= SW {
-				continue
-			}
-			dx := (float64(x) - sx) / r
-			dy := (float64(y) - sy) / r
-			d2 := dx*dx + dy*dy
-			if d2 >= 1 {
-				continue
-			}
-			idx := y*SW + x
-			// occluded by nearer geometry?
-			if zbuf[idx] < depth-0.05 {
-				continue
-			}
-			// smooth gaussian falloff, zero at the rim
-			g := math.Exp(-d2*4.5) - math.Exp(-4.5)
-			if g <= 0 {
-				continue
-			}
-			g *= k
-			o := idx * 4
-			fb[o] = clampByte(float64(fb[o]) + float64(col[0])*g)
-			fb[o+1] = clampByte(float64(fb[o+1]) + float64(col[1])*g)
-			fb[o+2] = clampByte(float64(fb[o+2]) + float64(col[2])*g)
-		}
+	// parallel over screen rows (the glow can cover a large part of the frame)
+	gy0, gy1 := y0, y1
+	gx0, gx1 := x0, x1
+	if gy0 < 0 {
+		gy0 = 0
 	}
+	if gx0 < 0 {
+		gx0 = 0
+	}
+	if gy1 >= SH {
+		gy1 = SH - 1
+	}
+	if gx1 >= SW {
+		gx1 = SW - 1
+	}
+	if gy0 > gy1 || gx0 > gx1 {
+		return
+	}
+	invR := 1 / r
+	parallelFor(func(band, bands int) {
+		b0 := gy0 + band*(gy1-gy0+1)/bands
+		b1 := gy0 + (band+1)*(gy1-gy0+1)/bands
+		for y := b0; y < b1; y++ {
+			dy := (float64(y) - sy) * invR
+			dy2 := dy * dy
+			row := y * SW
+			for x := gx0; x <= gx1; x++ {
+				dx := (float64(x) - sx) * invR
+				d2 := dx*dx + dy2
+				if d2 >= 1 {
+					continue
+				}
+				idx := row + x
+				if zbuf[idx] < depth-0.05 {
+					continue
+				}
+				g := glowLUT[int(d2*1023)]
+				if g <= 0 {
+					continue
+				}
+				g *= k
+				o := idx * 4
+				fb[o] = clampByte(float64(fb[o]) + float64(col[0])*g)
+				fb[o+1] = clampByte(float64(fb[o+1]) + float64(col[1])*g)
+				fb[o+2] = clampByte(float64(fb[o+2]) + float64(col[2])*g)
+			}
+		}
+	})
 }
 
 func drawLine3D(cam *Camera, a, b Vec3, col [3]byte) {
