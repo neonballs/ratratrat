@@ -30,6 +30,11 @@ A low-poly Quake-like arena shooter in Go. Native binaries for Linux and Windows
     go build -o ratratrat .
     GOOS=windows GOARCH=amd64 go build -o ratratrat.exe .
 
+## Audio
+All sound is synthesised at runtime (no asset files): instagib zap,
+shotgun boom, machinegun click, orb launch/impact, dash, jump, land,
+hurt, death, flag pickup, wave horn. Distance-attenuated for other rats.
+
 ## Rendering
 Software 3D rasterizer into a 480x270 framebuffer, scaled to 1280x720.
 Palette-quantized procedural textures, depth buffer, distance fog.

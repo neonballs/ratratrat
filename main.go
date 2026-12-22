@@ -2,12 +2,10 @@ package main
 
 import (
 	"math"
-	"image/color"
 	"math/rand"
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
@@ -237,20 +235,9 @@ type App struct{}
 
 func (a *App) Update() error {
 	if modeMenu {
-		if inpututil.IsKeyJustPressed(ebiten.Key1) {
-			gameInst = NewGame(MODE_DM, rng)
-			modeMenu = false
-			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
-			mouseInit = false
-		}
-		if inpututil.IsKeyJustPressed(ebiten.Key2) {
-			gameInst = NewGame(MODE_CTF, rng)
-			modeMenu = false
-			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
-			mouseInit = false
-		}
-		if inpututil.IsKeyJustPressed(ebiten.Key3) {
-			gameInst = NewGame(MODE_WAVES, rng)
+		uiTime += 1.0 / 60.0
+		if m := menuInput(); m >= 0 {
+			gameInst = NewGame(m, rng)
 			modeMenu = false
 			ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 			mouseInit = false
@@ -260,6 +247,7 @@ func (a *App) Update() error {
 		}
 		return nil
 	}
+	uiTime += 1.0 / 60.0
 	g := gameInst
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if ebiten.CursorMode() == ebiten.CursorModeCaptured {
@@ -286,9 +274,21 @@ func (a *App) Update() error {
 func (g *Game) update(dt float64) {
 	p := g.Player
 	g.Time += dt
+	sfxCleanup()
 	if g.MsgT > 0 {
 		g.MsgT -= dt
 	}
+	if g.HitMark > 0 {
+		g.HitMark -= dt
+	}
+	nf := g.Feed[:0]
+	for _, f := range g.Feed {
+		f.Life -= dt
+		if f.Life > 0 {
+			nf = append(nf, f)
+		}
+	}
+	g.Feed = nf
 	// mouse look
 	if ebiten.CursorMode() == ebiten.CursorModeCaptured {
 		cx, cy := ebiten.CursorPosition()
@@ -312,10 +312,10 @@ func (g *Game) update(dt float64) {
 		wish = wish.Add(V3(-math.Cos(p.Yaw), -math.Sin(p.Yaw), 0))
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyA) {
-		wish = wish.Add(V3(math.Sin(p.Yaw), -math.Cos(p.Yaw), 0))
+		wish = wish.Add(V3(-math.Sin(p.Yaw), math.Cos(p.Yaw), 0))
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyD) {
-		wish = wish.Add(V3(-math.Sin(p.Yaw), math.Cos(p.Yaw), 0))
+		wish = wish.Add(V3(math.Sin(p.Yaw), -math.Cos(p.Yaw), 0))
 	}
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
@@ -331,7 +331,14 @@ func (g *Game) update(dt float64) {
 		p.Weapon = W_MGUN
 	}
 	if p.Alive {
+		wasGround := p.OnGround
+		if jump && p.OnGround {
+			playSFX("jump", 0.45)
+		}
 		stepActor(p, g.World, wish, jump, dt)
+		if p.OnGround && !wasGround {
+			playSFX("land", 0.35)
+		}
 		// dash
 		if ebiten.IsKeyPressed(ebiten.KeyShift) && p.DashCD <= 0 {
 			f := p.facing()
@@ -341,6 +348,7 @@ func (g *Game) update(dt float64) {
 			}
 			p.DashCD = 0.75
 			p.OnGround = false
+			playSFX("dash", 0.7)
 		}
 		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 			g.fireWeapon(p)
@@ -412,22 +420,26 @@ func (g *Game) render() {
 	for i := range g.World.Boxes {
 		drawBox(cam, g.World.Boxes[i])
 	}
-	// actors
+	// actors (rats)
 	for _, a := range g.Actors {
-		if !a.Alive {
+		if !a.Alive || a == p {
 			continue
 		}
-		c := a.Color
-		if a == p {
-			continue
+		drawRat(cam, a, a.HurtFlash > 0)
+		// small health pip above head
+		if a.Health < 100 {
+			hx, hy, ok := projectPoint(cam, V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.55))
+			if ok && hx > -20 && hx < SW+20 && hy > -10 && hy < SH+10 {
+				ix, iy := int(hx), int(hy)
+				fillRectFB(ix-12, iy, 24, 3, [3]byte{10, 10, 14})
+				w := int(24 * float64(a.Health) / 100.0)
+				hc := [3]byte{90, 230, 110}
+				if a.Health < 40 {
+					hc = [3]byte{240, 80, 60}
+				}
+				fillRectFB(ix-12, iy, w, 3, hc)
+			}
 		}
-		if a.HurtFlash > 0 {
-			c = [3]byte{255, 255, 255}
-		}
-		// torso + head
-		drawBox(cam, Box{Min: V3(a.Pos.X-0.35, a.Pos.Y-0.3, a.Pos.Z), Max: V3(a.Pos.X+0.35, a.Pos.Y+0.3, a.Pos.Z+1.1), Tex: 0, NoClip: true})
-		drawSolid(cam, V3(a.Pos.X-0.35, a.Pos.Y-0.3, a.Pos.Z), V3(a.Pos.X+0.35, a.Pos.Y+0.3, a.Pos.Z+1.1), c)
-		drawSolid(cam, V3(a.Pos.X-0.22, a.Pos.Y-0.22, a.Pos.Z+1.1), V3(a.Pos.X+0.22, a.Pos.Y+0.22, a.Pos.Z+1.5), c)
 	}
 	// flags
 	if g.Mode == MODE_CTF {
@@ -455,7 +467,6 @@ func (g *Game) render() {
 	for _, b := range g.Beams {
 		drawLine3D(cam, b.A, b.B, b.Color)
 	}
-	drawCrosshair()
 }
 
 func drawSolid(cam *Camera, mn, mx Vec3, c [3]byte) {
@@ -469,12 +480,7 @@ func drawSolid(cam *Camera, mn, mx Vec3, c [3]byte) {
 
 func (a *App) Draw(screen *ebiten.Image) {
 	if modeMenu {
-		screen.Fill(color.RGBA{18, 16, 28, 255})
-		ebitenutil.DebugPrintAt(screen, "RATRATRAT", 540, 240)
-		ebitenutil.DebugPrintAt(screen, "1 = DEATHMATCH   (arena)", 540, 300)
-		ebitenutil.DebugPrintAt(screen, "2 = CAPTURE THE FLAG  (ctf)", 540, 330)
-		ebitenutil.DebugPrintAt(screen, "3 = WAVES  (waves)", 540, 360)
-		ebitenutil.DebugPrintAt(screen, "ESC = quit", 540, 420)
+		drawMenu(screen)
 		return
 	}
 	g := gameInst
@@ -483,47 +489,9 @@ func (a *App) Draw(screen *ebiten.Image) {
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Scale(float64(SCRW)/SW, float64(SCRH)/SH)
 	screen.DrawImage(screenImg, op)
-	g.hud(screen)
+	g.drawHUD(screen)
+	drawOverlays(screen)
 }
-
-func (g *Game) hud(screen *ebiten.Image) {
-	p := g.Player
-	w := weapons[p.Weapon]
-	cd := p.Cool[p.Weapon]
-	line := "HP " + itoa(p.Health) + "   " + w.Name
-	if cd > 0 {
-		line += "  [" + itoa(int(cd*100)) + "%]"
-	} else {
-		line += "  [READY]"
-	}
-	ebitenutil.DebugPrintAt(screen, line, 12, SCRH-40)
-	ebitenutil.DebugPrintAt(screen, "DASH "+itoa(int(clamp(p.DashCD/0.75*100, 0, 100)))+"%   ORB "+itoa(int(clamp(p.OrbCD/0.55*100, 0, 100)))+"%", 12, SCRH-22)
-	switch g.Mode {
-	case MODE_DM:
-		ebitenutil.DebugPrintAt(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 12, 12)
-		s := "BOTS:"
-		for _, a := range g.Actors {
-			if a.IsBot {
-				s += " " + a.Name + ":" + itoa(a.Frags)
-			}
-		}
-		ebitenutil.DebugPrintAt(screen, s, 12, 30)
-	case MODE_CTF:
-		ebitenutil.DebugPrintAt(screen, "RED "+itoa(g.Scores[0])+"  BLUE "+itoa(g.Scores[1]), 12, 12)
-		if p.Carrying == 2 {
-			ebitenutil.DebugPrintAt(screen, "CARRYING BLUE FLAG -> RETURN TO RED BASE", 12, 30)
-		}
-	case MODE_WAVES:
-		ebitenutil.DebugPrintAt(screen, "WAVE "+itoa(g.Wave)+"   FRAGS "+itoa(p.Frags), 12, 12)
-	}
-	if g.MsgT > 0 {
-		ebitenutil.DebugPrintAt(screen, g.Msg, 560, 120)
-	}
-	if g.Over {
-		ebitenutil.DebugPrintAt(screen, g.Winner+"   [R] restart  [M] menu", 520, 200)
-	}
-}
-
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) { return SCRW, SCRH }
 
 func main() {
@@ -544,6 +512,7 @@ func main() {
 	}
 	initFog()
 	buildTextures()
+	initSFX()
 	screenImg = ebiten.NewImage(SW, SH)
 	ebiten.SetWindowSize(SCRW, SCRH)
 	ebiten.SetWindowTitle("ratratrat")

@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/png"
+	"math"
 	"math/rand"
 	"os"
 )
@@ -24,6 +25,15 @@ func headlessShot(path string, mode int, frames int) {
 	g.Player.Yaw = 0.6
 	g.Player.Pitch = -0.05
 	g.Player.Pos = V3(-10, -14, 0.2)
+	if len(g.Actors) > 1 {
+		// debug: frame the first rat up close
+		b := g.Actors[1]
+		g.Player.Pos = b.Pos.Add(V3(-4, -1, 0.2))
+		d := b.Pos.Sub(g.Player.Pos)
+		g.Player.Yaw = math.Atan2(d.Y, d.X)
+		g.Player.Pitch = -0.12
+		b.Yaw = g.Player.Yaw + 2.4
+	}
 	g.render()
 	img := image.NewRGBA(image.Rect(0, 0, SW, SH))
 	for y := 0; y < SH; y++ {

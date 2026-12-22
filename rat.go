@@ -1,0 +1,124 @@
+package main
+
+import "math"
+
+func shade(c [3]byte, f float64) [3]byte {
+	return [3]byte{
+		byte(clamp(float64(c[0])*f, 0, 255)),
+		byte(clamp(float64(c[1])*f, 0, 255)),
+		byte(clamp(float64(c[2])*f, 0, 255)),
+	}
+}
+
+// drawRotBox draws an oriented box: hf along facing, hl to the right, hu up.
+func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
+	cy, sy := math.Cos(yaw), math.Sin(yaw)
+	fwd := V3(cy, sy, 0)
+	lat := V3(sy, -cy, 0)
+	up := V3(0, 0, 1)
+	corner := func(sf, sl, su float64) Vec3 {
+		return c.Add(fwd.Mul(sf * hf)).Add(lat.Mul(sl * hl)).Add(up.Mul(su * hu))
+	}
+	type faceDef struct {
+		n Vec3
+		p [4]Vec3
+	}
+	faces := []faceDef{
+		{fwd, [4]Vec3{corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)}},
+		{fwd.Mul(-1), [4]Vec3{corner(-1, 1, -1), corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1)}},
+		{lat, [4]Vec3{corner(1, 1, -1), corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1)}},
+		{lat.Mul(-1), [4]Vec3{corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)}},
+		{up, [4]Vec3{corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)}},
+		{up.Mul(-1), [4]Vec3{corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1), corner(-1, -1, -1)}},
+	}
+	tex := solidTex(col)
+	uvs := [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+	for _, f := range faces {
+		var fc Vec3
+		for _, p := range f.p {
+			fc = fc.Add(p)
+		}
+		fc = fc.Mul(0.25)
+		if f.n.Dot(cam.Pos.Sub(fc)) <= 0 {
+			continue
+		}
+		drawQuad(cam, f.p, uvs, tex, lightLevel(f.n))
+	}
+}
+
+// drawRat draws a low-poly rat. Local coords: f forward, l lateral (+right), u up.
+func drawRat(cam *Camera, a *Actor, flash bool) {
+	base := a.Color
+	if flash {
+		base = [3]byte{255, 255, 255}
+	}
+	body := shade(base, 0.92)
+	dark := shade(base, 0.58)
+	light := shade(base, 1.22)
+	pink := [3]byte{214, 132, 140}
+	eye := [3]byte{255, 70, 60}
+
+	y := a.Yaw
+	p := a.Pos
+	at := func(f, l, u float64) Vec3 {
+		cy, sy := math.Cos(y), math.Sin(y)
+		return V3(p.X+f*cy+l*sy, p.Y+f*sy-l*cy, p.Z+u)
+	}
+
+	// legs (four stubby blocks)
+	for _, sf := range []float64{0.34, -0.36} {
+		for _, sl := range []float64{0.22, -0.22} {
+			drawRotBox(cam, at(sf, sl, 0.12), 0.10, 0.09, 0.12, y, dark)
+		}
+	}
+	// main body
+	drawRotBox(cam, at(0, 0, 0.44), 0.52, 0.30, 0.28, y, body)
+	// belly
+	drawRotBox(cam, at(0.02, 0, 0.26), 0.42, 0.22, 0.10, y, light)
+	// rump
+	drawRotBox(cam, at(-0.46, 0, 0.46), 0.24, 0.27, 0.26, y, dark)
+	// head
+	drawRotBox(cam, at(0.56, 0, 0.60), 0.24, 0.22, 0.22, y, body)
+	// snout
+	drawRotBox(cam, at(0.84, 0, 0.52), 0.16, 0.13, 0.12, y, pink)
+	// nose tip
+	drawRotBox(cam, at(1.0, 0, 0.52), 0.05, 0.05, 0.05, y, dark)
+	// ears
+	drawRotBox(cam, at(0.50, 0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
+	drawRotBox(cam, at(0.50, -0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
+	// eyes
+	drawRotBox(cam, at(0.70, 0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
+	drawRotBox(cam, at(0.70, -0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
+	// tail (three tapering segments)
+	drawRotBox(cam, at(-0.84, 0, 0.52), 0.18, 0.06, 0.06, y, pink)
+	drawRotBox(cam, at(-1.12, 0.04, 0.58), 0.16, 0.05, 0.05, y, pink)
+	drawRotBox(cam, at(-1.38, 0.12, 0.66), 0.14, 0.04, 0.04, y, pink)
+}
+
+// projectPoint projects a world point to screen pixels. ok=false if behind camera.
+func projectPoint(cam *Camera, p Vec3) (float64, float64, bool) {
+	c := cam.ToCam(p)
+	if c.Z < 0.12 {
+		return 0, 0, false
+	}
+	invz := 1 / c.Z
+	return float64(SW)/2 + c.X*cam.Focal*invz, float64(SH)/2 - c.Y*cam.Focal*invz, true
+}
+
+// fillRectFB fills a rectangle in the software framebuffer.
+func fillRectFB(x, y, w, h int, c [3]byte) {
+	for yy := y; yy < y+h; yy++ {
+		if yy < 0 || yy >= SH {
+			continue
+		}
+		for xx := x; xx < x+w; xx++ {
+			if xx < 0 || xx >= SW {
+				continue
+			}
+			i := (yy*SW + xx) * 4
+			fb[i] = c[0]
+			fb[i+1] = c[1]
+			fb[i+2] = c[2]
+		}
+	}
+}

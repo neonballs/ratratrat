@@ -1,0 +1,481 @@
+package main
+
+import (
+	"image/color"
+	"math"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+)
+
+// ---------- low-level drawing helpers ----------
+
+var (
+	pxImg      *ebiten.Image
+	vignette   *ebiten.Image
+	scanlines  *ebiten.Image
+	uiTime     float64
+	textCache  = map[string]*ebiten.Image{}
+	uiInited   bool
+	menuHover  = -1
+)
+
+func initUI() {
+	if uiInited {
+		return
+	}
+	uiInited = true
+	pxImg = ebiten.NewImage(1, 1)
+	pxImg.Fill(color.White)
+
+	// vignette: darken edges
+	vignette = ebiten.NewImage(SCRW, SCRH)
+	vp := make([]byte, SCRW*SCRH*4)
+	cx, cy := float64(SCRW)/2, float64(SCRH)/2
+	maxd := math.Hypot(cx, cy)
+	for y := 0; y < SCRH; y++ {
+		for x := 0; x < SCRW; x++ {
+			d := math.Hypot(float64(x)-cx, float64(y)-cy) / maxd
+			t := (d - 0.55) / 0.45
+			if t < 0 {
+				t = 0
+			}
+			if t > 1 {
+				t = 1
+			}
+			a := byte(t * t * 170)
+			i := (y*SCRW + x) * 4
+			vp[i], vp[i+1], vp[i+2], vp[i+3] = 0, 0, 0, a
+		}
+	}
+	vignette.WritePixels(vp)
+
+	// scanlines
+	scanlines = ebiten.NewImage(SCRW, SCRH)
+	sp := make([]byte, SCRW*SCRH*4)
+	for y := 0; y < SCRH; y++ {
+		if y%3 == 0 {
+			for x := 0; x < SCRW; x++ {
+				i := (y*SCRW + x) * 4
+				sp[i+3] = 26
+			}
+		}
+	}
+	scanlines.WritePixels(sp)
+}
+
+func fillRect(dst *ebiten.Image, x, y, w, h int, c color.RGBA) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(float64(w), float64(h))
+	op.GeoM.Translate(float64(x), float64(y))
+	op.ColorScale.Scale(float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255)
+	dst.DrawImage(pxImg, op)
+}
+
+func strokeRect(dst *ebiten.Image, x, y, w, h, t int, c color.RGBA) {
+	fillRect(dst, x, y, w, t, c)
+	fillRect(dst, x, y+h-t, w, t, c)
+	fillRect(dst, x, y, t, h, c)
+	fillRect(dst, x+w-t, y, t, h, c)
+}
+
+func textImg(s string) *ebiten.Image {
+	if im, ok := textCache[s]; ok {
+		return im
+	}
+	w := 6 * len(s)
+	if w < 1 {
+		w = 1
+	}
+	im := ebiten.NewImage(w, 16)
+	ebitenutil.DebugPrintAt(im, s, 0, 0)
+	textCache[s] = im
+	return im
+}
+
+func textW(s string, scale float64) int { return int(float64(6*len(s)) * scale) }
+
+func drawText(dst *ebiten.Image, s string, x, y int, scale float64, c color.RGBA) {
+	if s == "" {
+		return
+	}
+	im := textImg(s)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(float64(x), float64(y))
+	op.ColorScale.Scale(float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255)
+	dst.DrawImage(im, op)
+}
+
+func drawTextCentered(dst *ebiten.Image, s string, cx, y int, scale float64, c color.RGBA) {
+	drawText(dst, s, cx-textW(s, scale)/2, y, scale, c)
+}
+
+func drawTextShadow(dst *ebiten.Image, s string, x, y int, scale float64, c color.RGBA) {
+	drawText(dst, s, x+int(scale), y+int(scale), scale, color.RGBA{0, 0, 0, 170})
+	drawText(dst, s, x, y, scale, c)
+}
+
+func drawTextCenteredShadow(dst *ebiten.Image, s string, cx, y int, scale float64, c color.RGBA) {
+	drawTextCentered(dst, s, cx+int(scale), y+int(scale), scale, color.RGBA{0, 0, 0, 170})
+	drawTextCentered(dst, s, cx, y, scale, c)
+}
+
+// ---------- HUD ----------
+
+var (
+	colText   = color.RGBA{236, 236, 246, 255}
+	colDim    = color.RGBA{150, 150, 170, 255}
+	colAccent = color.RGBA{255, 120, 60, 255}
+	colPanel  = color.RGBA{10, 10, 18, 190}
+	colGood   = color.RGBA{110, 235, 130, 255}
+	colWarn   = color.RGBA{245, 90, 70, 255}
+	colCyan   = color.RGBA{110, 200, 255, 255}
+)
+
+func modeAccent(m int) color.RGBA {
+	switch m {
+	case MODE_CTF:
+		return color.RGBA{90, 140, 255, 255}
+	case MODE_WAVES:
+		return color.RGBA{120, 230, 120, 255}
+	}
+	return color.RGBA{255, 120, 60, 255}
+}
+
+func modeName(m int) string {
+	switch m {
+	case MODE_CTF:
+		return "CAPTURE THE FLAG"
+	case MODE_WAVES:
+		return "WAVES"
+	}
+	return "DEATHMATCH"
+}
+
+func bar(dst *ebiten.Image, x, y, w, h int, frac float64, fg color.RGBA) {
+	if frac < 0 {
+		frac = 0
+	}
+	if frac > 1 {
+		frac = 1
+	}
+	fillRect(dst, x, y, w, h, color.RGBA{30, 30, 44, 220})
+	fillRect(dst, x, y, int(float64(w)*frac), h, fg)
+	strokeRect(dst, x, y, w, h, 1, color.RGBA{70, 70, 96, 255})
+}
+
+func (g *Game) drawHUD(screen *ebiten.Image) {
+	p := g.Player
+	acc := modeAccent(g.Mode)
+
+	// --- damage flash (red edge glow) ---
+	if p.HurtFlash > 0 {
+		a := byte(clamp(p.HurtFlash/0.25, 0, 1) * 110)
+		fillRect(screen, 0, 0, SCRW, 60, color.RGBA{220, 40, 40, a})
+		fillRect(screen, 0, SCRH-60, SCRW, 60, color.RGBA{220, 40, 40, a})
+		fillRect(screen, 0, 0, 60, SCRH, color.RGBA{220, 40, 40, a})
+		fillRect(screen, SCRW-60, 0, 60, SCRH, color.RGBA{220, 40, 40, a})
+	}
+	// low health pulse
+	if p.Alive && p.Health <= 35 {
+		pulse := 0.5 + 0.5*math.Sin(uiTime*6)
+		a := byte(30 + 50*pulse)
+		fillRect(screen, 0, 0, SCRW, 8, color.RGBA{220, 40, 40, a})
+		fillRect(screen, 0, SCRH-8, SCRW, 8, color.RGBA{220, 40, 40, a})
+	}
+
+	// --- crosshair (screen space) ---
+	cx, cy := SCRW/2, SCRH/2
+	chCol := color.RGBA{230, 255, 230, 235}
+	gap := 5
+	ln := 9
+	for i := 0; i < ln; i++ {
+		fillRect(screen, cx+gap+i, cy-1, 1, 2, chCol)
+		fillRect(screen, cx-gap-i-1, cy-1, 1, 2, chCol)
+		fillRect(screen, cx-1, cy+gap+i, 2, 1, chCol)
+		fillRect(screen, cx-1, cy-gap-i-1, 2, 1, chCol)
+	}
+	fillRect(screen, cx-1, cy-1, 2, 2, chCol)
+	// hit marker
+	if g.HitMark > 0 {
+		a := byte(clamp(g.HitMark/0.16, 0, 1) * 255)
+		hc := color.RGBA{255, 240, 120, a}
+		for i := 0; i < 8; i++ {
+			fillRect(screen, cx+6+i, cy+6+i, 2, 2, hc)
+			fillRect(screen, cx-8-i, cy+6+i, 2, 2, hc)
+			fillRect(screen, cx+6+i, cy-8-i, 2, 2, hc)
+			fillRect(screen, cx-8-i, cy-8-i, 2, 2, hc)
+		}
+	}
+	// cooldown ring around crosshair when instagib is reloading
+	if p.Weapon == W_RAIL && p.Cool[W_RAIL] > 0 {
+		frac := 1 - p.Cool[W_RAIL]/weapons[W_RAIL].CD
+		seg := 24
+		for i := 0; i < seg; i++ {
+			if float64(i)/float64(seg) > frac {
+				break
+			}
+			ang := -math.Pi/2 + 2*math.Pi*float64(i)/float64(seg)
+			r := 22.0
+			px := cx + int(r*math.Cos(ang))
+			py := cy + int(r*math.Sin(ang))
+			fillRect(screen, px-1, py-1, 3, 3, colCyan)
+		}
+	}
+
+	// --- bottom-left: health ---
+	bx, by := 20, SCRH-120
+	fillRect(screen, bx, by, 300, 100, colPanel)
+	strokeRect(screen, bx, by, 300, 100, 2, acc)
+	drawText(screen, "HEALTH", bx+14, by+8, 1.5, colDim)
+	hpCol := colGood
+	if p.Health < 40 {
+		hpCol = colWarn
+	}
+	drawTextShadow(screen, itoa(p.Health), bx+14, by+30, 3, hpCol)
+	bar(screen, bx+100, by+46, 184, 18, float64(p.Health)/100.0, hpCol)
+
+	// --- bottom-center: weapon ---
+	wx, wy := SCRW/2-150, SCRH-120
+	fillRect(screen, wx, wy, 300, 100, colPanel)
+	strokeRect(screen, wx, wy, 300, 100, 2, acc)
+	w := weapons[p.Weapon]
+	drawText(screen, "WEAPON", wx+14, wy+8, 1.5, colDim)
+	drawTextShadow(screen, w.Name, wx+14, wy+26, 2, colText)
+	cdFrac := 1.0
+	if p.Cool[p.Weapon] > 0 {
+		cdFrac = 1 - p.Cool[p.Weapon]/w.CD
+	}
+	cdCol := colGood
+	if cdFrac < 1 {
+		cdCol = colWarn
+	}
+	bar(screen, wx+14, wy+84, 272, 8, cdFrac, cdCol)
+
+	// weapon slots 1/2/3
+	for i := 0; i < NUMW; i++ {
+		sx := wx + 14 + i*94
+		sy := wy + 60
+		fillRect(screen, sx, sy, 88, 16, color.RGBA{26, 26, 38, 220})
+		cc := colDim
+		if i == p.Weapon {
+			cc = acc
+			strokeRect(screen, sx, sy, 88, 16, 1, acc)
+		}
+		drawText(screen, itoa(i+1), sx+6, sy+2, 1, cc)
+		short := []string{"RAIL", "SHOT", "MGUN"}[i]
+		drawText(screen, short, sx+22, sy+2, 1, cc)
+	}
+
+	// --- bottom-right: abilities ---
+	dx, dy := SCRW-320, SCRH-120
+	fillRect(screen, dx, dy, 300, 100, colPanel)
+	strokeRect(screen, dx, dy, 300, 100, 2, acc)
+	drawText(screen, "ABILITIES", dx+14, dy+8, 1.5, colDim)
+	drawText(screen, "DASH", dx+14, dy+28, 1.5, colText)
+	bar(screen, dx+104, dy+30, 180, 14, 1-clamp(p.DashCD/0.75, 0, 1), colCyan)
+	drawText(screen, "ORB", dx+14, dy+64, 1.5, colText)
+	bar(screen, dx+104, dy+66, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
+
+	// --- top-left: mode panel ---
+	fillRect(screen, 20, 20, 300, 84, colPanel)
+	strokeRect(screen, 20, 20, 300, 84, 2, acc)
+	drawText(screen, modeName(g.Mode), 34, 32, 1.5, acc)
+	switch g.Mode {
+	case MODE_DM:
+		drawTextShadow(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, 60, 2, colText)
+	case MODE_CTF:
+		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, 58, 2, color.RGBA{255, 100, 100, 255})
+		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, 58, 2, color.RGBA{110, 150, 255, 255})
+		if p.Carrying == 2 {
+			drawText(screen, "CARRY BLUE FLAG HOME", 34, 86, 1, colGood)
+		} else if p.Carrying == 1 {
+			drawText(screen, "CARRY RED FLAG HOME", 34, 86, 1, colGood)
+		}
+	case MODE_WAVES:
+		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, 60, 2, colText)
+		alive := 0
+		for _, a := range g.Actors {
+			if a.IsBot && a.Alive {
+				alive++
+			}
+		}
+		drawText(screen, "RATS ALIVE "+itoa(alive), 34, 86, 1, colDim)
+	}
+
+	// --- top-right: scoreboard / kill feed ---
+	if g.Mode == MODE_DM {
+		// sorted copy
+		type row struct {
+			name string
+			frag int
+			you  bool
+		}
+		rows := make([]row, 0, len(g.Actors))
+		for _, a := range g.Actors {
+			rows = append(rows, row{a.Name, a.Frags, a == p})
+		}
+		for i := 0; i < len(rows); i++ {
+			for j := i + 1; j < len(rows); j++ {
+				if rows[j].frag > rows[i].frag {
+					rows[i], rows[j] = rows[j], rows[i]
+				}
+			}
+		}
+		pw := 220
+		ph := 52 + len(rows)*18
+		px := SCRW - pw - 20
+		fillRect(screen, px, 20, pw, ph, colPanel)
+		strokeRect(screen, px, 20, pw, ph, 2, acc)
+		drawText(screen, "SCORE", px+12, 28, 1.2, colDim)
+		for i, r := range rows {
+			yy := 46 + i*18
+			c := colText
+			if r.you {
+				c = colGood
+			}
+			drawText(screen, r.name, px+12, yy, 1.2, c)
+			drawText(screen, itoa(r.frag), px+pw-30, yy, 1.2, c)
+		}
+	}
+
+	// kill feed (top-center-ish right)
+	feedY := 140
+	for _, f := range g.Feed {
+		a := byte(clamp(f.Life/1.0, 0, 1) * 230)
+		drawTextCentered(screen, f.Text, SCRW-160, feedY, 1.2, color.RGBA{240, 240, 250, a})
+		feedY += 18
+	}
+
+	// --- center message ---
+	if g.MsgT > 0 {
+		a := byte(clamp(g.MsgT/0.5, 0, 1) * 255)
+		drawTextCenteredShadow(screen, g.Msg, SCRW/2, 170, 3, color.RGBA{255, 255, 255, a})
+	}
+
+	// --- death / game over overlay ---
+	if !p.Alive {
+		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{10, 0, 0, 120})
+		drawTextCenteredShadow(screen, "YOU DIED", SCRW/2, SCRH/2-40, 4, colWarn)
+		drawTextCentered(screen, "RESPAWNING...", SCRW/2, SCRH/2+20, 1.5, colDim)
+	}
+	if g.Over {
+		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{0, 0, 0, 150})
+		drawTextCenteredShadow(screen, g.Winner, SCRW/2, SCRH/2-60, 5, acc)
+		drawTextCentered(screen, "[R] RESTART      [M] MENU", SCRW/2, SCRH/2+30, 2, colText)
+	}
+}
+
+// drawOverlays applies vignette + scanlines after the HUD.
+func drawOverlays(screen *ebiten.Image) {
+	op := &ebiten.DrawImageOptions{}
+	screen.DrawImage(vignette, op)
+	screen.DrawImage(scanlines, op)
+}
+
+// ---------- MENU ----------
+
+type menuCard struct {
+	x, y, w, h int
+	mode       int
+	num        string
+	name       string
+	desc       []string
+	accent     color.RGBA
+}
+
+func menuCards() []menuCard {
+	return []menuCard{
+		{100, 300, 340, 200, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL ARENA", "7 RATS - FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
+		{470, 300, 340, 200, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "STEAL THE FLAG - 5 CAPS"}, color.RGBA{90, 140, 255, 255}},
+		{840, 300, 340, 200, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "EACH WAVE BRINGS MORE RATS"}, color.RGBA{120, 230, 120, 255}},
+	}
+}
+
+func drawMenu(screen *ebiten.Image) {
+	initUI()
+	// vertical gradient background
+	bands := 48
+	for i := 0; i < bands; i++ {
+		t := float64(i) / float64(bands-1)
+		r := byte(lerp(22, 8, t))
+		g := byte(lerp(14, 6, t))
+		b := byte(lerp(40, 18, t))
+		fillRect(screen, 0, i*SCRH/bands, SCRW, SCRH/bands+1, color.RGBA{r, g, b, 255})
+	}
+	// moving accent scanline behind title
+	scanY := int(math.Mod(uiTime*90, SCRH))
+	fillRect(screen, 0, scanY, SCRW, 3, color.RGBA{255, 120, 60, 22})
+
+	// title
+	drawTextCenteredShadow(screen, "RATRATRAT", SCRW/2, 96, 7, color.RGBA{250, 240, 230, 255})
+	// accent underline
+	fillRect(screen, SCRW/2-260, 216, 520, 4, color.RGBA{255, 120, 60, 255})
+	drawTextCentered(screen, "LOW-POLY RAT ARENA SHOOTER", SCRW/2, 232, 2, color.RGBA{190, 190, 210, 255})
+
+	// hover detection
+	mx, my := ebiten.CursorPosition()
+	cards := menuCards()
+	menuHover = -1
+	for i, c := range cards {
+		if mx >= c.x && mx < c.x+c.w && my >= c.y && my < c.y+c.h {
+			menuHover = i
+		}
+	}
+	for i, c := range cards {
+		hover := i == menuHover
+		bg := color.RGBA{16, 16, 28, 220}
+		border := c.accent
+		if hover {
+			bg = color.RGBA{30, 30, 48, 235}
+			// glow
+			strokeRect(screen, c.x-4, c.y-4, c.w+8, c.h+8, 2, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 110})
+		}
+		fillRect(screen, c.x, c.y, c.w, c.h, bg)
+		strokeRect(screen, c.x, c.y, c.w, c.h, 3, border)
+		// top accent strip
+		fillRect(screen, c.x, c.y, c.w, 5, border)
+		// number badge
+		drawTextShadow(screen, c.num, c.x+18, c.y+18, 4, border)
+		drawTextShadow(screen, c.name, c.x+18, c.y+84, 2, color.RGBA{240, 240, 250, 255})
+		for j, d := range c.desc {
+			drawText(screen, d, c.x+18, c.y+126+j*20, 1.3, color.RGBA{170, 170, 190, 255})
+		}
+		// footer arrow when hovered
+		if hover {
+			drawText(screen, "> PRESS " + c.num + " OR CLICK <", c.x+18, c.y+172, 1.2, border)
+		} else {
+			drawText(screen, "PRESS " + c.num, c.x+18, c.y+172, 1.2, color.RGBA{120, 120, 140, 255})
+		}
+	}
+
+	// controls footer
+	cy := 540
+	fillRect(screen, 100, cy, 1080, 1, color.RGBA{70, 70, 96, 255})
+	drawTextCentered(screen, "WASD MOVE    SPACE JUMP / BUNNYHOP    SHIFT DASH    LMB FIRE    RMB JUMP ORB", SCRW/2, cy+16, 1.5, color.RGBA{200, 200, 220, 255})
+	drawTextCentered(screen, "1-2-3 WEAPONS    ESC RELEASE MOUSE / QUIT", SCRW/2, cy+42, 1.5, color.RGBA{140, 140, 160, 255})
+	drawTextCentered(screen, "ESC TO QUIT", SCRW/2, cy+92, 1.5, color.RGBA{100, 100, 120, 255})
+
+}
+
+// menuInput handles 1/2/3 keys and mouse click on a card. Returns mode or -1.
+func menuInput() int {
+	if inpututil.IsKeyJustPressed(ebiten.Key1) {
+		return MODE_DM
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key2) {
+		return MODE_CTF
+	}
+	if inpututil.IsKeyJustPressed(ebiten.Key3) {
+		return MODE_WAVES
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && menuHover >= 0 {
+		return menuCards()[menuHover].mode
+	}
+	return -1
+}

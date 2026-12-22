@@ -183,6 +183,9 @@ func (g *Game) updateFlags(dt float64) {
 				}
 				if a == g.Player {
 					g.setMsg("FLAG TAKEN")
+					playSFX("pickup", 0.8)
+				} else {
+					g.sfxAt("pickup", a.Pos, 0.5)
 				}
 				break
 			}
@@ -236,6 +239,7 @@ func (g *Game) updateWaves(dt float64) {
 				b.Weapon = g.Rng.Intn(NUMW)
 			}
 			g.setMsg("WAVE " + itoa(g.Wave))
+			playSFX("wave", 0.8)
 			g.WaveT = 3.0
 		}
 	}

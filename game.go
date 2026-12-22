@@ -5,6 +5,11 @@ import (
 	"math/rand"
 )
 
+type FeedMsg struct {
+	Text string
+	Life float64
+}
+
 type Orb struct {
 	Pos, Vel Vec3
 	Life     float64
@@ -56,9 +61,22 @@ type Game struct {
 	Over    bool
 	Bots    int
 	Scores  [2]int
+	HitMark float64
+	Feed    []FeedMsg
 	Msg     string
 	MsgT    float64
 	Rng     *rand.Rand
+}
+
+func (g *Game) sfxAt(name string, p Vec3, base float64) {
+	if g.Player == nil {
+		return
+	}
+	d := g.Player.Pos.Dist(p)
+	v := base * clamp(1-d/70.0, 0, 1)
+	if v > 0.01 {
+		playSFX(name, v)
+	}
 }
 
 func (g *Game) setMsg(s string) {
@@ -107,9 +125,22 @@ var botColors = [][3]byte{
 }
 
 func (g *Game) addBot(team int) *Actor {
+	names := []string{"REX", "MOTH", "VOID", "KILO", "ZED", "RUST", "HALO", "BRICK"}
+	used := map[string]bool{}
+	for _, o := range g.Actors {
+		used[o.Name] = true
+	}
+	pick := "BOT"
+	for i := 0; i < len(names); i++ {
+		n := names[(i+g.Rng.Intn(len(names)))%len(names)]
+		if !used[n] {
+			pick = n
+			break
+		}
+	}
 	b := &Actor{
 		IsBot: true, Alive: true, Health: 100,
-		Name:  []string{"REX", "MOTH", "VOID", "KILO", "ZED", "RUST", "HALO", "BRICK"}[g.Rng.Intn(8)],
+		Name:  pick,
 		Color: botColors[g.Rng.Intn(len(botColors))],
 		Team:  team,
 	}
@@ -170,6 +201,11 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	}
 	t.Health -= dmg
 	t.HurtFlash = 0.25
+	if t == g.Player {
+		playSFX("hurt", 0.8)
+	} else {
+		g.sfxAt("hurt", t.Pos, 0.5)
+	}
 	if t.Health <= 0 {
 		t.Health = 0
 		t.Alive = false
@@ -177,6 +213,7 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 		t.Respawn = 2.0
 		if by != nil && by != t {
 			by.Frags++
+			g.Feed = append(g.Feed, FeedMsg{Text: by.Name + "  >>  " + t.Name, Life: 4.0})
 		}
 		if t.Carrying != 0 {
 			g.dropFlag(t)
@@ -187,6 +224,9 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 		}
 		if t == g.Player {
 			g.setMsg("YOU DIED")
+			playSFX("death", 0.9)
+		} else {
+			g.sfxAt("death", t.Pos, 0.6)
 		}
 	}
 }
@@ -220,6 +260,9 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 	}
 	end := o.Add(dir.Mul(bestT))
 	if victim != nil {
+		if shooter == g.Player {
+			g.HitMark = 0.16
+		}
 		g.damage(victim, dmg, shooter)
 		if dmg >= 1000 {
 			g.beam(o, end, [3]byte{120, 255, 160}, 0.25)
@@ -258,6 +301,14 @@ func (g *Game) fireWeapon(a *Actor) {
 	}
 	w := &weapons[a.Weapon]
 	a.Cool[a.Weapon] = w.CD
+	switch a.Weapon {
+	case W_RAIL:
+		g.sfxAt("rail", a.Pos, 0.8)
+	case W_SHOTGUN:
+		g.sfxAt("shotgun", a.Pos, 0.9)
+	case W_MGUN:
+		g.sfxAt("mgun", a.Pos, 0.6)
+	}
 	dir := a.aimDir()
 	if a.Weapon == W_RAIL {
 		g.hitscan(a, dir, w.Damage, w)
@@ -285,6 +336,7 @@ func (g *Game) fireOrb(a *Actor) {
 		return
 	}
 	a.OrbCD = 0.55
+	playSFX("orb", 0.5)
 	d := a.aimDir()
 	g.Orbs = append(g.Orbs, &Orb{
 		Pos:   a.eyePos().Add(d.Mul(0.6)),
@@ -296,6 +348,7 @@ func (g *Game) fireOrb(a *Actor) {
 
 // orbImpact applies a radial push (no damage) away from the impact point.
 func (g *Game) orbImpact(p Vec3) {
+	g.sfxAt("orbhit", p, 0.9)
 	g.sparks(p, 14)
 	g.beam(p, p.Add(V3(0, 0, 0.2)), [3]byte{120, 200, 255}, 0.2)
 	for _, a := range g.Actors {
