@@ -100,7 +100,7 @@ type Actor struct {
 	Slamming  bool    // driving down from an air slam
 	SlamLanded bool   // set on the frame a slam lands (read by the game)
 	SlideT    float64 // (legacy) unused
-	SlideCD   float64 // cooldown before sliding again
+	SlideCD   float64 // (legacy) unused: there is no slide cooldown
 	BodyH     float64 // current body height (PH when standing)
 	BodyR     float64 // current body radius (PR when standing)
 }
@@ -246,36 +246,37 @@ const (
 	SLIDE_RADIUS   = 0.56 // wider while flattened
 	SLIDE_FRICTION = 0.10 // fraction of normal ground friction while sliding
 	SLIDE_BOOST    = 1.45 // speed multiplier applied at the start of a slide
-	SLIDE_MIN_SPD  = 2.2  // slide ends when you slow below this
+	SLIDE_MIN_SPD  = 2.2  // below this, sliding gives no speed kick (still squashes)
 	SLAM_SPEED     = 34.0 // downward speed of an air slam
 )
 
 // startSlide begins a slide if the actor is on the ground and moving.
 // startSlide begins a ground slide if the actor is on the ground and moving.
 func (a *Actor) startSlide(dir Vec3) bool {
-	if a.Sliding || a.SlideCD > 0 || !a.OnGround || a.Slamming {
+	if a.Sliding || !a.OnGround || a.Slamming {
 		return false
 	}
 	sp := math.Hypot(a.Vel.X, a.Vel.Y)
-	if sp < SLIDE_MIN_SPD {
-		return false
-	}
 	a.Sliding = true
 	a.BodyH = SLIDE_HEIGHT
 	a.BodyR = SLIDE_RADIUS
-	d := dir
-	if d.Len() < 0.1 {
-		d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
+	// a speed kick only if we are actually moving (pressing slide while
+	// standing still just squashes you — no boost from nothing)
+	if sp >= SLIDE_MIN_SPD {
+		d := dir
+		if d.Len() < 0.1 {
+			d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
+		}
+		d = d.Norm()
+		a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
+		a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
 	}
-	d = d.Norm()
-	a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
-	a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
 	return true
 }
 
 // startSlam drives the actor down hard when slide is pressed in the air.
 func (a *Actor) startSlam() bool {
-	if a.OnGround || a.Slamming || a.SlideCD > 0 {
+	if a.OnGround || a.Slamming {
 		return false
 	}
 	a.Slamming = true
@@ -309,7 +310,6 @@ func (a *Actor) stopSlide(w *World) {
 	a.SlideT = 0
 	a.BodyH = PH
 	a.BodyR = PR
-	a.SlideCD = SLIDE_COOLDOWN
 }
 
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
@@ -320,9 +320,6 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	}
 	if a.SlideCD > 0 {
 		a.SlideCD -= dt
-	}
-	if a.Sliding && math.Hypot(a.Vel.X, a.Vel.Y) < SLIDE_MIN_SPD {
-		a.stopSlide(w)
 	}
 	if a.OnGround {
 		fdt := dt
@@ -351,7 +348,6 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.Slamming && a.OnGround {
 		// landed hard
 		a.Slamming = false
-		a.SlideCD = SLIDE_COOLDOWN * 0.5
 		a.SlamLanded = true
 	}
 }

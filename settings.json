@@ -54,7 +54,7 @@
       "noregen": false
     },
     "dm": {
-      "bots": 1,
+      "bots": 0,
       "difficulty": 0,
       "fraglim": 15,
       "team": 0,

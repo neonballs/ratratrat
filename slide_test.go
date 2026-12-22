@@ -46,8 +46,8 @@ func TestSlideSquashesAndSlides(t *testing.T) {
 	if p.BodyH != PH || p.BodyR != PR {
 		t.Errorf("body not restored: h=%v r=%v", p.BodyH, p.BodyR)
 	}
-	if p.SlideCD <= 0 {
-		t.Error("slide cooldown not set after sliding")
+	if p.SlideCD != 0 {
+		t.Errorf("slide cooldown should not exist any more: %v", p.SlideCD)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestSlideHitboxShrinks(t *testing.T) {
 	}
 }
 
-func TestSlideNeedsGroundAndCooldown(t *testing.T) {
+func TestSlideNeedsGround(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(3)))
 	p := g.AddPlayerID(1, "P", -1)
 	p.Pos = V3(-8, -20, 0.05)
@@ -84,14 +84,23 @@ func TestSlideNeedsGroundAndCooldown(t *testing.T) {
 		t.Error("slid while airborne")
 	}
 	p.OnGround = true
-	p.SlideCD = 1
-	if p.startSlide(V3(1, 0, 0)) {
-		t.Error("slid during cooldown")
+	p.Vel = V3(7, 0, 0)
+	if !p.startSlide(V3(1, 0, 0)) {
+		t.Error("could not slide on the ground")
 	}
-	p.SlideCD = 0
-	p.Vel = V3(0.5, 0, 0)
-	if p.startSlide(V3(1, 0, 0)) {
-		t.Error("slid while nearly stationary")
+	// no cooldown: release and slide again immediately
+	p.ReleaseSlide(g.World)
+	if !p.startSlide(V3(1, 0, 0)) {
+		t.Error("cooldown blocked an immediate re-slide")
+	}
+	// and sliding from a standstill still squashes you (just no speed boost)
+	p.ReleaseSlide(g.World)
+	p.Vel = V3(0, 0, 0)
+	if !p.startSlide(V3(1, 0, 0)) {
+		t.Error("could not slide from a standstill")
+	}
+	if p.BodyH != SLIDE_HEIGHT {
+		t.Errorf("standstill slide did not squash: %v", p.BodyH)
 	}
 }
 
