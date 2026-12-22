@@ -108,14 +108,29 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 				b.AI.StrafeDir = -1
 			}
 		}
-		if g.Mode == MODE_CTF && b.Team == 1 && b.Carrying == 0 && g.Flags[0].Carrier == nil {
-			b.AI.HasGoal = true
-			b.AI.Goal = g.Flags[0].Pos
-		} else if g.Mode == MODE_CTF && b.Carrying != 0 {
-			b.AI.HasGoal = true
-			b.AI.Goal = g.World.BluBase
-		} else {
-			b.AI.HasGoal = false
+		// --- CTF objective ---
+		b.AI.HasGoal = false
+		if g.Mode == MODE_CTF {
+			ownBase := g.World.RedBase
+			if b.Team == 1 {
+				ownBase = g.World.BluBase
+			}
+			enemyFlag := g.Flags[1-b.Team] // the flag this team wants
+			ownFlag := g.Flags[b.Team]
+			switch {
+			case b.Carrying != 0:
+				// carrying the enemy flag: run it home
+				b.AI.HasGoal = true
+				b.AI.Goal = ownBase
+			case ownFlag != nil && ownFlag.Carrier != nil:
+				// they have our flag: chase the carrier down
+				b.AI.HasGoal = true
+				b.AI.Goal = ownFlag.Pos
+			case enemyFlag != nil && enemyFlag.Carrier == nil:
+				// go take their flag (at base or dropped)
+				b.AI.HasGoal = true
+				b.AI.Goal = enemyFlag.Pos
+			}
 		}
 
 		// --- wander: pick a new waypoint when idle ---
@@ -153,9 +168,12 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	var to Vec3
 	dist := 0.0
 	chasing := false
+	goalChase := false
 	if b.AI.HasGoal {
 		to = b.AI.Goal.Sub(b.Pos)
 		dist = math.Hypot(to.X, to.Y)
+		chasing = true
+		goalChase = true
 	} else if sees && tgt != nil {
 		to = tgt.Pos.Sub(b.Pos)
 		dist = math.Hypot(to.X, to.Y)
@@ -172,7 +190,20 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if dist < 1e-3 {
 		dist = 1e-3
 	}
-	wantYaw := math.Atan2(to.Y, to.X)
+	// distance to the visible enemy (0 when none) for combat decisions
+	edist := 0.0
+	if sees && tgt != nil {
+		edist = math.Hypot(tgt.Pos.X-b.Pos.X, tgt.Pos.Y-b.Pos.Y)
+	}
+	// where to look: at the enemy if we see one, else where we are going
+	look := to
+	if sees && tgt != nil {
+		look = tgt.Pos.Sub(b.Pos)
+	}
+	if math.Hypot(look.X, look.Y) < 1e-3 {
+		look = to
+	}
+	wantYaw := math.Atan2(look.Y, look.X)
 	dy := wantYaw - b.Yaw
 	for dy > math.Pi {
 		dy -= 2 * math.Pi
@@ -183,7 +214,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	b.Yaw += clamp(dy, -sk.TurnSpeed*dt, sk.TurnSpeed*dt)
 	aimPitch := 0.0
 	if sees && tgt != nil {
-		aimPitch = math.Atan2(tgt.eyePos().Z-b.eyePos().Z, math.Hypot(to.X, to.Y))
+		aimPitch = math.Atan2(tgt.eyePos().Z-b.eyePos().Z, math.Hypot(look.X, look.Y))
 	}
 	b.Pitch += clamp(aimPitch-b.Pitch, -sk.TurnSpeed*dt, sk.TurnSpeed*dt)
 
@@ -197,9 +228,11 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	var wish Vec3
 	if chasing {
 		wish = fwd.Mul(1)
-		if sees && dist < pref {
-			// close enough: strafe around instead of pushing in
-			if dist > pref*0.6 {
+		if sees && tgt != nil && edist < pref {
+			if goalChase {
+				// keep running for the objective, weave a little while shooting
+				wish = fwd.Mul(0.85).Add(right.Mul(b.AI.StrafeDir * 0.5))
+			} else if edist > pref*0.6 {
 				wish = fwd.Mul(0.1).Add(right.Mul(b.AI.StrafeDir))
 			} else {
 				wish = fwd.Mul(-0.5).Add(right.Mul(b.AI.StrafeDir))
@@ -225,12 +258,12 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	StepActor(b, g.World, wish, jump, dt)
 
 	// slide: bots occasionally slide when moving fast and engaged
-	if !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && dist < 20 && g.Rng.Float64() < sk.DashProb*3 {
+	if !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && edist < 20 && g.Rng.Float64() < sk.DashProb*3 {
 		b.startSlide(wish)
 	}
 
 	// dash: burst toward the target when engaged, or to close distance
-	if b.DashCD <= 0 && ((sees && dist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
+	if b.DashCD <= 0 && ((sees && edist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
 		(!sees && chasing && g.Rng.Float64() < sk.DashProb)) {
 		b.Vel = b.Vel.Add(fwd.Mul(17))
 		if b.Vel.Z < 1.0 {
@@ -241,7 +274,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// jump orb: lobbed at the target at mid range (also knocks the bot around)
-	if sees && tgt != nil && b.OrbCD <= 0 && dist > 5 && dist < 26 && g.Rng.Float64() < sk.OrbProb {
+	if sees && tgt != nil && b.OrbCD <= 0 && edist > 5 && edist < 26 && g.Rng.Float64() < sk.OrbProb {
 		// aim the orb at where the target is, slightly up so it arcs
 		aimAt := tgt.Pos.Add(V3(0, 0, 0.9)).Sub(b.eyePos())
 		al := aimAt.Len()
@@ -261,7 +294,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// frag grenade: occasional lob when the target is at range
-	if sees && tgt != nil && b.GrenadeCD <= 0 && dist > 9 && dist < 28 && g.Rng.Float64() < sk.GrenadeProb {
+	if sees && tgt != nil && b.GrenadeCD <= 0 && edist > 9 && edist < 28 && g.Rng.Float64() < sk.GrenadeProb {
 		b.GrenadeCD = 4.5
 		aimAt := tgt.Pos.Add(V3(0, 0, 0.5)).Sub(b.eyePos())
 		al := aimAt.Len()
@@ -317,7 +350,7 @@ func (g *Game) updateFlags(dt float64) {
 			if f.Team == 0 {
 				home = g.World.BluBase
 			}
-			if f.Carrier.Pos.Dist(home) < 4 {
+			if f.Carrier.Pos.Dist(home) < CaptureRadius {
 				scorer := f.Carrier
 				scoringTeam := 0
 				if f.Team == 1 {

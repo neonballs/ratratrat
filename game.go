@@ -552,6 +552,10 @@ func (g *Game) pickSpawn(a *Actor) Vec3 {
 	return best
 }
 
+// CaptureRadius is how close a carrier must get to their own flag to
+// deposit the enemy flag: literally touching it (body radius is 0.42).
+const CaptureRadius = 1.0
+
 // otherBase returns the enemy base for a CTF team.
 func (g *Game) otherBase(team int) Vec3 {
 	if team == 0 {

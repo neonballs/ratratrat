@@ -219,6 +219,11 @@ Bots pick a class on every spawn and fight at a distance suited to it.
   shows your team, the score, both flags' state (HOME / TAKEN / DROPPED /
   YOU HAVE IT) and a hint; the HUD accent is your team colour. A capture
   flashes a big "<TEAM> SCORES!" / "YOUR TEAM SCORES!" banner with a fanfare.
+  To score you must run the enemy flag literally into your own flag
+  (within 1.0 unit of your base — touching, not just close).
+
+CTF bots play the objective: they grab the enemy flag, run it home, chase
+whoever is carrying their own flag, and fight while doing it.
 - 3 WAVES (waves map) — wave n spawns 2+2n rats (max 14). Rats killed in a
   wave are removed for good; when the wave is cleared a 3s countdown starts
   the next one. Wave count = 2 + 2n, kills tracked separately.

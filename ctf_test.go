@@ -88,3 +88,38 @@ func TestCTFCaptureFeedback(t *testing.T) {
 		t.Errorf("score flash did not decay: %v", g.ScoreFlash)
 	}
 }
+
+// You must be literally touching your own flag to deposit the enemy flag.
+func TestCTFDepositRequiresTouching(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 0, FragLim: 5}, rand.New(rand.NewSource(3)))
+	p := g.Player
+	p.Team = 0
+	g.SpawnAtForTest(p, g.World.RedBase)
+
+	// 2.5 units from the base: NOT a capture any more
+	p.Pos = g.World.RedBase.Add(V3(2.5, 0, 0))
+	g.Flags[1].Carrier = p
+	g.Flags[1].AtBase = false
+	p.Carrying = 2
+	for i := 0; i < 10; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[0] != 0 {
+		t.Errorf("captured from 2.5 units away (score %d)", g.Scores[0])
+	}
+	if p.Carrying != 2 {
+		t.Errorf("lost the flag without touching the base: carrying=%d", p.Carrying)
+	}
+
+	// now touch it
+	p.Pos = g.World.RedBase.Add(V3(CaptureRadius*0.5, 0, 0))
+	for i := 0; i < 10; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[0] != 1 {
+		t.Errorf("no capture when touching the base (score %d)", g.Scores[0])
+	}
+	if p.Carrying != 0 {
+		t.Errorf("still carrying after capture: %d", p.Carrying)
+	}
+}
