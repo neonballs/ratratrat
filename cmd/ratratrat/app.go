@@ -42,6 +42,9 @@ func startOffline(mode int) {
 		netClient = nil
 	}
 	gameInst = newGame(mode, rng)
+	if gameInst.Player != nil {
+		gameInst.Player.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
+	}
 	netMode = false
 	modeMenu = false
 	ebiten.SetCursorMode(ebiten.CursorModeCaptured)
@@ -136,6 +139,11 @@ func updateMenuInput(dt float64) {
 			return
 		}
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+		settingsOpen = true
+		settingsTab = tabGame
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
 		menuEdit = 1
 		if menuName == "PLAYER" {
@@ -164,6 +172,10 @@ func (a *App) Update() error {
 	dt := 1.0 / 60.0
 	if modeMenu {
 		uiTime += dt
+		if settingsOpen {
+			updateSettingsInput()
+			return nil
+		}
 		updateMenuInput(dt)
 		return nil
 	}
@@ -236,31 +248,33 @@ func readInput(p *Actor) rr.Input {
 		dx := float64(cx - lastMX)
 		dy := float64(cy - lastMY)
 		lastMX, lastMY = cx, cy
-		in.Yaw -= dx * 0.0026
-		in.Pitch -= dy * 0.0026
+		sens := 0.0026 * settings.Sensitivity
+		in.Yaw -= dx * sens
+		in.Pitch -= dy * sens
 		in.Pitch = clamp(in.Pitch, -1.5, 1.5)
 	}
 	cy_, sy_ := math.Cos(in.Yaw), math.Sin(in.Yaw)
 	var wx, wy float64
-	if ebiten.IsKeyPressed(ebiten.KeyW) {
+	if keyHeld(&settings, "forward") {
 		wx += cy_
 		wy += sy_
 	}
-	if ebiten.IsKeyPressed(ebiten.KeyS) {
+	if keyHeld(&settings, "back") {
 		wx -= cy_
 		wy -= sy_
 	}
-	if ebiten.IsKeyPressed(ebiten.KeyA) {
+	if keyHeld(&settings, "left") {
 		wx += -sy_
 		wy += cy_
 	}
-	if ebiten.IsKeyPressed(ebiten.KeyD) {
+	if keyHeld(&settings, "right") {
 		wx += sy_
 		wy += -cy_
 	}
 	in.WishX, in.WishY = wx, wy
-	in.Jump = ebiten.IsKeyPressed(ebiten.KeySpace)
-	in.Dash = ebiten.IsKeyPressed(ebiten.KeyShift)
+	in.Jump = keyHeld(&settings, "jump")
+	in.Dash = keyHeld(&settings, "dash")
+	in.Grenade = keyHeld(&settings, "grenade")
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	in.Orb = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
@@ -368,6 +382,10 @@ func playEvents(evs []Event, p *Actor) {
 			playSFX("death", vol*0.8)
 		case "pickup":
 			playSFX("pickup", vol*0.8)
+		case "throw":
+			playSFX("throw", vol*0.5)
+		case "explode":
+			playSFX("explode", vol)
 		case "wave":
 			playSFX("wave", 0.8)
 		}
@@ -376,6 +394,10 @@ func playEvents(evs []Event, p *Actor) {
 
 func (a *App) Draw(screen *ebiten.Image) {
 	if modeMenu {
+		if settingsOpen {
+			drawSettings(screen)
+			return
+		}
 		drawMenu(screen)
 		return
 	}
@@ -387,9 +409,10 @@ func (a *App) Draw(screen *ebiten.Image) {
 	}
 	g := gameInst
 	renderGame(g)
+	postProcess()
 	screenImg.WritePixels(fb)
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(float64(SCRW)/SW, float64(SCRH)/SH)
+	op.GeoM.Scale(float64(SCRW)/float64(SW), float64(SCRH)/float64(SH))
 	screen.DrawImage(screenImg, op)
 	drawHUD(g, screen)
 	drawOverlays(screen)
@@ -414,10 +437,10 @@ func renderGame(g *Game) {
 		if !a.Alive || a == p {
 			continue
 		}
-		drawRat(cam, a, a.HurtFlash > 0)
+		drawRat(cam, a, a.HurtFlash > 0, g.SkinColor(a), a.Collar)
 		if a.Health < 100 {
 			hx, hy, ok := projectPoint(cam, V3(a.Pos.X, a.Pos.Y, a.Pos.Z+1.55))
-			if ok && hx > -20 && hx < SW+20 && hy > -10 && hy < SH+10 {
+			if ok && hx > -20 && hx < float64(SW)+20 && hy > -10 && hy < float64(SH)+10 {
 				ix, iy := int(hx), int(hy)
 				fillRectFB(ix-12, iy, 24, 3, [3]byte{10, 10, 14})
 				w := int(24 * float64(a.Health) / 100.0)
@@ -441,6 +464,15 @@ func renderGame(g *Game) {
 			}
 			drawSolidBox(cam, V3(f.Pos.X-0.08, f.Pos.Y-0.08, f.Pos.Z), V3(f.Pos.X+0.08, f.Pos.Y+0.08, f.Pos.Z+2.4), c)
 		}
+	}
+	for _, gr := range g.Grenades {
+		// blinking grenade: flashes faster as the fuse runs out
+		blink := gr.Fuse > 0 && int(gr.Fuse*10)%2 == 0
+		col := [3]byte{60, 70, 60}
+		if blink {
+			col = [3]byte{255, 80, 50}
+		}
+		drawSolidBox(cam, V3(gr.Pos.X-0.14, gr.Pos.Y-0.14, gr.Pos.Z-0.14), V3(gr.Pos.X+0.14, gr.Pos.Y+0.14, gr.Pos.Z+0.14), col)
 	}
 	for _, o := range g.Orbs {
 		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})

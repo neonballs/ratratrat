@@ -137,6 +137,21 @@ func initSFX() {
 		return math.Sin(2*math.Pi*f*t) * 0.5 * env(t, 0.35, 0.005)
 	})
 
+	// --- grenade throw: short whoosh ---
+	sfx["throw"] = synth(0.2, func(t float64, i int) float64 {
+		n := (sfxRng.Float64()*2 - 1) * 0.4 * math.Exp(-t*16)
+		f := 260 + 500*t/0.2
+		return (n + math.Sin(2*math.Pi*f*t)*0.3) * env(t, 0.2, 0.01)
+	})
+
+	// --- grenade explosion: big low boom + noise tail ---
+	sfx["explode"] = synth(0.85, func(t float64, i int) float64 {
+		n := (sfxRng.Float64()*2 - 1) * math.Exp(-t*6)
+		th := math.Sin(2*math.Pi*(70-55*t)*t) * math.Exp(-t*4.5)
+		cr := (sfxRng.Float64()*2 - 1) * math.Exp(-t*40) * 0.5
+		return (n*0.55 + th*0.85 + cr) * env(t, 0.85, 0.002)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

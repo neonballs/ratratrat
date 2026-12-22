@@ -137,6 +137,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 			c.lastJoin = now
 			msg, _ := json.Marshal(map[string]any{
 				"t": "join", "name": c.name, "team": c.team,
+				"collar": [3]int{settings.Collar[0], settings.Collar[1], settings.Collar[2]},
 			})
 			c.conn.Write(msg)
 		}
@@ -146,7 +147,7 @@ func (c *NetClient) SendInput(in rr.Input) {
 		"t": "input",
 		"yaw": in.Yaw, "pitch": in.Pitch,
 		"wx": in.WishX, "wy": in.WishY,
-		"j": in.Jump, "d": in.Dash, "f": in.Fire, "o": in.Orb,
+		"j": in.Jump, "d": in.Dash, "f": in.Fire, "o": in.Orb, "g": in.Grenade,
 		"w": in.Weapon,
 	})
 	c.conn.Write(msg)

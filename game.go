@@ -17,6 +17,13 @@ type Event struct {
 	Actor int
 }
 
+type Grenade struct {
+	Pos, Vel Vec3
+	Fuse     float64
+	Owner    *Actor
+	Blink    float64
+}
+
 type Orb struct {
 	Pos, Vel Vec3
 	Life     float64
@@ -71,6 +78,7 @@ type Game struct {
 	Player     *Actor // local player (offline play only; nil on a server)
 	Mode       int
 	Orbs       []*Orb
+	Grenades   []*Grenade
 	Beams      []*Beam
 	Parts      []*Particle
 	Flags      [2]*Flag
@@ -188,14 +196,18 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 			team = 1
 		}
 	}
-	if g.Mode != MODE_CTF {
+	if g.Mode == MODE_WAVES {
+		team = 0
+	}
+	if g.Mode == MODE_DM {
 		team = -1
 	}
 	a := &Actor{
-		ID:    id,
-		Name:  name,
-		Team:  team,
-		Color: botColors[g.Rng.Intn(len(botColors))],
+		ID:     id,
+		Name:   name,
+		Team:   team,
+		Color:  botColors[g.Rng.Intn(len(botColors))],
+		Collar: [3]byte{235, 235, 235},
 	}
 	g.Actors = append(g.Actors, a)
 	g.spawnAt(a, g.pickSpawn(a))
@@ -274,6 +286,12 @@ func (g *Game) addBot(team int) *Actor {
 			team = 1
 		}
 	}
+	if g.Mode == MODE_WAVES {
+		team = 1
+	}
+	if g.Mode == MODE_DM {
+		team = -1
+	}
 	b := &Actor{
 		ID:     g.NextID,
 		IsBot:  true,
@@ -281,6 +299,7 @@ func (g *Game) addBot(team int) *Actor {
 		Health: 100,
 		Name:   pick,
 		Color:  botColors[g.Rng.Intn(len(botColors))],
+		Collar: botColors[g.Rng.Intn(len(botColors))],
 		Team:   team,
 	}
 	g.NextID++
@@ -319,6 +338,23 @@ func (g *Game) SetTeam(id, team int) bool {
 	return true
 }
 
+// SkinColor is the body colour: team colour in CTF/WAVES, own colour in DM.
+func (g *Game) SkinColor(a *Actor) [3]byte {
+	switch g.Mode {
+	case MODE_CTF:
+		if a.Team == 0 {
+			return [3]byte{220, 70, 70} // red
+		}
+		return [3]byte{70, 120, 230} // blue
+	case MODE_WAVES:
+		if a.IsBot {
+			return [3]byte{200, 70, 60} // rat
+		}
+		return [3]byte{80, 200, 120} // human
+	}
+	return a.Color
+}
+
 func (g *Game) pickSpawn(a *Actor) Vec3 {
 	best := g.World.Spawns[0]
 	bd := -1.0
@@ -355,6 +391,7 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	}
 	a.OrbCD = 0
 	a.DashCD = 0
+	a.GrenadeCD = 0
 	a.Respawn = 0
 }
 
@@ -589,6 +626,103 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 	if in.Orb {
 		g.fireOrb(a)
 	}
+	if in.Grenade {
+		g.fireGrenade(a)
+	}
+}
+
+// fireGrenade lobs a bouncing frag grenade.
+func (g *Game) fireGrenade(a *Actor) {
+	if a.GrenadeCD > 0 {
+		return
+	}
+	a.GrenadeCD = 1.1
+	g.emit("throw", a.Pos, a.ID)
+	d := a.aimDir()
+	g.Grenades = append(g.Grenades, &Grenade{
+		Pos:   a.eyePos().Add(d.Mul(0.5)),
+		Vel:   d.Mul(17).Add(a.Vel.Mul(0.5)),
+		Fuse:  2.1,
+		Owner: a,
+	})
+}
+
+const (
+	GREN_RADIUS = 7.0
+	GREN_DAMAGE = 130.0
+)
+
+// explodeGrenade damages and pushes everything near p.
+func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
+	g.emit("explode", p, 0)
+	g.sparks(p, 26)
+	for _, a := range g.Actors {
+		if !a.Alive {
+			continue
+		}
+		mn, mx := a.aabb()
+		cp := V3(clamp(p.X, mn.X, mx.X), clamp(p.Y, mn.Y, mx.Y), clamp(p.Z, mn.Z, mx.Z))
+		d := cp.Sub(p)
+		dist := d.Len()
+		if dist > GREN_RADIUS {
+			continue
+		}
+		f := 1 - dist/GREN_RADIUS
+		// damage with a bit of falloff
+		dmg := int(GREN_DAMAGE*f + 0.5)
+		if dmg > 0 {
+			by := owner
+			if g.Mode == MODE_WAVES && a.IsBot && owner != nil && owner.IsBot {
+				by = nil
+			}
+			g.damage(a, dmg, by)
+		}
+		// knockback
+		dir := d.Norm()
+		if dist < 0.05 {
+			dir = V3(0, 0, 1)
+		}
+		dir.Z = math.Max(dir.Z, 0.35)
+		dir = dir.Norm()
+		a.Vel = a.Vel.Add(dir.Mul(14 * f))
+		a.OnGround = false
+	}
+}
+
+func (g *Game) updateGrenades(dt float64) {
+	n := g.Grenades[:0]
+	for _, gr := range g.Grenades {
+		gr.Fuse -= dt
+		gr.Blink += dt
+		if gr.Fuse <= 0 {
+			g.explodeGrenade(gr.Pos, gr.Owner)
+			continue
+		}
+		gr.Vel.Z -= GRAV * 0.85 * dt
+		step := gr.Vel.Mul(dt)
+		dist := step.Len()
+		if dist > 1e-6 {
+			dir := step.Mul(1 / dist)
+			t, nrm, ok := g.World.rayWorld(gr.Pos, dir, dist+0.05)
+			if ok {
+				hit := gr.Pos.Add(dir.Mul(math.Max(t-0.05, 0)))
+				// reflect velocity about the surface normal
+				vn := gr.Vel.Dot(nrm)
+				gr.Vel = gr.Vel.Sub(nrm.Mul(2 * vn))
+				// bounce: lose energy, scrape some tangential speed
+				gr.Vel = gr.Vel.Mul(0.55)
+				gr.Pos = hit.Add(nrm.Mul(0.06))
+				if gr.Vel.Len() < 1.5 {
+					gr.Vel = Vec3{}
+				}
+				n = append(n, gr)
+				continue
+			}
+		}
+		gr.Pos = gr.Pos.Add(step)
+		n = append(n, gr)
+	}
+	g.Grenades = n
 }
 
 // Update advances the world: respawns, timers, bots, orbs, flags, waves, effects.
@@ -621,6 +755,9 @@ func (g *Game) Update(dt float64) {
 		if a.DashCD > 0 {
 			a.DashCD -= dt
 		}
+		if a.GrenadeCD > 0 {
+			a.GrenadeCD -= dt
+		}
 		if a.HurtFlash > 0 {
 			a.HurtFlash -= dt
 		}
@@ -638,6 +775,7 @@ func (g *Game) Update(dt float64) {
 			}
 		}
 		g.updateOrbs(dt)
+		g.updateGrenades(dt)
 		g.updateFlags(dt)
 		g.updateWaves(dt)
 	}

@@ -84,6 +84,7 @@ type Actor struct {
 	Cool       [NUMW]float64
 	OrbCD      float64
 	DashCD     float64
+	GrenadeCD  float64
 	Respawn    float64
 	Frags      int
 	Deaths     int
@@ -91,7 +92,8 @@ type Actor struct {
 	IsBot      bool
 	Name       string
 	Color      [3]byte
-	Carrying   int // 0 none, 1 red flag, 2 blue flag
+	Collar     [3]byte // per-player collar colour
+	Carrying   int     // 0 none, 1 red flag, 2 blue flag
 	AI         AIState
 	HurtFlash  float64
 	Bob        float64

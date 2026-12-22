@@ -7,6 +7,7 @@ type Input struct {
 	Jump, Dash   bool
 	Fire, Orb    bool
 	Weapon       int
+	Grenade      bool
 }
 
 // ActorState is one actor inside a snapshot.
@@ -26,11 +27,17 @@ type ActorState struct {
 	HurtFlash float64
 	Name      string
 	Color     [3]byte
+	Collar    [3]byte
 	IsBot     bool
 }
 
 type OrbState struct {
 	Pos [3]float64
+}
+
+type GrenadeState struct {
+	Pos  [3]float64
+	Fuse float64
 }
 
 type FlagState struct {
@@ -52,6 +59,7 @@ type Snapshot struct {
 	Scores  [2]int
 	Actors  []ActorState
 	Orbs    []OrbState
+	Gren    []GrenadeState
 	Flags   [2]FlagState
 	Events  []Event
 	Msg     string
@@ -92,11 +100,15 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			HurtFlash: a.HurtFlash,
 			Name:      a.Name,
 			Color:     a.Color,
+			Collar:    a.Collar,
 			IsBot:     a.IsBot,
 		})
 	}
 	for _, o := range g.Orbs {
 		s.Orbs = append(s.Orbs, OrbState{Pos: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z}})
+	}
+	for _, gr := range g.Grenades {
+		s.Gren = append(s.Gren, GrenadeState{Pos: [3]float64{gr.Pos.X, gr.Pos.Y, gr.Pos.Z}, Fuse: gr.Fuse})
 	}
 	for i := 0; i < 2; i++ {
 		f := g.Flags[i]
@@ -144,6 +156,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		}
 		a.Name = as.Name
 		a.Color = as.Color
+		a.Collar = as.Collar
 		a.IsBot = as.IsBot
 		a.Team = as.Team
 		a.Health = as.Health
@@ -182,6 +195,11 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Orbs = g.Orbs[:0]
 	for _, os := range s.Orbs {
 		g.Orbs = append(g.Orbs, &Orb{Pos: V3(os.Pos[0], os.Pos[1], os.Pos[2])})
+	}
+	// grenades
+	g.Grenades = g.Grenades[:0]
+	for _, gs := range s.Gren {
+		g.Grenades = append(g.Grenades, &Grenade{Pos: V3(gs.Pos[0], gs.Pos[1], gs.Pos[2]), Fuse: gs.Fuse})
 	}
 	// flags
 	for i := 0; i < 2; i++ {

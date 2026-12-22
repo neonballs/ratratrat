@@ -1,17 +1,34 @@
 package main
 
-import "math"
+import (
+	"math"
 
-const (
-	SW  = 480
-	SH  = 270
-	FOV = 90.0
+	"github.com/hajimehoshi/ebiten/v2"
+)
+
+// Internal render resolution (mutable: changed by the resolution setting).
+var (
+	SW = 480
+	SH = 270
 )
 
 var (
 	fb   = make([]byte, SW*SH*4)
 	zbuf = make([]float64, SW*SH)
 )
+
+// setResolution resizes the software framebuffer.
+func setResolution(w, h int) {
+	if w == SW && h == SH {
+		return
+	}
+	SW, SH = w, h
+	fb = make([]byte, SW*SH*4)
+	zbuf = make([]float64, SW*SH)
+	if screenImg != nil {
+		screenImg = ebiten.NewImage(SW, SH)
+	}
+}
 
 var fogColor = [3]byte{20, 18, 30}
 var fogStart, fogEnd = 26.0, 90.0
@@ -60,7 +77,14 @@ func (c *Camera) Setup() {
 	c.Fwd = Vec3{cy * cp, sy * cp, sp}
 	c.Right = Vec3{sy, -cy, 0}
 	c.Up = c.Right.Cross(c.Fwd)
-	c.Focal = float64(SW) / 2 / math.Tan(FOV*0.5*math.Pi/180)
+	fov := settings.FOV
+	if fov < 60 {
+		fov = 60
+	}
+	if fov > 130 {
+		fov = 130
+	}
+	c.Focal = float64(SW) / 2 / math.Tan(fov*0.5*math.Pi/180)
 }
 
 func (c *Camera) ToCam(p Vec3) Vec3 {
@@ -184,5 +208,183 @@ func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, level int
 	}
 	for i := 1; i+1 < len(proj); i++ {
 		rasterTri(proj[0], proj[i], proj[i+1], tex, level)
+	}
+}
+
+// ---------- post-processing ----------
+
+var (
+	lutBC   [256]byte
+	bloomBuf []byte
+	bloomTmp []byte
+)
+
+// buildLUT precomputes brightness + contrast for each channel value.
+func buildLUT() {
+	b := settings.Brightness
+	c := settings.Contrast
+	for i := 0; i < 256; i++ {
+		v := float64(i) / 255.0
+		v = (v-0.5)*c + 0.5
+		v *= b
+		if v < 0 {
+			v = 0
+		}
+		if v > 1 {
+			v = 1
+		}
+		lutBC[i] = byte(v*255 + 0.5)
+	}
+}
+
+// postProcess applies brightness, contrast, saturation and bloom to fb.
+func postProcess() {
+	buildLUT()
+	sat := settings.Saturation
+	n := SW * SH
+	for i := 0; i < n; i++ {
+		o := i * 4
+		r := float64(lutBC[fb[o]])
+		g := float64(lutBC[fb[o+1]])
+		b := float64(lutBC[fb[o+2]])
+		if sat != 1.0 {
+			luma := 0.2126*r + 0.7152*g + 0.0722*b
+			r = luma + (r-luma)*sat
+			g = luma + (g-luma)*sat
+			b = luma + (b-luma)*sat
+			if r < 0 {
+				r = 0
+			} else if r > 255 {
+				r = 255
+			}
+			if g < 0 {
+				g = 0
+			} else if g > 255 {
+				g = 255
+			}
+			if b < 0 {
+				b = 0
+			} else if b > 255 {
+				b = 255
+			}
+		}
+		fb[o] = byte(r)
+		fb[o+1] = byte(g)
+		fb[o+2] = byte(b)
+	}
+	bloom := settings.Bloom
+	if bloom > 0.01 {
+		applyBloom(bloom)
+	}
+}
+
+// applyBloom does a cheap bright-pass + separable box blur + additive combine.
+func applyBloom(amount float64) {
+	const div = 4
+	bw, bh := SW/div, SH/div
+	if bw < 2 || bh < 2 {
+		return
+	}
+	if len(bloomBuf) != bw*bh*3 {
+		bloomBuf = make([]byte, bw*bh*3)
+		bloomTmp = make([]byte, bw*bh*3)
+	}
+	// bright pass + downsample (max of the 4x4 block, thresholded)
+	for y := 0; y < bh; y++ {
+		for x := 0; x < bw; x++ {
+			var mr, mg, mb float64
+			for sy := 0; sy < div; sy++ {
+				for sx := 0; sx < div; sx++ {
+					px := x*div + sx
+					py := y*div + sy
+					o := (py*SW + px) * 4
+					r := float64(fb[o])
+					g := float64(fb[o+1])
+					b := float64(fb[o+2])
+					l := 0.2126*r + 0.7152*g + 0.0722*b
+					if l > 110 {
+						if r > mr {
+							mr = r
+						}
+						if g > mg {
+							mg = g
+						}
+						if b > mb {
+							mb = b
+						}
+					}
+				}
+			}
+			o := (y*bw + x) * 3
+			bloomBuf[o] = byte(mr * 0.8)
+			bloomBuf[o+1] = byte(mg * 0.8)
+			bloomBuf[o+2] = byte(mb * 0.8)
+		}
+	}
+	// horizontal blur
+	for y := 0; y < bh; y++ {
+		for x := 0; x < bw; x++ {
+			var sr, sg, sb, cnt float64
+			for k := -3; k <= 3; k++ {
+				xx := x + k
+				if xx < 0 || xx >= bw {
+					continue
+				}
+				o := (y*bw + xx) * 3
+				sr += float64(bloomBuf[o])
+				sg += float64(bloomBuf[o+1])
+				sb += float64(bloomBuf[o+2])
+				cnt++
+			}
+			o := (y*bw + x) * 3
+			bloomTmp[o] = byte(sr / cnt)
+			bloomTmp[o+1] = byte(sg / cnt)
+			bloomTmp[o+2] = byte(sb / cnt)
+		}
+	}
+	// vertical blur + additive combine
+	for y := 0; y < bh; y++ {
+		for x := 0; x < bw; x++ {
+			var sr, sg, sb, cnt float64
+			for k := -3; k <= 3; k++ {
+				yy := y + k
+				if yy < 0 || yy >= bh {
+					continue
+				}
+				o := (yy*bw + x) * 3
+				sr += float64(bloomTmp[o])
+				sg += float64(bloomTmp[o+1])
+				sb += float64(bloomTmp[o+2])
+				cnt++
+			}
+			br := sr / cnt * amount
+			bg := sg / cnt * amount
+			bb := sb / cnt * amount
+			for sy := 0; sy < div; sy++ {
+				for sx := 0; sx < div; sx++ {
+					px := x*div + sx
+					py := y*div + sy
+					if px >= SW || py >= SH {
+						continue
+					}
+					o := (py*SW + px) * 4
+					v := float64(fb[o]) + br
+					if v > 255 {
+						v = 255
+					}
+					fb[o] = byte(v)
+					v = float64(fb[o+1]) + bg
+					if v > 255 {
+						v = 255
+					}
+					fb[o+1] = byte(v)
+					v = float64(fb[o+2]) + bb
+					if v > 255 {
+						v = 255
+					}
+					fb[o+2] = byte(v)
+				}
+			}
+		}
 	}
 }

@@ -58,6 +58,7 @@ type inputMsg struct {
 	D     bool    `json:"d"`
 	F     bool    `json:"f"`
 	O     bool    `json:"o"`
+	G     bool    `json:"g"`
 	W     int     `json:"w"`
 }
 
@@ -147,8 +148,9 @@ func (s *Server) handlePacket(p packet) {
 	switch head.T {
 	case "join":
 		var j struct {
-			Name string `json:"name"`
-			Team int    `json:"team"`
+			Name   string `json:"name"`
+			Team   int    `json:"team"`
+			Collar [3]int `json:"collar"`
 		}
 		json.Unmarshal(p.data, &j)
 		if c == nil {
@@ -160,6 +162,9 @@ func (s *Server) handlePacket(p packet) {
 		c.lastSeen = time.Now()
 		if c.actor == nil {
 			c.actor = s.game.AddPlayerID(c.cid, c.name, c.team)
+			c.actor.Collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
+		} else {
+			c.actor.Collar = [3]byte{byte(j.Collar[0]), byte(j.Collar[1]), byte(j.Collar[2])}
 		}
 		c.joined = true
 		msg, _ := json.Marshal(map[string]any{"t": "welcome", "id": c.cid, "mode": s.game.Mode})
@@ -175,7 +180,7 @@ func (s *Server) handlePacket(p packet) {
 		c.lastSeen = time.Now()
 		c.input = rr.Input{
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
-			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Weapon: m.W,
+			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W,
 		}
 		c.hasInput = true
 	}

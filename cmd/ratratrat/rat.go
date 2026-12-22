@@ -47,8 +47,8 @@ func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
 }
 
 // drawRat draws a low-poly rat. Local coords: f forward, l lateral (+right), u up.
-func drawRat(cam *Camera, a *Actor, flash bool) {
-	base := a.Color
+func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
+	base := skin
 	if flash {
 		base = [3]byte{255, 255, 255}
 	}
@@ -57,6 +57,9 @@ func drawRat(cam *Camera, a *Actor, flash bool) {
 	light := shade(base, 1.22)
 	pink := [3]byte{214, 132, 140}
 	eye := [3]byte{255, 70, 60}
+	if flash {
+		collar = [3]byte{255, 255, 255}
+	}
 
 	y := a.Yaw
 	p := a.Pos
@@ -86,6 +89,9 @@ func drawRat(cam *Camera, a *Actor, flash bool) {
 	// ears
 	drawRotBox(cam, at(0.50, 0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
 	drawRotBox(cam, at(0.50, -0.20, 0.86), 0.09, 0.09, 0.12, y, pink)
+	// collar band around the neck (player-chosen colour)
+	drawRotBox(cam, at(0.44, 0, 0.60), 0.06, 0.30, 0.10, y, collar)
+	drawRotBox(cam, at(0.40, 0, 0.47), 0.05, 0.27, 0.07, y, collar)
 	// eyes
 	drawRotBox(cam, at(0.70, 0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
 	drawRotBox(cam, at(0.70, -0.16, 0.66), 0.04, 0.04, 0.04, y, eye)

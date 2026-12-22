@@ -196,6 +196,8 @@ var (
 )
 
 func main() {
+	loadSettings()
+	applyResolution()
 	if len(os.Args) > 2 && os.Args[1] == "-shot" {
 		mode := rr.MODE_DM
 		switch os.Args[2] {

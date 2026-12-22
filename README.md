@@ -57,6 +57,26 @@ Menu: keys 1-3 start offline games (deathmatch / ctf / waves).
 Key 4 (or the CONNECT button) joins a server.
 N edits your name, A edits the server address, T cycles your team.
 
+## Settings
+
+Press `S` in the main menu for the settings screen (three tabs):
+
+- **GAME** — field of view (60-130°), mouse sensitivity, collar colour (RGB)
+- **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720),
+  brightness, contrast, saturation, bloom, vignette, scanlines
+- **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
+
+Everything is stored in `settings.json`. The client reads `./settings.json` if
+present, otherwise `~/.config/ratratrat/settings.json`, and saves changes there.
+
+## Skins
+
+Every rat has a body colour (skin) and a collar band.
+- CTF: skin is the team colour (red / blue).
+- WAVES: rats are red, humans are green.
+- DEATHMATCH: skin is the bot's own colour.
+The collar is always the player's chosen collar colour, in every mode.
+
 ## Controls
 
 - WASD move, mouse look (click the window to capture, ESC releases)
@@ -65,6 +85,8 @@ N edits your name, A edits the server address, T cycles your team.
 - LEFT CLICK fire weapon
 - RIGHT CLICK jump orb — lobs a ball that detonates on impact and
   launches you away from it (no damage, stronger when close)
+- G frag grenade — bounces off walls/floors, explodes after ~2s,
+  damage falls off with distance and the blast knocks actors away
 - 1 / 2 / 3 switch weapon
 - R restart (offline) / leave (online), M menu
 

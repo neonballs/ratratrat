@@ -274,11 +274,13 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	dx, dy := SCRW-320, SCRH-120
 	fillRect(screen, dx, dy, 300, 100, colPanel)
 	strokeRect(screen, dx, dy, 300, 100, 2, acc)
-	drawText(screen, "ABILITIES", dx+14, dy+8, 1.5, colDim)
-	drawText(screen, "DASH", dx+14, dy+28, 1.5, colText)
-	bar(screen, dx+104, dy+30, 180, 14, 1-clamp(p.DashCD/0.75, 0, 1), colCyan)
-	drawText(screen, "ORB", dx+14, dy+64, 1.5, colText)
-	bar(screen, dx+104, dy+66, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
+	drawText(screen, "ABILITIES", dx+14, dy+6, 1.4, colDim)
+	drawText(screen, "DASH", dx+14, dy+24, 1.3, colText)
+	bar(screen, dx+104, dy+26, 180, 12, 1-clamp(p.DashCD/0.75, 0, 1), colCyan)
+	drawText(screen, "ORB", dx+14, dy+48, 1.3, colText)
+	bar(screen, dx+104, dy+50, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
+	drawText(screen, "FRAG", dx+14, dy+72, 1.3, colText)
+	bar(screen, dx+104, dy+74, 180, 12, 1-clamp(p.GrenadeCD/1.1, 0, 1), colGood)
 
 	// --- top-left: mode panel ---
 	fillRect(screen, 20, 20, 300, 84, colPanel)
@@ -372,8 +374,11 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 // drawOverlays applies vignette + scanlines after the HUD.
 func drawOverlays(screen *ebiten.Image) {
 	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)
-	screen.DrawImage(scanlines, op)
+	op2 := &ebiten.DrawImageOptions{}
+	op2.ColorScale.ScaleAlpha(float32(clamp(settings.Scanlines, 0, 1)))
+	screen.DrawImage(scanlines, op2)
 }
 
 // ---------- MENU ----------
@@ -504,11 +509,14 @@ func drawMenu(screen *ebiten.Image) {
 	// footer
 	fy := 600
 	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
-	drawTextCentered(screen, "WASD MOVE    SPACE JUMP / BUNNYHOP    SHIFT DASH    LMB FIRE    RMB JUMP ORB", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
+	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   LMB FIRE   RMB ORB   G FRAG", SCRW/2, fy+16, 1.5, color.RGBA{200, 200, 220, 255})
 	drawTextCentered(screen, "1-2-3 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+42, 1.5, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "OFFLINE: KEYS 1-3     ONLINE: KEY 4     SETTINGS: KEY S", SCRW/2, fy+72, 1.4, color.RGBA{120, 200, 190, 255})
 
 	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)
-	screen.DrawImage(scanlines, op)
+	op2 := &ebiten.DrawImageOptions{}
+	op2.ColorScale.ScaleAlpha(float32(clamp(settings.Scanlines, 0, 1)))
+	screen.DrawImage(scanlines, op2)
 }
