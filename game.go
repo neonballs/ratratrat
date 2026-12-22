@@ -70,6 +70,7 @@ type Config struct {
 	Bots       int
 	Difficulty int
 	FragLim    int
+	Team       int // -1 auto, 0 red, 1 blue (CTF only)
 }
 
 type Game struct {
@@ -98,6 +99,7 @@ type Game struct {
 	Events     []Event
 	Difficulty int
 	NextID     int
+	Shake      float64
 	NoSim      bool // client view: skip bot AI / world simulation
 }
 
@@ -138,13 +140,14 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
-	p := g.AddPlayer("YOU", 0)
+	p := g.AddPlayer("YOU", cfg.Team)
 	p.Color = [3]byte{80, 200, 120}
 	g.Player = p
 	g.Bots = cfg.Bots
 	if cfg.Mode == MODE_CTF {
+		// spread the bots over both teams, always against the player first
 		for i := 0; i < g.Bots; i++ {
-			g.AddBot(i % 2)
+			g.AddBot(g.balancedTeam(p.Team))
 		}
 	} else if cfg.Mode == MODE_DM {
 		for i := 0; i < g.Bots; i++ {
@@ -152,6 +155,35 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 		}
 	}
 	return g
+}
+
+// balancedTeam returns the team with fewer actors, preferring the team
+// opposite to `enemyOf` (so solo CTF always gives you opponents).
+func (g *Game) balancedTeam(enemyOf int) int {
+	red, blue := 0, 0
+	for _, a := range g.Actors {
+		if a.Team == 0 {
+			red++
+		} else if a.Team == 1 {
+			blue++
+		}
+	}
+	if enemyOf == 0 {
+		if blue <= red {
+			return 1
+		}
+		return 0
+	}
+	if enemyOf == 1 {
+		if red <= blue {
+			return 0
+		}
+		return 1
+	}
+	if red <= blue {
+		return 0
+	}
+	return 1
 }
 
 // NewGameWith builds a headless/server game with no local player.
@@ -163,7 +195,7 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	}
 	for i := 0; i < cfg.Bots; i++ {
 		if cfg.Mode == MODE_CTF {
-			g.AddBot(i % 2)
+			g.AddBot(g.balancedTeam(-1))
 		} else {
 			g.AddBot(-1)
 		}
@@ -472,24 +504,45 @@ func (g *Game) hitscan(shooter *Actor, dir Vec3, dmg int, w *WeaponDef) bool {
 	end := o.Add(dir.Mul(bestT))
 	if victim != nil {
 		if shooter == g.Player {
-			g.HitMark = 0.16
+			g.HitMark = 0.18
 		}
 		g.damage(victim, dmg, shooter)
 		if dmg >= 1000 {
 			g.beam(o, end, [3]byte{120, 255, 160}, 0.25)
+			g.impact(end, 18, [3]byte{140, 255, 180})
 		} else {
-			g.beam(o, end, [3]byte{255, 240, 160}, 0.06)
+			g.beam(o, end, [3]byte{255, 240, 160}, 0.08)
+			g.impact(end, 10, [3]byte{255, 170, 90})
 		}
-		g.sparks(end, 4)
+		g.puff(end, [3]byte{255, 90, 70})
 		return true
 	}
 	if hitW {
-		g.sparks(end, 3)
+		g.beam(o, end, [3]byte{255, 235, 170}, 0.05)
+		g.impact(end, 8, [3]byte{255, 230, 150})
 	}
 	if w != nil && dmg >= 1000 {
 		g.beam(o, end, [3]byte{120, 255, 160}, 0.25)
 	}
 	return false
+}
+
+// impact bursts a cone of sparks off a surface.
+func (g *Game) impact(p Vec3, n int, c [3]byte) {
+	for i := 0; i < n; i++ {
+		v := V3(g.Rng.Float64()*2-1, g.Rng.Float64()*2-1, g.Rng.Float64()*2-1).Norm().Mul(3 + g.Rng.Float64()*9)
+		g.Parts = append(g.Parts, &Particle{
+			Pos: p, Vel: v, Life: 0.28 + g.Rng.Float64()*0.2, Max: 0.48,
+			Color: c, Size: 0.10 + g.Rng.Float64()*0.06,
+		})
+	}
+}
+
+// puff adds a short-lived expanding flash sprite (used on hits and explosions).
+func (g *Game) puff(p Vec3, c [3]byte) {
+	g.Parts = append(g.Parts, &Particle{
+		Pos: p, Vel: Vec3{}, Life: 0.12, Max: 0.12, Color: c, Size: 0.55,
+	})
 }
 
 func (g *Game) beam(a, b Vec3, c [3]byte, life float64) {
@@ -512,10 +565,14 @@ func (g *Game) fireWeapon(a *Actor) {
 	}
 	w := &Weapons[a.Weapon]
 	a.Cool[a.Weapon] = w.CD
+	a.Recoil = 1
+	a.Muzzle = 0.075
 	switch a.Weapon {
 	case W_RAIL:
+		a.Muzzle = 0.14
 		g.emit("rail", a.Pos, a.ID)
 	case W_SHOTGUN:
+		a.Muzzle = 0.11
 		g.emit("shotgun", a.Pos, a.ID)
 	case W_MGUN:
 		g.emit("mgun", a.Pos, a.ID)
@@ -660,10 +717,36 @@ const (
 	GREN_DAMAGE = 130.0
 )
 
+// ExplodeGrenade is the exported entry point used by tests/tools.
+func (g *Game) ExplodeGrenade(p Vec3, owner *Actor) { g.explodeGrenade(p, owner) }
+
 // explodeGrenade damages and pushes everything near p.
 func (g *Game) explodeGrenade(p Vec3, owner *Actor) {
 	g.emit("explode", p, 0)
-	g.sparks(p, 26)
+	g.Shake = 1.0
+	// big flash core + fireball
+	g.Parts = append(g.Parts,
+		&Particle{Pos: p, Vel: Vec3{}, Life: 0.22, Max: 0.22, Color: [3]byte{255, 250, 220}, Size: 3.2},
+		&Particle{Pos: p, Vel: Vec3{}, Life: 0.34, Max: 0.34, Color: [3]byte{255, 150, 60}, Size: 4.6},
+		&Particle{Pos: p, Vel: Vec3{}, Life: 0.5, Max: 0.5, Color: [3]byte{120, 60, 30}, Size: 6.0},
+	)
+	// shrapnel cone
+	for i := 0; i < 48; i++ {
+		v := V3(g.Rng.Float64()*2-1, g.Rng.Float64()*2-1, g.Rng.Float64()*2-1).Norm().Mul(6 + g.Rng.Float64()*16)
+		g.Parts = append(g.Parts, &Particle{
+			Pos: p, Vel: v, Life: 0.5 + g.Rng.Float64()*0.5, Max: 1.0,
+			Color: [3]byte{255, 190, 80}, Size: 0.16 + g.Rng.Float64()*0.12,
+		})
+	}
+	// expanding shock ring (flat, horizontal)
+	for i := 0; i < 20; i++ {
+		ang := float64(i) / 20 * 2 * math.Pi
+		dir := V3(math.Cos(ang), math.Sin(ang), 0.15)
+		g.Parts = append(g.Parts, &Particle{
+			Pos: p, Vel: dir.Mul(22), Life: 0.35, Max: 0.35,
+			Color: [3]byte{255, 120, 60}, Size: 0.5,
+		})
+	}
 	for _, a := range g.Actors {
 		if !a.Alive {
 			continue
@@ -737,6 +820,12 @@ func (g *Game) updateGrenades(dt float64) {
 // Human player movement is applied separately (StepPlayer) before calling this.
 func (g *Game) Update(dt float64) {
 	g.Time += dt
+	if g.Shake > 0 {
+		g.Shake -= dt * 3.5
+		if g.Shake < 0 {
+			g.Shake = 0
+		}
+	}
 	if g.MsgT > 0 {
 		g.MsgT -= dt
 	}
@@ -768,6 +857,15 @@ func (g *Game) Update(dt float64) {
 		}
 		if a.HurtFlash > 0 {
 			a.HurtFlash -= dt
+		}
+		if a.Recoil > 0 {
+			a.Recoil -= dt * 7
+			if a.Recoil < 0 {
+				a.Recoil = 0
+			}
+		}
+		if a.Muzzle > 0 {
+			a.Muzzle -= dt
 		}
 		if !a.Alive && !g.NoSim {
 			a.Respawn -= dt

@@ -99,6 +99,8 @@ type Actor struct {
 	Bob        float64
 	NetPrev    Vec3 // previous snapshot position (render interpolation)
 	NetTarget  Vec3 // latest snapshot position
+	Recoil     float64 // 0..1 viewmodel kick
+	Muzzle     float64 // seconds of muzzle flash left
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {
@@ -229,6 +231,9 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 func (a *Actor) addVelocity(d Vec3) {
 	a.Vel = a.Vel.Add(d)
 }
+
+// Facing returns the horizontal forward vector.
+func (a *Actor) Facing() Vec3 { return a.facing() }
 
 // facing returns horizontal forward vector.
 func (a *Actor) facing() Vec3 {

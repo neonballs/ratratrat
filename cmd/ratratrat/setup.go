@@ -17,6 +17,7 @@ var (
 	setupBots    = 7
 	setupDiff    = 1
 	setupFragLim = 15
+	setupTeam    = 0
 	lastSoloCfg  = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
 )
 
@@ -38,6 +39,9 @@ func openSetup(mode int) {
 	setupBots = cfg.Bots
 	setupDiff = cfg.Difficulty
 	setupFragLim = cfg.FragLim
+	if mode == rr.MODE_CTF {
+		setupTeam = 0
+	}
 }
 
 func defaultSoloCfg(mode int) rr.Config {
@@ -51,12 +55,17 @@ func defaultSoloCfg(mode int) rr.Config {
 }
 
 func setupConfig() rr.Config {
-	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim}
+	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1}
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
 	}
+	if setupMode == rr.MODE_CTF {
+		c.Team = setupTeam
+	}
 	return c
 }
+
+func setupHasTeam() bool { return setupMode == rr.MODE_CTF }
 
 // rows present for the current mode
 func setupHasBots() bool  { return setupMode != rr.MODE_WAVES }
@@ -70,10 +79,19 @@ func setupRowCount() int {
 	if setupHasFrag() {
 		n++
 	}
+	if setupHasTeam() {
+		n++
+	}
 	return n
 }
 
 func setupRowKind(i int) string {
+	if setupHasTeam() {
+		if i == 0 {
+			return "team"
+		}
+		i--
+	}
 	if setupHasBots() {
 		if i == 0 {
 			return "bots"
@@ -110,6 +128,13 @@ func updateSetupInput() {
 	for i := 0; i < setupRowCount(); i++ {
 		y := setRowY + i*setRowH
 		switch setupRowKind(i) {
+		case "team":
+			for t := 0; t < 2; t++ {
+				bx := setCtlX + t*(setBtnW+10)
+				if clicked && hit(mx, my, bx, y, setBtnW, setBtnH) {
+					setupTeam = t
+				}
+			}
 		case "bots":
 			if clicked && hit(mx, my, setCtlX, y, setBtnW, setBtnH) {
 				setupBots--
@@ -192,6 +217,30 @@ func drawSetup(screen *ebiten.Image) {
 	for i := 0; i < setupRowCount(); i++ {
 		y := setRowY + i*setRowH
 		switch setupRowKind(i) {
+		case "team":
+			drawText(screen, "YOUR TEAM", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			names := []string{"RED", "BLUE"}
+			cols := []color.RGBA{{255, 90, 90, 255}, {110, 150, 255, 255}}
+			for t := 0; t < 2; t++ {
+				bx := setCtlX + t*(setBtnW+10)
+				active := t == setupTeam
+				hover := hit(mx, my, bx, y, setBtnW, setBtnH)
+				bg := color.RGBA{20, 20, 32, 240}
+				bd := color.RGBA{70, 70, 96, 255}
+				tc := color.RGBA{170, 170, 190, 255}
+				if active {
+					bg = color.RGBA{44, 26, 30, 240}
+					bd = cols[t]
+					tc = color.RGBA{255, 245, 240, 255}
+				} else if hover {
+					bd = color.RGBA{130, 130, 170, 255}
+					tc = color.RGBA{220, 220, 235, 255}
+				}
+				fillRect(screen, bx, y, setBtnW, setBtnH, bg)
+				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
+				drawTextCentered(screen, names[t], bx+setBtnW/2, y+12, 1.5, tc)
+			}
+			drawText(screen, "BOTS ARE SPLIT BETWEEN TEAMS", 130, y+38, 1.1, color.RGBA{120, 120, 140, 255})
 		case "bots":
 			drawText(screen, "BOT COUNT", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
 			// [-] value [+]

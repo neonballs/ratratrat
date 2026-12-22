@@ -253,6 +253,10 @@ func (a *App) Update() error {
 			mouseInit = false
 			return nil
 		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyT) && g.Mode == MODE_CTF {
+			switchTeam()
+			return nil
+		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 			paused = false
 			startSoloWith(lastSoloCfg)
@@ -508,28 +512,42 @@ func (a *App) Draw(screen *ebiten.Image) {
 	}
 }
 
+type pauseItem struct {
+	key    string
+	label  string
+	accent color.RGBA
+	action string
+}
+
+func pauseItems() []pauseItem {
+	items := []pauseItem{
+		{"ESC", "RESUME", color.RGBA{120, 230, 150, 255}, "resume"},
+		{"5", "SETTINGS", color.RGBA{255, 180, 90, 255}, "settings"},
+	}
+	if gameInst != nil && gameInst.Mode == MODE_CTF && !netMode {
+		items = append(items, pauseItem{"T", "SWITCH TEAM", color.RGBA{140, 190, 255, 255}, "team"})
+	}
+	items = append(items,
+		pauseItem{"R", "RESTART", color.RGBA{170, 200, 255, 255}, "restart"},
+		pauseItem{"M", "QUIT TO MENU", color.RGBA{240, 120, 110, 255}, "quit"},
+	)
+	return items
+}
+
 // drawPause dims the frozen game and shows the pause menu.
 func drawPause(screen *ebiten.Image) {
 	initUI()
 	fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{6, 5, 12, 190})
-	drawTextCenteredShadow(screen, "PAUSED", SCRW/2, 210, 5, color.RGBA{250, 240, 230, 255})
-	fillRect(screen, SCRW/2-200, 300, 400, 3, color.RGBA{255, 120, 60, 255})
+	drawTextCenteredShadow(screen, "PAUSED", SCRW/2, 190, 5, color.RGBA{250, 240, 230, 255})
+	fillRect(screen, SCRW/2-200, 280, 400, 3, color.RGBA{255, 120, 60, 255})
 
-	px, py, pw, ph := SCRW/2-220, 340, 440, 230
+	items := pauseItems()
+	ph := 24 + len(items)*48 + 16
+	px, pw := SCRW/2-220, 440
+	py := 320
 	fillRect(screen, px, py, pw, ph, color.RGBA{14, 14, 24, 240})
 	strokeRect(screen, px, py, pw, ph, 2, color.RGBA{90, 90, 120, 255})
 
-	type item struct {
-		key   string
-		label string
-		accent color.RGBA
-	}
-	items := []item{
-		{"ESC", "RESUME", color.RGBA{120, 230, 150, 255}},
-		{"5", "SETTINGS", color.RGBA{255, 180, 90, 255}},
-		{"R", "RESTART", color.RGBA{170, 200, 255, 255}},
-		{"M", "QUIT TO MENU", color.RGBA{240, 120, 110, 255}},
-	}
 	mx, my := ebiten.CursorPosition()
 	hoverIdx := -1
 	for i := range items {
@@ -548,13 +566,29 @@ func drawPause(screen *ebiten.Image) {
 		}
 		fillRect(screen, px+20, iy, pw-40, 40, bg)
 		strokeRect(screen, px+20, iy, pw-40, 40, 2, bd)
-		// key badge
 		fillRect(screen, px+30, iy+6, 64, 28, color.RGBA{10, 10, 18, 240})
 		strokeRect(screen, px+30, iy+6, 64, 28, 1, it.accent)
 		drawTextCentered(screen, it.key, px+62, iy+12, 1.5, it.accent)
 		drawText(screen, it.label, px+112, iy+12, 1.8, color.RGBA{230, 230, 245, 255})
 	}
-	drawTextCentered(screen, "GAME PAUSED — OFFLINE ONLY", SCRW/2, 600, 1.3, color.RGBA{120, 120, 140, 255})
+	drawTextCentered(screen, "GAME PAUSED — OFFLINE ONLY", SCRW/2, 620, 1.3, color.RGBA{120, 120, 140, 255})
+}
+
+// switchTeam moves the local player to the other CTF team.
+func switchTeam() {
+	if gameInst == nil || netMode {
+		return
+	}
+	p := gameInst.Player
+	if p == nil {
+		return
+	}
+	newTeam := 1 - p.Team
+	gameInst.SetTeam(p.ID, newTeam)
+	if gameInst.Player != nil {
+		gameInst.Player.Collar = [3]byte{byte(settings.Collar[0]), byte(settings.Collar[1]), byte(settings.Collar[2])}
+	}
+	lastSoloCfg.Team = newTeam
 }
 
 // pauseClick handles mouse clicks on the pause menu items (called from Update).
@@ -566,22 +600,25 @@ func pauseClick() {
 		return
 	}
 	mx, my := ebiten.CursorPosition()
-	px, py, pw := SCRW/2-220, 340, 440
-	labels := []int{0, 1, 2, 3}
-	for i := range labels {
+	items := pauseItems()
+	px, pw := SCRW/2-220, 440
+	py := 320
+	for i, it := range items {
 		iy := py + 24 + i*48
 		if mx >= px+20 && mx < px+pw-20 && my >= iy && my < iy+40 {
-			switch i {
-			case 0: // resume
+			switch it.action {
+			case "resume":
 				paused = false
 				ebiten.SetCursorMode(ebiten.CursorModeCaptured)
 				mouseInit = false
-			case 1: // settings
+			case "settings":
 				openGameSettings()
-			case 2: // restart
+			case "team":
+				switchTeam()
+			case "restart":
 				paused = false
 				startSoloWith(lastSoloCfg)
-			case 3: // quit
+			case "quit":
 				paused = false
 				backToMenu()
 			}
@@ -599,6 +636,14 @@ func renderGame(g *Game) {
 	cam := &Camera{Pos: p.EyePos(), Yaw: p.Yaw, Pitch: p.Pitch}
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
+	}
+	if g.Shake > 0 {
+		// screen shake: jitter the camera a little
+		s := g.Shake * g.Shake * 0.35
+		t := g.Time * 46
+		cam.Pos.X += math.Sin(t*1.7) * s
+		cam.Pos.Y += math.Cos(t*2.3) * s
+		cam.Pos.Z += math.Sin(t*3.1) * s * 0.6
 	}
 	cam.Setup()
 	for i := range g.World.Boxes {
@@ -652,7 +697,9 @@ func renderGame(g *Game) {
 		drawSprite(cam, o.Pos, 0.5, [3]byte{120, 200, 255})
 	}
 	for _, pt := range g.Parts {
-		drawSprite(cam, pt.Pos, 0.16, pt.Color)
+		// grow slightly over the particle's life (fireball / shock ring feel)
+		age := 1 - pt.Life/pt.Max
+		drawSprite(cam, pt.Pos, pt.Size*(0.45+0.75*age), pt.Color)
 	}
 	for _, b := range g.Beams {
 		drawLine3D(cam, b.A, b.B, b.Color)

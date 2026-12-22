@@ -239,7 +239,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, bx+100, by+46, 184, 18, float64(p.Health)/100.0, hpCol)
 
 	// --- bottom-center: weapon ---
-	wx, wy := SCRW/2-150, SCRH-120
+	wx, wy := SCRW/2-150, 20
 	fillRect(screen, wx, wy, 300, 100, colPanel)
 	strokeRect(screen, wx, wy, 300, 100, 2, acc)
 	w := weapons[p.Weapon]
@@ -344,8 +344,11 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		}
 	}
 
-	// kill feed (top-center-ish right)
-	feedY := 200
+	// kill feed, below the scoreboard
+	feedY := 232
+	if g.Mode == MODE_DM {
+		feedY = 20 + 52 + len(g.Actors)*18 + 12
+	}
 	for _, f := range g.Feed {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)
 		drawTextCentered(screen, f.Text, SCRW-160, feedY, 1.2, color.RGBA{240, 240, 250, a})
@@ -369,6 +372,9 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawTextCenteredShadow(screen, g.Winner, SCRW/2, SCRH/2-60, 5, acc)
 		drawTextCentered(screen, "[R] RESTART      [M] MENU", SCRW/2, SCRH/2+30, 2, colText)
 	}
+
+	// first-person viewmodel, drawn last so it sits above the HUD panels
+	drawViewModel(g, screen)
 }
 
 // drawOverlays applies vignette + scanlines after the HUD.
