@@ -135,51 +135,74 @@ type poolJob struct {
 	fn          func(int, int)
 }
 
+type workerPool struct {
+	n    int
+	jobs chan poolJob
+}
+
 var (
-	poolOnce sync.Once
-	poolJobs chan poolJob
-	poolWG   sync.WaitGroup
-	poolN    int
+	poolMu sync.Mutex
+	pool   *workerPool
+	poolWG sync.WaitGroup
 )
 
-func startPool() {
-	poolOnce.Do(func() {
-		n := runtime.GOMAXPROCS(0)
-		if n < 1 {
-			n = 1
-		}
-		if n > 16 {
-			n = 16
-		}
-		poolN = n
-		poolJobs = make(chan poolJob, n*2)
-		for i := 0; i < n; i++ {
-			go func() {
-				for j := range poolJobs {
-					j.fn(j.band, j.bands)
-					poolWG.Done()
-				}
-			}()
-		}
-	})
+// poolSize is the number of rasterizer workers: the user's setting, or all
+// cores when the setting is 0 (auto). Clamped to 1..16.
+func poolSize() int {
+	n := settings.Threads
+	if n <= 0 {
+		n = runtime.GOMAXPROCS(0)
+	}
+	if n < 1 {
+		n = 1
+	}
+	if n > 16 {
+		n = 16
+	}
+	return n
+}
+
+// ensurePool returns the worker pool for the current thread setting,
+// rebuilding it when the setting changes.
+func ensurePool() *workerPool {
+	want := poolSize()
+	poolMu.Lock()
+	defer poolMu.Unlock()
+	if pool != nil && pool.n == want {
+		return pool
+	}
+	if pool != nil {
+		close(pool.jobs) // workers exit after finishing their current job
+	}
+	p := &workerPool{n: want, jobs: make(chan poolJob, want*4)}
+	for i := 0; i < want; i++ {
+		go func(jobs chan poolJob) {
+			for j := range jobs {
+				j.fn(j.band, j.bands)
+				poolWG.Done()
+			}
+		}(p.jobs)
+	}
+	pool = p
+	return p
 }
 
 // parallelFor runs fn(band, bands) across the worker pool and waits.
 // It hands out more chunks than there are workers so that uneven scenes
 // (lots of geometry on the horizon, empty sky bands) still balance out.
 func parallelFor(fn func(int, int)) {
-	startPool()
-	if poolN <= 1 {
+	p := ensurePool()
+	if p.n <= 1 {
 		fn(0, 1)
 		return
 	}
-	bands := poolN * 4
+	bands := p.n * 4
 	if bands > 96 {
 		bands = 96
 	}
 	poolWG.Add(bands)
 	for i := 0; i < bands; i++ {
-		poolJobs <- poolJob{band: i, bands: bands, fn: fn}
+		p.jobs <- poolJob{band: i, bands: bands, fn: fn}
 	}
 	poolWG.Wait()
 }

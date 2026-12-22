@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"runtime"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -150,6 +151,23 @@ func videoRows() []setRow {
 			get: func() float64 { return settings.Scanlines },
 			set: func(v float64) { settings.Scanlines = v },
 			disp: fmtF2,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "RENDER THREADS", lo: 0, hi: 16,
+			get:  func() float64 { return float64(settings.Threads) },
+			set:  func(v float64) { settings.Threads = int(v + 0.5) },
+			disp: func(v float64) string {
+				n := int(v + 0.5)
+				if n == 0 {
+					// show the effective worker count (clamped to 1..16)
+					w := runtime.GOMAXPROCS(0)
+					if w > 16 {
+						w = 16
+					}
+					return fmt.Sprintf("AUTO (%d)", w)
+				}
+				return fmt.Sprintf("%d", n)
+			},
 		}},
 	}
 }

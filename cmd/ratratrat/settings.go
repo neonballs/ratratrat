@@ -15,6 +15,7 @@ type Settings struct {
 	Collar     [3]int  `json:"collar"`      // player collar RGB 0..255
 
 	Resolution string  `json:"resolution"` // "low" | "medium" | "high" | "native"
+	Threads    int     `json:"threads"`    // 0 = auto (all cores), else 1..16
 	Brightness float64 `json:"brightness"` // 0.5..1.5
 	Contrast   float64 `json:"contrast"`   // 0.5..1.5
 	Saturation float64 `json:"saturation"` // 0..2
@@ -31,6 +32,7 @@ func defaultSettings() Settings {
 		Sensitivity: 1.0,
 		Collar:      [3]int{255, 200, 60},
 		Resolution:  "medium",
+		Threads:     0,
 		Brightness:  1.0,
 		Contrast:    1.0,
 		Saturation:  1.0,

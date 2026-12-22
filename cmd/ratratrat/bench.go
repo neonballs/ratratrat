@@ -38,7 +38,7 @@ func benchRender(frames int) {
 		postProcess()
 	}
 	d := time.Since(start)
-	fmt.Printf("res=%dx%d procs=%d frames=%d total=%v per-frame=%.3fms\n",
-		SW, SH, runtime.GOMAXPROCS(0), frames, d.Round(time.Microsecond),
+	fmt.Printf("res=%dx%d procs=%d threads=%d frames=%d total=%v per-frame=%.3fms\n",
+		SW, SH, runtime.GOMAXPROCS(0), poolSize(), frames, d.Round(time.Microsecond),
 		float64(d.Microseconds())/float64(frames)/1000.0)
 }
