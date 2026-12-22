@@ -174,16 +174,69 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
 	}
+	// --- movement abilities: jump, dash, orb, grenade ---
 	b.AI.JumpTimer -= dt
 	jump := false
 	if b.AI.JumpTimer <= 0 {
-		b.AI.JumpTimer = 0.8 + g.Rng.Float64()*1.8
-		jump = g.Rng.Float64() < sk.JumpProb
+		// engaged bots hop around far more often than idle ones
+		if sees {
+			b.AI.JumpTimer = 0.35 + g.Rng.Float64()*0.8
+			jump = g.Rng.Float64() < sk.JumpProb+0.35
+		} else {
+			b.AI.JumpTimer = 0.8 + g.Rng.Float64()*1.4
+			jump = g.Rng.Float64() < sk.JumpProb*0.8
+		}
 	}
 	StepActor(b, g.World, wish, jump, dt)
-	if b.DashCD <= 0 && sees && dist > 12 && g.Rng.Float64() < sk.DashProb {
+
+	// dash: burst toward the target when engaged, or to close distance
+	if b.DashCD <= 0 && ((sees && dist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
+		(!sees && chasing && g.Rng.Float64() < sk.DashProb)) {
 		b.Vel = b.Vel.Add(fwd.Mul(17))
-		b.DashCD = 1.0
+		if b.Vel.Z < 1.0 {
+			b.Vel.Z = 1.0
+		}
+		b.DashCD = 0.9
+		b.OnGround = false
+	}
+
+	// jump orb: lobbed at the target at mid range (also knocks the bot around)
+	if sees && tgt != nil && b.OrbCD <= 0 && dist > 5 && dist < 26 && g.Rng.Float64() < sk.OrbProb {
+		// aim the orb at where the target is, slightly up so it arcs
+		aimAt := tgt.Pos.Add(V3(0, 0, 0.9)).Sub(b.eyePos())
+		al := aimAt.Len()
+		if al > 0.1 {
+			dir := aimAt.Mul(1 / al)
+			dir.Z += 0.22
+			dir = dir.Norm()
+			b.OrbCD = 0.55
+			g.emit("orb", b.Pos, b.ID)
+			g.Orbs = append(g.Orbs, &Orb{
+				Pos:   b.eyePos().Add(dir.Mul(0.6)),
+				Vel:   dir.Mul(42),
+				Life:  4.0,
+				Owner: b,
+			})
+		}
+	}
+
+	// frag grenade: occasional lob when the target is at range
+	if sees && tgt != nil && b.GrenadeCD <= 0 && dist > 9 && dist < 28 && g.Rng.Float64() < sk.GrenadeProb {
+		b.GrenadeCD = 4.5
+		aimAt := tgt.Pos.Add(V3(0, 0, 0.5)).Sub(b.eyePos())
+		al := aimAt.Len()
+		if al > 0.1 {
+			dir := aimAt.Mul(1 / al)
+			dir.Z += 0.55
+			dir = dir.Norm()
+			g.emit("throw", b.Pos, b.ID)
+			g.Grenades = append(g.Grenades, &Grenade{
+				Pos:   b.eyePos().Add(dir.Mul(0.5)),
+				Vel:   dir.Mul(17).Add(b.Vel.Mul(0.5)),
+				Fuse:  2.1,
+				Owner: b,
+			})
+		}
 	}
 
 	// shoot only when we actually see the target, have reacted, and are roughly aimed

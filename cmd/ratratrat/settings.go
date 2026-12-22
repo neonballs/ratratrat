@@ -22,6 +22,7 @@ type Settings struct {
 	Bloom      float64 `json:"bloom"`      // 0..1
 	Vignette   float64 `json:"vignette"`   // 0..1
 	Scanlines  float64 `json:"scanlines"`  // 0..1
+	FlashlightStrength float64 `json:"flashlight_strength"` // 0..1 torch brightness
 
 	Controls map[string]string `json:"controls"` // action -> key name
 }
@@ -39,6 +40,7 @@ func defaultSettings() Settings {
 		Bloom:       0.25,
 		Vignette:    0.6,
 		Scanlines:   0.5,
+		FlashlightStrength: 0.85,
 		Controls:    defaultControls(),
 	}
 }
@@ -52,11 +54,12 @@ func defaultControls() map[string]string {
 		"jump":    "Space",
 		"dash":    "Shift",
 		"grenade": "G",
+		"flashlight": "F",
 	}
 }
 
 // action order for the controls tab
-var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "grenade"}
+var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "grenade", "flashlight"}
 
 func controlLabel(a string) string {
 	switch a {
@@ -74,6 +77,8 @@ func controlLabel(a string) string {
 		return "DASH"
 	case "grenade":
 		return "FRAG GRENADE"
+	case "flashlight":
+		return "FLASHLIGHT"
 	}
 	return a
 }

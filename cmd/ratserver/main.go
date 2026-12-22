@@ -60,6 +60,7 @@ type inputMsg struct {
 	O     bool    `json:"o"`
 	G     bool    `json:"g"`
 	W     int     `json:"w"`
+	FL    bool    `json:"fl"`
 }
 
 func sanitizeName(n string) string {
@@ -85,6 +86,9 @@ func newServer(cfg Config, cfgPath string) *Server {
 		Bots:       cfg.Bots,
 		Difficulty: diffFromString(cfg.Difficulty),
 		FragLim:    cfg.FragLimit,
+		Flashlight: cfg.Flashlight,
+		Darkness:   cfg.Darkness,
+		Fog:        cfg.Fog,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
 		cfg:     cfg,
@@ -180,7 +184,7 @@ func (s *Server) handlePacket(p packet) {
 		c.lastSeen = time.Now()
 		c.input = rr.Input{
 			Yaw: m.Yaw, Pitch: m.Pitch, WishX: m.WX, WishY: m.WY,
-			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W,
+			Jump: m.J, Dash: m.D, Fire: m.F, Orb: m.O, Grenade: m.G, Weapon: m.W, Flashlight: m.FL,
 		}
 		c.hasInput = true
 	}
@@ -234,6 +238,9 @@ func (s *Server) rebuild() {
 		Bots:       s.cfg.Bots,
 		Difficulty: diffFromString(s.cfg.Difficulty),
 		FragLim:    s.cfg.FragLimit,
+		Flashlight: s.cfg.Flashlight,
+		Darkness:   s.cfg.Darkness,
+		Fog:        s.cfg.Fog,
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {
 		if c.joined {

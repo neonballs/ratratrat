@@ -359,6 +359,7 @@ func readInput(p *Actor) rr.Input {
 	in.Jump = keyHeld(&settings, "jump")
 	in.Dash = keyHeld(&settings, "dash")
 	in.Grenade = keyHeld(&settings, "grenade")
+	in.Flashlight = inpututil.IsKeyJustPressed(bindKey(&settings, "flashlight"))
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	in.Orb = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
@@ -653,6 +654,9 @@ func pauseClick() {
 // renderGame draws the world into the software framebuffer.
 func renderGame(g *Game) {
 	clearFrame()
+	// world modifiers
+	lightMul = 1 - 0.88*clamp(g.Darkness, 0, 1)
+	setFog(g.Fog)
 	p := g.Player
 	if p == nil || g.World == nil {
 		return
@@ -670,6 +674,8 @@ func renderGame(g *Game) {
 		cam.Pos.Z += math.Sin(t*3.1) * s * 0.6
 	}
 	cam.Setup()
+	lastFocal = cam.Focal
+	flashlightOn = p.Flashlight
 	for i := range g.World.Boxes {
 		drawBox(cam, g.World.Boxes[i])
 	}

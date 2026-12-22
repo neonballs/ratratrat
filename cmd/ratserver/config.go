@@ -19,6 +19,9 @@ type Config struct {
 	TickRate   int
 	SnapRate   int
 	Hostname   string
+	Flashlight bool
+	Darkness   float64
+	Fog        float64
 }
 
 func defaultConfig() Config {
@@ -31,6 +34,9 @@ func defaultConfig() Config {
 		TickRate:   60,
 		SnapRate:   20,
 		Hostname:   "ratratrat server",
+		Flashlight: false,
+		Darkness:   0,
+		Fog:        0,
 	}
 }
 
@@ -120,6 +126,16 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "flashlight":
+			cfg.Flashlight = v == "1" || v == "true" || v == "on"
+		case "darkness":
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				cfg.Darkness = f
+			}
+		case "fog":
+			if f, err := strconv.ParseFloat(v, 64); err == nil {
+				cfg.Fog = f
+			}
 		}
 	}
 	return cfg, nil
@@ -136,5 +152,12 @@ func (c Config) Save(path string) error {
 	fmt.Fprintf(&b, "tickrate = %d\n", c.TickRate)
 	fmt.Fprintf(&b, "snaprate = %d\n", c.SnapRate)
 	fmt.Fprintf(&b, "hostname = %s\n", c.Hostname)
+	fl := "off"
+	if c.Flashlight {
+		fl = "on"
+	}
+	fmt.Fprintf(&b, "flashlight = %s\n", fl)
+	fmt.Fprintf(&b, "darkness = %.2f\n", c.Darkness)
+	fmt.Fprintf(&b, "fog = %.2f\n", c.Fog)
 	return os.WriteFile(path, []byte(b.String()), 0644)
 }

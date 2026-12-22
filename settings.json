@@ -1,19 +1,19 @@
 {
-  "fov": 90,
+  "fov": 130,
   "sensitivity": 1,
   "collar": [
     255,
     200,
     60
   ],
-  "resolution": "medium",
-  "threads": 0,
-  "brightness": 1.0,
-  "contrast": 1.0,
-  "saturation": 1.0,
-  "bloom": 0.25,
-  "vignette": 0.6,
-  "scanlines": 0.5,
+  "resolution": "native",
+  "threads": 12,
+  "brightness": 1.5,
+  "contrast": 1.2729166666666667,
+  "saturation": 0.5083333333333333,
+  "bloom": 0.46458333333333335,
+  "vignette": 0.66875,
+  "scanlines": 0.17708333333333334,
   "controls": {
     "back": "S",
     "dash": "Shift",

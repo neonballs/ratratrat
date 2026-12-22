@@ -31,6 +31,9 @@ func (s *Server) handleConsole(line string) bool {
   team <id> <red|blue|auto>    move a player/bot to a team (ctf)
   kick <id>                    disconnect a player
   fraglimit <n>                set deathmatch frag limit
+  flashlight <on|off>          flashlight mode for everyone
+  darkness <0..1>              how dark the map lighting is
+  fog <0..1>                   fog density
   say <text>                   broadcast a message to players
   config                       show config
   savecfg                      write current config to disk
@@ -143,6 +146,57 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Println("no such player")
 
+	case "flashlight":
+		if len(args) < 1 {
+			fmt.Printf("flashlight mode is %v\n", s.cfg.Flashlight)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		on := v == "on" || v == "1" || v == "true"
+		s.cfg.Flashlight = on
+		s.rebuild()
+		fmt.Printf("flashlight mode %s — round restarted\n", map[bool]string{true: "on", false: "off"}[on])
+
+	case "darkness":
+		if len(args) < 1 {
+			fmt.Printf("darkness is %.2f\n", s.cfg.Darkness)
+			return false
+		}
+		f, err := strconv.ParseFloat(args[0], 64)
+		if err != nil {
+			fmt.Println("usage: darkness <0..1>")
+			return false
+		}
+		if f < 0 {
+			f = 0
+		}
+		if f > 1 {
+			f = 1
+		}
+		s.cfg.Darkness = f
+		s.game.Darkness = f
+		fmt.Printf("darkness set to %.2f\n", f)
+
+	case "fog":
+		if len(args) < 1 {
+			fmt.Printf("fog is %.2f\n", s.cfg.Fog)
+			return false
+		}
+		f, err := strconv.ParseFloat(args[0], 64)
+		if err != nil {
+			fmt.Println("usage: fog <0..1>")
+			return false
+		}
+		if f < 0 {
+			f = 0
+		}
+		if f > 1 {
+			f = 1
+		}
+		s.cfg.Fog = f
+		s.game.Fog = f
+		fmt.Printf("fog set to %.2f\n", f)
+
 	case "fraglimit":
 		if len(args) < 1 {
 			fmt.Printf("fraglimit is %d\n", s.game.FragLim)
@@ -169,6 +223,7 @@ func (s *Server) handleConsole(line string) bool {
 	case "config":
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog)
 
 	case "savecfg":
 		if err := s.cfg.Save(s.cfgPath); err != nil {

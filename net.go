@@ -8,6 +8,7 @@ type Input struct {
 	Fire, Orb    bool
 	Weapon       int
 	Grenade      bool
+	Flashlight   bool // toggle request
 }
 
 // ActorState is one actor inside a snapshot.
@@ -27,8 +28,9 @@ type ActorState struct {
 	HurtFlash float64
 	Name      string
 	Color     [3]byte
-	Collar    [3]byte
-	IsBot     bool
+	Collar     [3]byte
+	Flashlight bool
+	IsBot      bool
 }
 
 type OrbState struct {
@@ -65,6 +67,9 @@ type Snapshot struct {
 	Msg     string
 	MsgT    float64
 	Feed    []FeedMsg
+	Flashlight bool
+	Darkness   float64
+	Fog        float64
 }
 
 // MakeSnapshot captures the current world state.
@@ -82,6 +87,9 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		Msg:     g.Msg,
 		MsgT:    g.MsgT,
 		Feed:    g.Feed,
+		Flashlight: g.Flashlight,
+		Darkness:   g.Darkness,
+		Fog:        g.Fog,
 	}
 	for _, a := range g.Actors {
 		s.Actors = append(s.Actors, ActorState{
@@ -101,6 +109,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			Name:      a.Name,
 			Color:     a.Color,
 			Collar:    a.Collar,
+			Flashlight: a.Flashlight,
 			IsBot:     a.IsBot,
 		})
 	}
@@ -142,6 +151,9 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Msg = s.Msg
 	g.MsgT = s.MsgT
 	g.Feed = s.Feed
+	g.Flashlight = s.Flashlight
+	g.Darkness = s.Darkness
+	g.Fog = s.Fog
 
 	seen := map[int]bool{}
 	for _, as := range s.Actors {
@@ -157,6 +169,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Name = as.Name
 		a.Color = as.Color
 		a.Collar = as.Collar
+		a.Flashlight = as.Flashlight
 		a.IsBot = as.IsBot
 		a.Team = as.Team
 		a.Health = as.Health

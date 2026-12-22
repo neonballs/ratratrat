@@ -84,6 +84,18 @@ Every rat has a body colour (skin) and a collar band.
 - DEATHMATCH: skin is the bot's own colour.
 The collar is always the player's chosen collar colour, in every mode.
 
+## Modifiers
+
+Single-player setup (keys 1-3) has modifier rows: **flashlight mode**
+(on/off), **darkness** (0-100%) and **fog** (0-100%). The server has the
+same three as config keys and console commands:
+
+    flashlight on|off     darkness 0..1     fog 0..1
+
+The flashlight is a cone of light from the player's eye that follows the
+crosshair. In flashlight mode everyone starts with it lit; `F` toggles
+your own torch at any time (rebindable in Controls).
+
 ## Controls
 
 - WASD move, mouse look (click the window to capture, ESC releases)
@@ -92,6 +104,7 @@ The collar is always the player's chosen collar colour, in every mode.
 - LEFT CLICK fire weapon
 - RIGHT CLICK jump orb — lobs a ball that detonates on impact and
   launches you away from it (no damage, stronger when close)
+- F flashlight toggle (in flashlight mode / any time)
 - G frag grenade — bounces off walls/floors, explodes after ~2s,
   damage falls off with distance and the blast knocks actors away
 - 1 / 2 / 3 switch weapon

@@ -59,19 +59,21 @@ type Skill struct {
 	AimCone    float64 // radians of aim error tolerated before firing
 	AimError   float64 // radians of random aim scatter per shot (0 = perfect)
 	Reaction   float64 // seconds of delay before firing after spotting
-	DashProb   float64 // per-think chance to dash
-	JumpProb   float64 // per-jump-timer chance to jump
+	DashProb    float64 // per-frame chance to dash when engaged
+	JumpProb    float64 // per-jump-timer chance to jump
+	OrbProb     float64 // per-frame chance to fire a jump orb when engaged
+	GrenadeProb float64 // per-frame chance to lob a frag grenade when engaged
 	StrafeMin  float64
 	StrafeMax  float64
 }
 
 var Skills = [3]Skill{
 	// EASY
-	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, AimError: 0.22, Reaction: 0.70, DashProb: 0.004, JumpProb: 0.30, StrafeMin: 0.9, StrafeMax: 1.8},
+	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, AimError: 0.22, Reaction: 0.70, DashProb: 0.002, JumpProb: 0.30, OrbProb: 0.002, GrenadeProb: 0.0015, StrafeMin: 0.9, StrafeMax: 1.8},
 	// NORMAL
-	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, AimError: 0.12, Reaction: 0.30, DashProb: 0.015, JumpProb: 0.45, StrafeMin: 0.6, StrafeMax: 1.4},
+	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, AimError: 0.12, Reaction: 0.30, DashProb: 0.006, JumpProb: 0.45, OrbProb: 0.006, GrenadeProb: 0.004, StrafeMin: 0.6, StrafeMax: 1.4},
 	// HARD
-	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, AimError: 0.05, Reaction: 0.08, DashProb: 0.035, JumpProb: 0.60, StrafeMin: 0.4, StrafeMax: 1.0},
+	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, AimError: 0.05, Reaction: 0.08, DashProb: 0.015, JumpProb: 0.60, OrbProb: 0.014, GrenadeProb: 0.010, StrafeMin: 0.4, StrafeMax: 1.0},
 }
 
 type Actor struct {
@@ -102,6 +104,7 @@ type Actor struct {
 	NetTarget  Vec3 // latest snapshot position
 	Recoil     float64 // 0..1 viewmodel kick
 	Muzzle     float64 // seconds of muzzle flash left
+	Flashlight bool    // flashlight mode: own torch on/off
 }
 
 func (a *Actor) aabb() (Vec3, Vec3) {

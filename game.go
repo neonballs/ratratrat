@@ -71,7 +71,10 @@ type Config struct {
 	Bots       int
 	Difficulty int
 	FragLim    int
-	Team       int // -1 auto, 0 red, 1 blue (CTF only)
+	Team       int     // -1 auto, 0 red, 1 blue (CTF only)
+	Flashlight bool    // flashlight mode on/off (modifier)
+	Darkness   float64 // 0..1, darkens the baked lighting
+	Fog        float64 // 0..1, fog density
 }
 
 type Game struct {
@@ -101,6 +104,9 @@ type Game struct {
 	Difficulty int
 	NextID     int
 	Shake      float64
+	Flashlight bool
+	Darkness   float64
+	Fog        float64
 	NoSim      bool // client view: skip bot AI / world simulation
 }
 
@@ -139,6 +145,9 @@ func NewGame(mode int, rng *rand.Rand) *Game {
 func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g := newBaseGame(cfg.Mode, rng)
 	g.Difficulty = cfg.Difficulty
+	g.Flashlight = cfg.Flashlight
+	g.Darkness = cfg.Darkness
+	g.Fog = cfg.Fog
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -192,6 +201,9 @@ func (g *Game) balancedTeam(enemyOf int) int {
 func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g := newBaseGame(cfg.Mode, rng)
 	g.Difficulty = cfg.Difficulty
+	g.Flashlight = cfg.Flashlight
+	g.Darkness = cfg.Darkness
+	g.Fog = cfg.Fog
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
 	}
@@ -245,11 +257,12 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 		team = -1
 	}
 	a := &Actor{
-		ID:     id,
-		Name:   name,
-		Team:   team,
-		Color:  botColors[g.Rng.Intn(len(botColors))],
-		Collar: [3]byte{235, 235, 235},
+		ID:         id,
+		Name:       name,
+		Team:       team,
+		Color:      botColors[g.Rng.Intn(len(botColors))],
+		Collar:     [3]byte{235, 235, 235},
+		Flashlight: g.Flashlight,
 	}
 	g.Actors = append(g.Actors, a)
 	g.spawnAt(a, g.pickSpawn(a))
@@ -335,14 +348,15 @@ func (g *Game) addBot(team int) *Actor {
 		team = -1
 	}
 	b := &Actor{
-		ID:     g.NextID,
-		IsBot:  true,
-		Alive:  true,
-		Health: 100,
-		Name:   pick,
-		Color:  botColors[g.Rng.Intn(len(botColors))],
-		Collar: botColors[g.Rng.Intn(len(botColors))],
-		Team:   team,
+		ID:         g.NextID,
+		IsBot:      true,
+		Alive:      true,
+		Health:     100,
+		Name:       pick,
+		Color:      botColors[g.Rng.Intn(len(botColors))],
+		Collar:     botColors[g.Rng.Intn(len(botColors))],
+		Team:       team,
+		Flashlight: g.Flashlight,
 	}
 	g.NextID++
 	g.Actors = append(g.Actors, b)
@@ -755,6 +769,10 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 	}
 	if in.Grenade {
 		g.fireGrenade(a)
+	}
+	if in.Flashlight {
+		a.Flashlight = !a.Flashlight
+		g.emit("flashlight", a.Pos, a.ID)
 	}
 }
 

@@ -18,13 +18,16 @@ var (
 	setupDiff    = 1
 	setupFragLim = 15
 	setupTeam    = 0
+	setupFlash   = false
+	setupDark    = 0.0
+	setupFog     = 0.0
 	lastSoloCfg  = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
 )
 
 // geometry (shared between input and draw)
 const (
-	setRowY  = 250
-	setRowH  = 62
+	setRowY  = 196
+	setRowH  = 56
 	setCtlX  = 470
 	setBtnW  = 120
 	setBtnH  = 40
@@ -44,6 +47,9 @@ func openSetup(mode int) {
 	}
 }
 
+// setupModifiers carries the flashlight / darkness / fog choices between runs.
+func setupModifiers() (bool, float64, float64) { return setupFlash, setupDark, setupFog }
+
 func defaultSoloCfg(mode int) rr.Config {
 	switch mode {
 	case rr.MODE_WAVES:
@@ -55,7 +61,8 @@ func defaultSoloCfg(mode int) rr.Config {
 }
 
 func setupConfig() rr.Config {
-	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1}
+	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1,
+		Flashlight: setupFlash, Darkness: setupDark, Fog: setupFog}
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
 	}
@@ -72,7 +79,7 @@ func setupHasBots() bool  { return setupMode != rr.MODE_WAVES }
 func setupHasFrag() bool  { return setupMode == rr.MODE_DM }
 
 func setupRowCount() int {
-	n := 2 // difficulty + start
+	n := 5 // difficulty + flashlight + darkness + fog + start
 	if setupHasBots() {
 		n++
 	}
@@ -107,6 +114,14 @@ func setupRowKind(i int) string {
 			return "frag"
 		}
 		i--
+	}
+	switch i {
+	case 0:
+		return "flash"
+	case 1:
+		return "dark"
+	case 2:
+		return "fog"
 	}
 	return "start"
 }
@@ -167,6 +182,37 @@ func updateSetupInput() {
 					if setupFragLim > 50 {
 						setupFragLim = 50
 					}
+				} else {
+					dragSlider = -1
+				}
+			}
+		case "flash":
+			for v := 0; v < 2; v++ {
+				bx := setCtlX + v*(setBtnW+10)
+				if clicked && hit(mx, my, bx, y, setBtnW, setBtnH) {
+					setupFlash = v == 1
+				}
+			}
+		case "dark":
+			if clicked && hit(mx, my, setCtlX-12, y-6, sliderW+24, setBtnH+12) {
+				dragSlider = i
+			}
+			if dragSlider == i {
+				if leftDown {
+					f := clamp(float64(mx-setCtlX)/float64(sliderW), 0, 1)
+					setupDark = f
+				} else {
+					dragSlider = -1
+				}
+			}
+		case "fog":
+			if clicked && hit(mx, my, setCtlX-12, y-6, sliderW+24, setBtnH+12) {
+				dragSlider = i
+			}
+			if dragSlider == i {
+				if leftDown {
+					f := clamp(float64(mx-setCtlX)/float64(sliderW), 0, 1)
+					setupFog = f
 				} else {
 					dragSlider = -1
 				}
@@ -284,6 +330,56 @@ func drawSetup(screen *ebiten.Image) {
 			kx := setCtlX + int(float64(sliderW)*frac)
 			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
 			drawText(screen, itoa(setupFragLim), setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
+		case "flash":
+			drawText(screen, "FLASHLIGHT MODE", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			names := []string{"OFF", "ON"}
+			for v := 0; v < 2; v++ {
+				bx := setCtlX + v*(setBtnW+10)
+				active := (v == 1) == setupFlash
+				hover := hit(mx, my, bx, y, setBtnW, setBtnH)
+				bg := color.RGBA{20, 20, 32, 240}
+				bd := color.RGBA{70, 70, 96, 255}
+				tc := color.RGBA{170, 170, 190, 255}
+				if active {
+					bg = color.RGBA{44, 40, 22, 240}
+					bd = color.RGBA{255, 220, 120, 255}
+					tc = color.RGBA{255, 248, 220, 255}
+				} else if hover {
+					bd = color.RGBA{130, 130, 170, 255}
+					tc = color.RGBA{220, 220, 235, 255}
+				}
+				fillRect(screen, bx, y, setBtnW, setBtnH, bg)
+				strokeRect(screen, bx, y, setBtnW, setBtnH, 2, bd)
+				drawTextCentered(screen, names[v], bx+setBtnW/2, y+12, 1.5, tc)
+			}
+		case "dark":
+			drawText(screen, "DARKNESS", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			frac := clamp(setupDark, 0, 1)
+			ty := y + 12
+			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
+			fillRect(screen, setCtlX, ty, int(float64(sliderW)*frac), 14, color.RGBA{120, 140, 220, 255})
+			bd := color.RGBA{90, 90, 120, 255}
+			if dragSlider == i {
+				bd = acc
+			}
+			strokeRect(screen, setCtlX, ty, sliderW, 14, 1, bd)
+			kx := setCtlX + int(float64(sliderW)*frac)
+			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
+			drawText(screen, itoa(int(frac*100))+"%", setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
+		case "fog":
+			drawText(screen, "FOG", 130, y+10, 2, color.RGBA{220, 220, 235, 255})
+			frac := clamp(setupFog, 0, 1)
+			ty := y + 12
+			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
+			fillRect(screen, setCtlX, ty, int(float64(sliderW)*frac), 14, color.RGBA{140, 170, 190, 255})
+			bd := color.RGBA{90, 90, 120, 255}
+			if dragSlider == i {
+				bd = acc
+			}
+			strokeRect(screen, setCtlX, ty, sliderW, 14, 1, bd)
+			kx := setCtlX + int(float64(sliderW)*frac)
+			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
+			drawText(screen, itoa(int(frac*100))+"%", setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
 		case "start":
 			hover := hit(mx, my, setCtlX, y, 300, 52)
 			bg := color.RGBA{24, 60, 46, 240}

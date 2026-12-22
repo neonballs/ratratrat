@@ -36,6 +36,27 @@ var fogColor = [3]byte{20, 18, 30}
 var fogStart, fogEnd = 26.0, 90.0
 var fogLUT [1024]float64
 
+// lightMul scales the baked light level (1 = normal, lower = darker).
+var lightMul = 1.0
+
+// lastFocal is the focal length of the camera used for the last frame,
+// needed by the flashlight pass in postProcess.
+var lastFocal = 1.0
+
+// setFog maps a 0..1 fog slider to near/far fog distances.
+func setFog(f float64) {
+	f = clamp(f, 0, 1)
+	fogStart = lerp(70, 4, f)
+	fogEnd = lerp(170, 34, f)
+	// thicker fog is a little lighter so it reads as haze
+	fogColor = [3]byte{
+		byte(lerp(20, 74, f)),
+		byte(lerp(18, 80, f)),
+		byte(lerp(30, 98, f)),
+	}
+	initFog()
+}
+
 func initFog() {
 	for i := range fogLUT {
 		d := float64(i) / 1024.0 * (fogEnd + 4)
@@ -301,7 +322,7 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 						v := (w0*a.v*a.invz + w1*b.v*b.invz + w2*c.v*c.invz) / invz
 						// interpolate the baked vertex light, pick a shade level
 						l := (w0*a.l*a.invz + w1*b.l*b.invz + w2*c.l*c.invz) / invz
-						lvl := int(l*15 + 0.5)
+						lvl := int(l*lightMul*15 + 0.5)
 						if lvl < 0 {
 							lvl = 0
 						} else if lvl > 15 {
@@ -454,10 +475,61 @@ func postProcess() {
 			fb[o+2] = byte(b)
 		}
 	})
+	if flashlightOn {
+		applyFlashlight(settings.FlashlightStrength)
+	}
 	bloom := settings.Bloom
 	if bloom > 0.01 {
 		applyBloom(bloom)
 	}
+}
+
+// flashlightOn is set by the renderer when the local player's torch is lit.
+var flashlightOn bool
+
+// applyFlashlight brightens a cone in the centre of the view, using the
+// depth buffer so it only lights what the torch actually reaches.
+func applyFlashlight(strength float64) {
+	// screen-space cone: everything inside a radius around the crosshair
+	// gets extra light, falling off with angle and distance
+	cx := float64(SW) * 0.5
+	cy := float64(SH) * 0.5
+	inner := 0.13 // cos-ish radius (fraction of screen half-diagonal)
+	outer := 0.52
+	rangeMax := 30.0
+	parallelFor(func(band, bands int) {
+		y0 := band * SH / bands
+		y1 := (band + 1) * SH / bands
+		for y := y0; y < y1; y++ {
+			dy := (float64(y) - cy) / cy
+			for x := 0; x < SW; x++ {
+				idx := y*SW + x
+				d := zbuf[idx]
+				if d > 1e29 {
+					continue
+				}
+				dx := (float64(x) - cx) / cx
+				rad := math.Sqrt(dx*dx + dy*dy) // 0 at centre, 1 at edge
+				if rad > outer {
+					continue
+				}
+				cone := 1.0
+				if rad > inner {
+					cone = 1 - (rad-inner)/(outer-inner)
+					cone = cone * cone
+				}
+				fall := 1 - d/rangeMax
+				if fall <= 0 {
+					continue
+				}
+				k := strength * cone * fall
+				o := idx * 4
+				fb[o] = clampByte(float64(fb[o]) + 255*k*0.95)
+				fb[o+1] = clampByte(float64(fb[o+1]) + 250*k*0.95)
+				fb[o+2] = clampByte(float64(fb[o+2]) + 225*k*0.95)
+			}
+		}
+	})
 }
 
 // applyBloom does a cheap bright-pass + separable box blur + additive combine.
