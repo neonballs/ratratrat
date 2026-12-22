@@ -339,7 +339,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		pw := 220
 		ph := 52 + len(rows)*18
 		px := SCRW - pw - 20
-		sy := 20 - topOff
+		// slide fully out of the way when zoomed: offset = its own height + margin
+		sy := 20 - int(z*float64(ph+24))
 		fillRect(screen, px, sy, pw, ph, colPanel)
 		strokeRect(screen, px, sy, pw, ph, 2, acc)
 		drawText(screen, "SCORE", px+12, sy+8, 1.2, colDim)
@@ -357,7 +358,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	// kill feed, below the scoreboard
 	feedY := 232 - topOff
 	if g.Mode == MODE_DM {
-		feedY = 20 - topOff + 52 + len(g.Actors)*18 + 12
+		sh := 52 + len(g.Actors)*18
+		feedY = 20 - int(z*float64(sh+24)) + sh + 12
 	}
 	for _, f := range g.Feed {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)

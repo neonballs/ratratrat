@@ -42,6 +42,12 @@ var lightMul = 1.0
 // curFOV is the smoothed field of view currently rendered (zoom + move FOV).
 var curFOV = 90.0
 
+// litBuf holds the fully-lit colour of each pixel (3 bytes per pixel) when
+// the world is darkened, so the flashlight can restore real colour rather
+// than just adding grey brightness.
+var litBuf []byte
+var litActive bool
+
 // zoomAmount is 0..1: how far into the zoom the view currently is.
 var zoomAmount = 0.0
 
@@ -93,6 +99,13 @@ func fogAt(d float64) float64 {
 var clearRow []byte
 
 func clearFrame() {
+	// a lit buffer is only needed when the world is darkened by the modifier
+	litActive = lightMul < 0.999
+	if litActive {
+		if len(litBuf) != SW*SH*3 {
+			litBuf = make([]byte, SW*SH*3)
+		}
+	}
 	if len(clearRow) != SW*4 {
 		clearRow = make([]byte, SW*4)
 		for x := 0; x < SW; x++ {
@@ -350,12 +363,30 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 						ty := int(v*TS) & (TS - 1)
 						ti := (ty*TS + tx) * 3
 						r, g, bl := sh[ti], sh[ti+1], sh[ti+2]
+						// fully-lit colour (for the flashlight to restore)
+						var lr, lg, lb byte
+						if litActive {
+							// the torch is a real light: bright, fully saturated
+							ll := int((0.62+l*0.45)*15 + 0.5)
+							if ll < 11 {
+								ll = 11
+							} else if ll > 15 {
+								ll = 15
+							}
+							lsh := &shaded[ll]
+							lr, lg, lb = lsh[ti], lsh[ti+1], lsh[ti+2]
+						}
 						if depth > fogStart {
 							f := fogAt(depth)
 							if f > 0 {
 								r = byte(float64(r)*(1-f) + fogR*f)
 								g = byte(float64(g)*(1-f) + fogG*f)
 								bl = byte(float64(bl)*(1-f) + fogB*f)
+								if litActive {
+									lr = byte(float64(lr)*(1-f) + fogR*f)
+									lg = byte(float64(lg)*(1-f) + fogG*f)
+									lb = byte(float64(lb)*(1-f) + fogB*f)
+								}
 							}
 						}
 						zbuf[idx] = depth
@@ -364,6 +395,12 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 						fb[o+1] = g
 						fb[o+2] = bl
 						fb[o+3] = 255
+						if litActive {
+							lo := idx * 3
+							litBuf[lo+0] = lr
+							litBuf[lo+1] = lg
+							litBuf[lo+2] = lb
+						}
 					}
 				}
 			}
@@ -504,18 +541,16 @@ func postProcess() {
 // flashlightOn is set by the renderer when the local player's torch is lit.
 var flashlightOn bool
 
-// applyFlashlight brightens a cone in the centre of the view, using the
-// depth buffer so it only lights what the torch actually reaches.
+// applyFlashlight lights a soft cone in the centre of the view. When the
+// world is darkened it blends each pixel toward its fully-lit colour, so
+// the torch restores real colour rather than just adding grey brightness.
 func applyFlashlight(strength float64) {
-	// soft glow: a wide, gentle radial falloff around the crosshair that
-	// fades with distance. No hard cone edge — just a warm haze.
 	cx := float64(SW) * 0.5
 	cy := float64(SH) * 0.5
-	// normalise by half-diagonal so the glow is round on any aspect
 	invDiag := 1.0 / math.Sqrt(cx*cx+cy*cy)
-	rangeMax := 34.0
-	// peak brightness of the added light (kept low: this is a glow, not a lamp)
+	rangeMax := 26.0
 	peak := 0.38 * strength
+	restore := litActive && len(litBuf) == SW*SH*3
 	parallelFor(func(band, bands int) {
 		y0 := band * SH / bands
 		y1 := (band + 1) * SH / bands
@@ -528,8 +563,7 @@ func applyFlashlight(strength float64) {
 					continue
 				}
 				dx := (float64(x) - cx) * invDiag
-				rad2 := dx*dx + dy*dy // 0 at centre, 1 at the corners
-				// gaussian falloff: bright at the middle, smooth to nothing
+				rad2 := dx*dx + dy*dy
 				cone := math.Exp(-rad2 * 5.0)
 				if cone < 0.012 {
 					continue
@@ -538,12 +572,26 @@ func applyFlashlight(strength float64) {
 				if fall <= 0 {
 					continue
 				}
-				fall *= fall // soften with distance
-				k := peak * cone * fall
+				if restore {
+					// full colour up close, fading with distance
+					k := cone * fall * strength * 1.5
+					if k > 1 {
+						k = 1
+					}
+					o := idx * 4
+					lo := idx * 3
+					fb[o+0] = clampByte(float64(fb[o+0]) + (float64(litBuf[lo+0])-float64(fb[o+0]))*k)
+					fb[o+1] = clampByte(float64(fb[o+1]) + (float64(litBuf[lo+1])-float64(fb[o+1]))*k)
+					fb[o+2] = clampByte(float64(fb[o+2]) + (float64(litBuf[lo+2])-float64(fb[o+2]))*k)
+					continue
+				}
+				fall *= fall
+				k := cone * fall * strength
 				o := idx * 4
-				fb[o] = clampByte(float64(fb[o]) + 255*k)
-				fb[o+1] = clampByte(float64(fb[o+1]) + 246*k)
-				fb[o+2] = clampByte(float64(fb[o+2]) + 214*k)
+				kk := peak * k / strength
+				fb[o+0] = clampByte(float64(fb[o+0]) + 255*kk)
+				fb[o+1] = clampByte(float64(fb[o+1]) + 246*kk)
+				fb[o+2] = clampByte(float64(fb[o+2]) + 214*kk)
 			}
 		}
 	})

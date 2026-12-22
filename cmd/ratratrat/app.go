@@ -708,10 +708,11 @@ func pauseClick() {
 
 // renderGame draws the world into the software framebuffer.
 func renderGame(g *Game) {
-	clearFrame()
-	// world modifiers
+	// world modifiers must be set before clearFrame (it decides whether the
+	// lit buffer is needed for the flashlight)
 	lightMul = 1 - 0.88*clamp(g.Darkness, 0, 1)
 	setFog(g.Fog, g.Darkness)
+	clearFrame()
 	p := g.Player
 	if p == nil || g.World == nil {
 		return
