@@ -36,6 +36,7 @@ const (
 
 var (
 	weapons = rr.Weapons
+	SunDir  = rr.SunDir
 	V3      = rr.V3
 )
 

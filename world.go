@@ -19,6 +19,158 @@ type Box struct {
 	Min, Max Vec3
 	Tex      int
 	NoClip   bool // decorative (flags etc) — not solid
+
+	// Baked light grids, one per face: (LNX+1) x (LNY+1) samples of the
+	// light level (0..1), combining ambient, sun shadowing and hemisphere
+	// occlusion. Face order matches FaceCorners: -X, +X, -Y, +Y, -Z, +Z.
+	LNX [6]int
+	LNY [6]int
+	L   [6][]float64
+}
+
+// lightCell is the tessellation size (world units) for baked lighting.
+const lightCell = 4.0
+
+// SunDir is the direction the light comes from.
+var SunDir = Vec3{0.35, 0.45, 0.82}.Norm()
+
+var faceNormals = [6]Vec3{
+	{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1},
+}
+
+// FaceCorners returns the 4 corners of face i in a fixed winding.
+func (b Box) FaceCorners(i int) [4]Vec3 {
+	x0, y0, z0 := b.Min.X, b.Min.Y, b.Min.Z
+	x1, y1, z1 := b.Max.X, b.Max.Y, b.Max.Z
+	switch i {
+	case 0:
+		return [4]Vec3{{x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}}
+	case 1:
+		return [4]Vec3{{x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}}
+	case 2:
+		return [4]Vec3{{x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}}
+	case 3:
+		return [4]Vec3{{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}
+	case 4:
+		return [4]Vec3{{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}}
+	default:
+		return [4]Vec3{{x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}}
+	}
+}
+
+// rayWorldExcept casts against all solid boxes except one index.
+func (w *World) rayWorldExcept(o, d Vec3, maxT float64, skip int) (float64, bool) {
+	best := maxT
+	hit := false
+	for i := range w.Boxes {
+		if i == skip || w.Boxes[i].NoClip {
+			continue
+		}
+		t, _, ok := rayBox(o, d, w.Boxes[i], best)
+		if ok && t < best {
+			best = t
+			hit = true
+		}
+	}
+	return best, hit
+}
+
+// hemisphere sample directions in tangent space (z = up = normal)
+var aoDirs = [][3]float64{
+	{0, 0, 1},
+	{0.72, 0, 0.69}, {-0.72, 0, 0.69}, {0, 0.72, 0.69}, {0, -0.72, 0.69},
+	{0.5, 0.5, 0.71}, {-0.5, 0.5, 0.71}, {0.5, -0.5, 0.71}, {-0.5, -0.5, 0.71},
+}
+
+const (
+	lightAmbient = 0.58 // light level with no sun at all
+	lightRange   = 0.42 // added by full sun
+	lightMin     = 0.34 // floor so nothing goes pitch black
+	aoRadius     = 2.4
+	aoStrength   = 0.50
+)
+
+// lightAt evaluates ambient + sun shadow + hemisphere occlusion at a point
+// on a surface with the given normal (skipping the box that owns the face).
+func (w *World) lightAt(p, n Vec3, skip int, diffuse float64) float64 {
+	var t1 Vec3
+	if math.Abs(n.Z) > 0.9 {
+		t1 = Vec3{1, 0, 0}
+	} else {
+		t1 = Vec3{0, 0, 1}.Cross(n).Norm()
+	}
+	t2 := n.Cross(t1).Norm()
+	occ := 0
+	for _, d := range aoDirs {
+		dir := t1.Mul(d[0]).Add(t2.Mul(d[1])).Add(n.Mul(d[2])).Norm()
+		if _, hit := w.rayWorldExcept(p, dir, aoRadius, skip); hit {
+			occ++
+		}
+	}
+	ao := 1 - aoStrength*float64(occ)/float64(len(aoDirs))
+	if ao < 0.62 {
+		ao = 0.62
+	}
+	shadow := 1.0
+	if diffuse > 0 {
+		if _, hit := w.rayWorldExcept(p, SunDir, 80, skip); hit {
+			shadow = 0.6
+		}
+	}
+	l := (lightAmbient + lightRange*diffuse*shadow) * ao
+	if l < lightMin {
+		l = lightMin
+	}
+	if l > 1 {
+		l = 1
+	}
+	return l
+}
+
+// BakeLights builds a light grid for every face of every box: ambient, sun
+// shadowing and hemisphere occlusion, sampled on a coarse grid so that big
+// surfaces (floors, walls) get gradients and contact shadows in corners.
+func (w *World) BakeLights() {
+	for bi := range w.Boxes {
+		b := &w.Boxes[bi]
+		for f := 0; f < 6; f++ {
+			n := faceNormals[f]
+			corners := b.FaceCorners(f)
+			p0 := corners[0]
+			e1 := corners[1].Sub(p0)
+			e2 := corners[3].Sub(p0)
+			nx := int(math.Ceil(e1.Len() / lightCell))
+			ny := int(math.Ceil(e2.Len() / lightCell))
+			if nx < 1 {
+				nx = 1
+			}
+			if ny < 1 {
+				ny = 1
+			}
+			if nx > 24 {
+				nx = 24
+			}
+			if ny > 24 {
+				ny = 24
+			}
+			b.LNX[f] = nx
+			b.LNY[f] = ny
+			grid := make([]float64, (nx+1)*(ny+1))
+			diffuse := n.Dot(SunDir)
+			if diffuse < 0 {
+				diffuse = 0
+			}
+			for j := 0; j <= ny; j++ {
+				v := float64(j) / float64(ny)
+				for i := 0; i <= nx; i++ {
+					u := float64(i) / float64(nx)
+					p := p0.Add(e1.Mul(u)).Add(e2.Mul(v)).Add(n.Mul(0.04))
+					grid[j*(nx+1)+i] = w.lightAt(p, n, bi, diffuse)
+				}
+			}
+			b.L[f] = grid
+		}
+	}
 }
 
 type World struct {

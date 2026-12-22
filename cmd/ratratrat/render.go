@@ -113,6 +113,7 @@ type vtx struct {
 	sx, sy float64
 	invz   float64
 	u, v   float64
+	l      float64 // per-vertex light 0..1
 }
 
 // ---------- parallel rasterizer ----------
@@ -124,7 +125,6 @@ type vtx struct {
 type drawTri struct {
 	a, b, c                vtx
 	tex                    *Texture
-	level                  int
 	minx, maxx, miny, maxy int
 }
 
@@ -208,7 +208,7 @@ func parallelFor(fn func(int, int)) {
 }
 
 // emitTri queues a screen-space triangle for rasterization.
-func emitTri(a, b, c vtx, tex *Texture, level int) {
+func emitTri(a, b, c vtx, tex *Texture) {
 	area := (b.sx-a.sx)*(c.sy-a.sy) - (c.sx-a.sx)*(b.sy-a.sy)
 	if math.Abs(area) < 1e-7 {
 		return
@@ -233,7 +233,7 @@ func emitTri(a, b, c vtx, tex *Texture, level int) {
 		return
 	}
 	triQueue = append(triQueue, drawTri{
-		a: a, b: b, c: c, tex: tex, level: level,
+		a: a, b: b, c: c, tex: tex,
 		minx: minx, maxx: maxx, miny: miny, maxy: maxy,
 	})
 }
@@ -279,11 +279,11 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 		return
 	}
 	inv := 1.0 / area
-	sh := &t.tex.Shaded[t.level]
 	dw0dx := (b.sy - c.sy) * inv
 	dw1dx := (c.sy - a.sy) * inv
 	px0 := float64(t.minx) + 0.5
 	fogR, fogG, fogB := float64(fogColor[0]), float64(fogColor[1]), float64(fogColor[2])
+	shaded := &t.tex.Shaded
 	for y := ys; y <= ye; y++ {
 		py := float64(y) + 0.5
 		w0 := ((b.sx-px0)*(c.sy-py) - (c.sx-px0)*(b.sy-py)) * inv
@@ -299,9 +299,18 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 					if depth < zbuf[idx] {
 						u := (w0*a.u*a.invz + w1*b.u*b.invz + w2*c.u*c.invz) / invz
 						v := (w0*a.v*a.invz + w1*b.v*b.invz + w2*c.v*c.invz) / invz
-						tx := int(u*16) & 15
-						ty := int(v*16) & 15
-						ti := (ty*16 + tx) * 3
+						// interpolate the baked vertex light, pick a shade level
+						l := (w0*a.l*a.invz + w1*b.l*b.invz + w2*c.l*c.invz) / invz
+						lvl := int(l*15 + 0.5)
+						if lvl < 0 {
+							lvl = 0
+						} else if lvl > 15 {
+							lvl = 15
+						}
+						sh := &shaded[lvl]
+						tx := int(u*TS) & (TS - 1)
+						ty := int(v*TS) & (TS - 1)
+						ti := (ty*TS + tx) * 3
 						r, g, bl := sh[ti], sh[ti+1], sh[ti+2]
 						if depth > fogStart {
 							f := fogAt(depth)
@@ -328,14 +337,15 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 
 // drawQuad draws a textured world quad through the camera with near-plane
 // clipping. It emits triangles into triQueue; call rasterizeAll to flush.
-func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, level int) {
+func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, lights [4]float64) {
 	type cv struct {
 		c Vec3
 		u [2]float64
+		l float64
 	}
 	var poly [4]cv
 	for i := 0; i < 4; i++ {
-		poly[i] = cv{cam.ToCam(p[i]), uvs[i]}
+		poly[i] = cv{cam.ToCam(p[i]), uvs[i], lights[i]}
 	}
 	const near = 0.08
 	var out [8]cv
@@ -353,7 +363,7 @@ func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, level int
 			t := (near - cur.c.Z) / (nxt.c.Z - cur.c.Z)
 			nc := Vec3{lerp(cur.c.X, nxt.c.X, t), lerp(cur.c.Y, nxt.c.Y, t), near}
 			nu := [2]float64{lerp(cur.u[0], nxt.u[0], t), lerp(cur.u[1], nxt.u[1], t)}
-			out[nout] = cv{nc, nu}
+			out[nout] = cv{nc, nu, lerp(cur.l, nxt.l, t)}
 			nout++
 		}
 	}
@@ -372,10 +382,11 @@ func drawQuad(cam *Camera, p [4]Vec3, uvs [4][2]float64, tex *Texture, level int
 			invz: invz,
 			u:    q.u[0],
 			v:    q.u[1],
+			l:    q.l,
 		}
 	}
 	for i := 1; i+1 < nout; i++ {
-		emitTri(proj[0], proj[i], proj[i+1], tex, level)
+		emitTri(proj[0], proj[i], proj[i+1], tex)
 	}
 }
 

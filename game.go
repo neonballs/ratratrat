@@ -126,6 +126,7 @@ func newBaseGame(mode int, rng *rand.Rand) *Game {
 	default:
 		g.World = mapArena()
 	}
+	g.World.BakeLights()
 	return g
 }
 

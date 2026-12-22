@@ -35,6 +35,7 @@ func headlessShot(path string, mode int, frames int) {
 		b.Yaw = g.Player.Yaw + 2.4
 	}
 	renderGame(g)
+	postProcess()
 	img := image.NewRGBA(image.Rect(0, 0, SW, SH))
 	for y := 0; y < SH; y++ {
 		for x := 0; x < SW; x++ {

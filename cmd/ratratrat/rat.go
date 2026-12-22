@@ -42,7 +42,9 @@ func drawRotBox(cam *Camera, c Vec3, hf, hl, hu, yaw float64, col [3]byte) {
 		if f.n.Dot(cam.Pos.Sub(fc)) <= 0 {
 			continue
 		}
-		drawQuad(cam, f.p, uvs, tex, lightLevel(f.n))
+		// flat per-face light from the sun, slightly lifted so actors read
+		l := 0.42 + 0.58*math.Max(0, f.n.Dot(SunDir))
+		drawQuad(cam, f.p, uvs, tex, [4]float64{l, l, l, l})
 	}
 }
 

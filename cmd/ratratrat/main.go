@@ -40,28 +40,67 @@ func drawBox(cam *Camera, b Box) {
 	x0, y0, z0 := b.Min.X, b.Min.Y, b.Min.Z
 	x1, y1, z1 := b.Max.X, b.Max.Y, b.Max.Z
 
-	type face struct {
-		n  Vec3
-		p  [4]Vec3
-		uv [4][2]float64
+	// UVs per face, matching Box.FaceCorners winding
+	uvs := [6][4][2]float64{
+		{{y0 / 2, z0 / 2}, {y1 / 2, z0 / 2}, {y1 / 2, z1 / 2}, {y0 / 2, z1 / 2}},
+		{{y0 / 2, z0 / 2}, {y0 / 2, z1 / 2}, {y1 / 2, z1 / 2}, {y1 / 2, z0 / 2}},
+		{{x0 / 2, z0 / 2}, {x0 / 2, z1 / 2}, {x1 / 2, z1 / 2}, {x1 / 2, z0 / 2}},
+		{{x0 / 2, z0 / 2}, {x1 / 2, z0 / 2}, {x1 / 2, z1 / 2}, {x0 / 2, z1 / 2}},
+		{{x0 / 2, y0 / 2}, {x1 / 2, y0 / 2}, {x1 / 2, y1 / 2}, {x0 / 2, y1 / 2}},
+		{{x0 / 2, y0 / 2}, {x0 / 2, y1 / 2}, {x1 / 2, y1 / 2}, {x1 / 2, y0 / 2}},
 	}
-	faces := [6]face{
-		{V3(-1, 0, 0), [4]Vec3{{x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}}, [4][2]float64{{y0 / 2, z0 / 2}, {y1 / 2, z0 / 2}, {y1 / 2, z1 / 2}, {y0 / 2, z1 / 2}}},
-		{V3(1, 0, 0), [4]Vec3{{x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}}, [4][2]float64{{y0 / 2, z0 / 2}, {y0 / 2, z1 / 2}, {y1 / 2, z1 / 2}, {y1 / 2, z0 / 2}}},
-		{V3(0, -1, 0), [4]Vec3{{x0, y0, z0}, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}}, [4][2]float64{{x0 / 2, z0 / 2}, {x0 / 2, z1 / 2}, {x1 / 2, z1 / 2}, {x1 / 2, z0 / 2}}},
-		{V3(0, 1, 0), [4]Vec3{{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}}, [4][2]float64{{x0 / 2, z0 / 2}, {x1 / 2, z0 / 2}, {x1 / 2, z1 / 2}, {x0 / 2, z1 / 2}}},
-		{V3(0, 0, -1), [4]Vec3{{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}}, [4][2]float64{{x0 / 2, y0 / 2}, {x1 / 2, y0 / 2}, {x1 / 2, y1 / 2}, {x0 / 2, y1 / 2}}},
-		{V3(0, 0, 1), [4]Vec3{{x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}, {x1, y0, z1}}, [4][2]float64{{x0 / 2, y0 / 2}, {x0 / 2, y1 / 2}, {x1 / 2, y1 / 2}, {x1 / 2, y0 / 2}}},
-	}
-	for i := range faces {
-		f := &faces[i]
-		cx := (f.p[0].X + f.p[1].X + f.p[2].X + f.p[3].X) / 4
-		cy := (f.p[0].Y + f.p[1].Y + f.p[2].Y + f.p[3].Y) / 4
-		cz := (f.p[0].Z + f.p[1].Z + f.p[2].Z + f.p[3].Z) / 4
-		if f.n.Dot(cam.Pos.Sub(V3(cx, cy, cz))) <= 0 {
+	for i := 0; i < 6; i++ {
+		p := b.FaceCorners(i)
+		var n Vec3
+		switch i {
+		case 0:
+			n = V3(-1, 0, 0)
+		case 1:
+			n = V3(1, 0, 0)
+		case 2:
+			n = V3(0, -1, 0)
+		case 3:
+			n = V3(0, 1, 0)
+		case 4:
+			n = V3(0, 0, -1)
+		default:
+			n = V3(0, 0, 1)
+		}
+		cx := (p[0].X + p[1].X + p[2].X + p[3].X) / 4
+		cy := (p[0].Y + p[1].Y + p[2].Y + p[3].Y) / 4
+		cz := (p[0].Z + p[1].Z + p[2].Z + p[3].Z) / 4
+		if n.Dot(cam.Pos.Sub(V3(cx, cy, cz))) <= 0 {
 			continue
 		}
-		drawQuad(cam, f.p, f.uv, tex, lightLevel(f.n))
+		// draw the face as a grid of quads so the baked light can vary across it
+		nx, ny := b.LNX[i], b.LNY[i]
+		grid := b.L[i]
+		if nx < 1 || ny < 1 || len(grid) == 0 {
+			drawQuad(cam, p, uvs[i], tex, [4]float64{1, 1, 1, 1})
+			continue
+		}
+		e1 := p[1].Sub(p[0])
+		e2 := p[3].Sub(p[0])
+		uv := uvs[i]
+		du := [2]float64{uv[1][0] - uv[0][0], uv[1][1] - uv[0][1]}
+		dv := [2]float64{uv[3][0] - uv[0][0], uv[3][1] - uv[0][1]}
+		pt := func(iu, iv int) Vec3 {
+			return p[0].Add(e1.Mul(float64(iu) / float64(nx))).Add(e2.Mul(float64(iv) / float64(ny)))
+		}
+		uvAt := func(iu, iv int) [2]float64 {
+			fu := float64(iu) / float64(nx)
+			fv := float64(iv) / float64(ny)
+			return [2]float64{uv[0][0] + du[0]*fu + dv[0]*fv, uv[0][1] + du[1]*fu + dv[1]*fv}
+		}
+		lat := func(iu, iv int) float64 { return grid[iv*(nx+1)+iu] }
+		for j := 0; j < ny; j++ {
+			for k := 0; k < nx; k++ {
+				q := [4]Vec3{pt(k, j), pt(k+1, j), pt(k+1, j+1), pt(k, j+1)}
+				quv := [4][2]float64{uvAt(k, j), uvAt(k+1, j), uvAt(k+1, j+1), uvAt(k, j+1)}
+				ql := [4]float64{lat(k, j), lat(k+1, j), lat(k+1, j+1), lat(k, j+1)}
+				drawQuad(cam, q, quv, tex, ql)
+			}
+		}
 	}
 }
 
@@ -72,10 +111,10 @@ func solidTex(c [3]byte) *Texture {
 		return t
 	}
 	t := &Texture{}
-	for i := 0; i < 256; i++ {
+	for i := 0; i < TS*TS; i++ {
 		v := 1.0
-		if (i/16+i%16)%2 == 0 {
-			v = 0.86
+		if ((i/TS)+(i%TS))%2 == 0 {
+			v = 0.88
 		}
 		t.Base[i*3+0] = byte(float64(c[0]) * v)
 		t.Base[i*3+1] = byte(float64(c[1]) * v)

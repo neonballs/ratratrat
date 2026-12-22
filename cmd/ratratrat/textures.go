@@ -2,9 +2,12 @@ package main
 
 import "math/rand"
 
+// TS is the texture size in texels (power of two; the rasterizer masks with TS-1).
+const TS = 32
+
 type Texture struct {
-	Base   [256 * 3]byte
-	Shaded [16][256 * 3]byte
+	Base   [TS * TS * 3]byte
+	Shaded [16][TS * TS * 3]byte
 }
 
 // 32-colour retro palette (Quake-ish grime + a few accents).
@@ -34,16 +37,24 @@ func snapToPalette(r, g, b float64) (byte, byte, byte) {
 	return p[0], p[1], p[2]
 }
 
+// build fills the 16 pre-shaded, palette-quantized copies of the texture.
+// Low light levels are tinted slightly cool (blue) so shadows read as mood
+// rather than just dimmed colour.
 func (t *Texture) build() {
 	for l := 0; l < 16; l++ {
 		f := float64(l) / 15.0
 		if l == 0 {
 			f = 0.06
 		}
-		for i := 0; i < 256; i++ {
-			r := float64(t.Base[i*3+0]) * f
-			g := float64(t.Base[i*3+1]) * f
-			b := float64(t.Base[i*3+2]) * f
+		// cool tint fades out as the light level rises
+		cool := 1 - f
+		tr := 1 - 0.16*cool
+		tg := 1 - 0.05*cool
+		tb := 1 + 0.14*cool
+		for i := 0; i < TS*TS; i++ {
+			r := float64(t.Base[i*3+0]) * f * tr
+			g := float64(t.Base[i*3+1]) * f * tg
+			b := float64(t.Base[i*3+2]) * f * tb
 			qr, qg, qb := snapToPalette(r, g, b)
 			t.Shaded[l][i*3+0] = qr
 			t.Shaded[l][i*3+1] = qg
@@ -53,28 +64,68 @@ func (t *Texture) build() {
 }
 
 func setPx(t *Texture, x, y int, c [3]byte) {
-	i := ((y&15)*16 + (x & 15)) * 3
+	i := ((y&(TS-1))*TS + (x & (TS - 1))) * 3
 	t.Base[i] = c[0]
 	t.Base[i+1] = c[1]
 	t.Base[i+2] = c[2]
 }
 
-// ---- procedural texture generators ----
+func clampByte(v float64) byte {
+	if v < 0 {
+		return 0
+	}
+	if v > 255 {
+		return 255
+	}
+	return byte(v)
+}
+
+// mul scales a colour by a factor.
+func mul(c [3]byte, f float64) [3]byte {
+	return [3]byte{clampByte(float64(c[0]) * f), clampByte(float64(c[1]) * f), clampByte(float64(c[2]) * f)}
+}
+
+// ---- procedural texture generators (all TS x TS) ----
 
 func texBrick(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			row := y / 4
-			off := (row % 2) * 4
-			mortar := (y%4 == 0) || ((x+off)%8 == 0)
-			base := 150.0 + r.Float64()*50
-			if mortar {
-				base = 70 + r.Float64()*30
+	const bh = 8  // brick height
+	const bw = 16 // brick width
+	mortarC := [3]byte{74, 68, 70}
+	// per-brick colour cache
+	type tint struct{ f float64 }
+	rowTints := make([][]tint, TS/bh)
+	for ry := range rowTints {
+		n := (TS / bw) + 1
+		rowTints[ry] = make([]tint, n)
+		for i := range rowTints[ry] {
+			rowTints[ry][i] = tint{0.82 + r.Float64()*0.36}
+		}
+	}
+	for y := 0; y < TS; y++ {
+		ry := y / bh
+		off := (ry % 2) * (bw / 2)
+		for x := 0; x < TS; x++ {
+			lx := (x + off) % bw
+			ly := y % bh
+			if ly == 0 || lx == 0 {
+				// mortar with a little grain
+				g := 0.85 + r.Float64()*0.3
+				setPx(t, x, y, mul(mortarC, g))
+				continue
 			}
-			sh := 0.85 + r.Float64()*0.3
-			setPx(t, x, y, [3]byte{byte(clamp(base*sh, 0, 255)), byte(clamp(base*sh*0.62, 0, 255)), byte(clamp(base*sh*0.5, 0, 255))})
+			bi := ((x + off) / bw) % len(rowTints[ry])
+			f := rowTints[ry][bi].f
+			// subtle top highlight and bottom shadow inside the brick
+			if ly == 1 {
+				f *= 1.14
+			} else if ly == bh-1 {
+				f *= 0.84
+			}
+			f *= 0.94 + r.Float64()*0.12
+			base := [3]byte{158, 92, 66}
+			setPx(t, x, y, mul(base, f))
 		}
 	}
 	t.build()
@@ -84,19 +135,30 @@ func texBrick(seed int64) *Texture {
 func texStone(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 90 + r.Float64()*70
-			if r.Intn(14) == 0 {
-				v = 40 + r.Float64()*30
+	// two courses of large blocks with staggered seams
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			course := y / 16
+			off := course * 8
+			seam := (y%16 == 0) || ((x+off)%16 == 0)
+			if seam {
+				g := 0.7 + r.Float64()*0.25
+				setPx(t, x, y, mul([3]byte{88, 88, 96}, g))
+				continue
 			}
-			setPx(t, x, y, [3]byte{byte(v), byte(v * 0.96), byte(v * 0.92)})
+			v := 118 + r.Float64()*22
+			if (x+off)%16 == 1 || y%16 == 1 {
+				v *= 1.1 // top/left edge catches light
+			}
+			if (x+off)%16 == 15 || y%16 == 15 {
+				v *= 0.86
+			}
+			// faint mottling
+			if r.Intn(9) == 0 {
+				v *= 0.9
+			}
+			setPx(t, x, y, [3]byte{clampByte(v * 0.96), clampByte(v * 0.97), clampByte(v * 1.02)})
 		}
-	}
-	// crack line
-	for x := 0; x < 16; x++ {
-		y := 8 + (x%5)/2
-		setPx(t, x, y, [3]byte{30, 30, 34})
 	}
 	t.build()
 	return t
@@ -105,18 +167,31 @@ func texStone(seed int64) *Texture {
 func texMetal(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 70 + r.Float64()*24
-			// panel border
-			if x == 0 || x == 15 || y == 0 || y == 15 {
-				v = 130 + r.Float64()*20
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 76 + r.Float64()*10
+			// panel frame
+			if x == 0 || x == TS-1 || y == 0 || y == TS-1 {
+				v = 120 + r.Float64()*16
+			}
+			// bevel: light top/left, dark bottom/right
+			if y == 1 || x == 1 {
+				v *= 1.18
+			}
+			if y == TS-2 || x == TS-2 {
+				v *= 0.72
+			}
+			// horizontal rib across the middle
+			if y == 15 || y == 16 {
+				v = 104
 			}
 			// rivets
-			if (x == 3 || x == 12) && (y == 3 || y == 12) {
-				v = 190
+			if (x == 4 || x == TS-5) && (y == 4 || y == TS-5) {
+				v = 176
+			} else if (x == 5 || x == TS-4) && (y == 5 || y == TS-4) {
+				v = 132
 			}
-			setPx(t, x, y, [3]byte{byte(v * 0.82), byte(v * 0.9), byte(v)})
+			setPx(t, x, y, [3]byte{clampByte(v * 0.84), clampByte(v * 0.92), clampByte(v * 1.02)})
 		}
 	}
 	t.build()
@@ -126,21 +201,31 @@ func texMetal(seed int64) *Texture {
 func texTech(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 50 + r.Float64()*20
-			if y%6 == 0 {
-				v = 120
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 46 + r.Float64()*8
+			// panel border
+			if x == 0 || y == 0 || x == TS-1 || y == TS-1 {
+				v = 96
 			}
-			if x%8 == 0 && y > 4 {
-				v = 140
+			// vent slots on the left half
+			if x >= 4 && x <= 13 && y >= 6 && y <= 25 && y%3 != 0 {
+				v = 18
 			}
-			// green status lights
-			if y >= 12 && y <= 13 && (x == 4 || x == 5 || x == 11) {
-				setPx(t, x, y, [3]byte{90, 220, 120})
+			// indicator strip on the right
+			if x >= 18 && x <= 27 && y >= 8 && y <= 10 {
+				setPx(t, x, y, [3]byte{96, 226, 150})
 				continue
 			}
-			setPx(t, x, y, [3]byte{byte(v * 0.7), byte(v * 0.95), byte(v)})
+			if x >= 18 && x <= 27 && y >= 14 && y <= 16 {
+				setPx(t, x, y, [3]byte{86, 170, 226})
+				continue
+			}
+			if x >= 18 && x <= 27 && y >= 20 && y <= 22 {
+				setPx(t, x, y, [3]byte{70, 96, 120})
+				continue
+			}
+			setPx(t, x, y, [3]byte{clampByte(v * 0.66), clampByte(v * 0.92), clampByte(v * 1.08)})
 		}
 	}
 	t.build()
@@ -150,14 +235,24 @@ func texTech(seed int64) *Texture {
 func texConcrete(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 120 + r.Float64()*40
-			if r.Intn(20) == 0 {
-				v -= 50
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 126 + r.Float64()*14
+			if r.Intn(17) == 0 {
+				v -= 22
 			}
-			setPx(t, x, y, [3]byte{byte(v), byte(v), byte(v * 0.96)})
+			// formwork seam
+			if y == 0 || y == 16 {
+				v *= 0.82
+			}
+			setPx(t, x, y, [3]byte{clampByte(v), clampByte(v), clampByte(v * 0.97)})
 		}
+	}
+	// a hairline crack
+	for i := 0; i < 14; i++ {
+		x := 6 + i
+		y := 10 + (i*3)/5
+		setPx(t, x, y, [3]byte{64, 64, 68})
 	}
 	t.build()
 	return t
@@ -166,10 +261,14 @@ func texConcrete(seed int64) *Texture {
 func texDirt(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 80 + r.Float64()*50
-			setPx(t, x, y, [3]byte{byte(v * 0.95), byte(v * 0.72), byte(v * 0.48)})
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 96 + r.Float64()*22
+			if r.Intn(23) == 0 {
+				// pebble
+				v = 150 + r.Float64()*30
+			}
+			setPx(t, x, y, [3]byte{clampByte(v * 1.02), clampByte(v * 0.76), clampByte(v * 0.50)})
 		}
 	}
 	t.build()
@@ -179,10 +278,17 @@ func texDirt(seed int64) *Texture {
 func texGrass(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 70 + r.Float64()*60
-			setPx(t, x, y, [3]byte{byte(v * 0.5), byte(v), byte(v * 0.42)})
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 78 + r.Float64()*30
+			// blades: vertical streaks
+			if (x*7+y*3)%5 == 0 {
+				v *= 1.22
+			}
+			if (x*3+y*11)%7 == 0 {
+				v *= 0.82
+			}
+			setPx(t, x, y, [3]byte{clampByte(v * 0.48), clampByte(v), clampByte(v * 0.44)})
 		}
 	}
 	t.build()
@@ -191,13 +297,17 @@ func texGrass(seed int64) *Texture {
 
 func texHazard(seed int64) *Texture {
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			stripe := ((x + y) / 4) % 2 == 0
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			stripe := ((x + y) / 8) % 2 == 0
 			if stripe {
-				setPx(t, x, y, [3]byte{230, 190, 40})
+				setPx(t, x, y, [3]byte{228, 186, 44})
 			} else {
-				setPx(t, x, y, [3]byte{30, 30, 30})
+				setPx(t, x, y, [3]byte{34, 34, 38})
+			}
+			// worn edges
+			if y == 0 || y == TS-1 {
+				setPx(t, x, y, [3]byte{60, 56, 52})
 			}
 		}
 	}
@@ -208,13 +318,26 @@ func texHazard(seed int64) *Texture {
 func texFloor(seed int64) *Texture {
 	r := rand.New(rand.NewSource(seed))
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			v := 96 + r.Float64()*26
-			if x == 0 || y == 0 || x == 8 || y == 8 {
-				v = 60 + r.Float64()*16
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			// 2x2 tiles of 16x16 with grout
+			lx, ly := x%16, y%16
+			if lx == 0 || ly == 0 {
+				v := 52 + r.Float64()*10
+				setPx(t, x, y, [3]byte{clampByte(v), clampByte(v), clampByte(v * 1.08)})
+				continue
 			}
-			setPx(t, x, y, [3]byte{byte(v * 0.8), byte(v * 0.8), byte(v * 0.86)})
+			v := 88 + r.Float64()*12
+			if lx == 1 || ly == 1 {
+				v *= 1.12
+			}
+			if lx == 15 || ly == 15 {
+				v *= 0.84
+			}
+			if r.Intn(21) == 0 {
+				v *= 0.86 // wear
+			}
+			setPx(t, x, y, [3]byte{clampByte(v * 0.80), clampByte(v * 0.84), clampByte(v * 0.96)})
 		}
 	}
 	t.build()
@@ -223,21 +346,35 @@ func texFloor(seed int64) *Texture {
 
 func texFlag(seed int64) *Texture {
 	t := &Texture{}
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			setPx(t, x, y, [3]byte{220, 40, 40})
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			setPx(t, x, y, [3]byte{214, 46, 46})
 		}
 	}
-	// white cross
-	for i := 0; i < 16; i++ {
-		setPx(t, i, 8, [3]byte{240, 240, 240})
-		setPx(t, 8, i, [3]byte{240, 240, 240})
+	for i := 0; i < TS; i++ {
+		for k := -1; k <= 1; k++ {
+			setPx(t, i, 16+k, [3]byte{242, 242, 242})
+			setPx(t, 16+k, i, [3]byte{242, 242, 242})
+		}
 	}
 	t.build()
 	return t
 }
 
 var textures []*Texture
+
+const (
+	TEX_BRICK = iota
+	TEX_STONE
+	TEX_METAL
+	TEX_TECH
+	TEX_CONCRETE
+	TEX_DIRT
+	TEX_GRASS
+	TEX_HAZARD
+	TEX_FLOOR
+	TEX_FLAG
+)
 
 func buildTextures() {
 	textures = []*Texture{
