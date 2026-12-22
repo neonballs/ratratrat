@@ -35,6 +35,7 @@ type ActorState struct {
 	Flashlight bool
 	Class      int
 	MustPick   bool
+	Sliding    bool
 	MaxHealth  int
 	Loadout    []int
 	IsBot      bool
@@ -147,6 +148,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			Flashlight: a.Flashlight,
 			Class:     a.Class,
 			MustPick:  a.MustPick,
+			Sliding:   a.Sliding,
 			MaxHealth: a.MaxHealth,
 			Loadout:   a.Loadout,
 			IsBot:     a.IsBot,
@@ -227,6 +229,14 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Flashlight = as.Flashlight
 		a.Class = as.Class
 		a.MustPick = as.MustPick
+		a.Sliding = as.Sliding
+		if as.Sliding {
+			a.BodyH = SLIDE_HEIGHT
+			a.BodyR = SLIDE_RADIUS
+		} else if a.BodyH != PH {
+			a.BodyH = PH
+			a.BodyR = PR
+		}
 		a.MaxHealth = as.MaxHealth
 		a.Loadout = as.Loadout
 		a.IsBot = as.IsBot

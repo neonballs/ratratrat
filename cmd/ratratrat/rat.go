@@ -90,10 +90,10 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 	}
 	// main body
 	drawRotBox(cam, at(0, 0, 0.44), 0.52, 0.30, 0.28, y, body)
-	// belly
-	drawRotBox(cam, at(0.02, 0, 0.26), 0.42, 0.22, 0.10, y, light)
-	// rump
-	drawRotBox(cam, at(-0.46, 0, 0.46), 0.24, 0.27, 0.26, y, dark)
+	// belly (bottom sits just above the body's underside: no coplanar faces)
+	drawRotBox(cam, at(0.02, 0, 0.275), 0.42, 0.22, 0.095, y, light)
+	// rump (top sits just below the body's top: no coplanar faces)
+	drawRotBox(cam, at(-0.46, 0, 0.455), 0.24, 0.27, 0.25, y, dark)
 	// head
 	drawRotBox(cam, at(0.56, 0, 0.60), 0.24, 0.22, 0.22, y, body)
 	// snout
@@ -109,8 +109,8 @@ func drawRat(cam *Camera, a *Actor, flash bool, skin [3]byte, collar [3]byte) {
 	drawRotBoxTex(cam, at(0.24, 0, 0.58), 0.10, 0.40, 0.24, y, ctex)
 	drawRotBoxTex(cam, at(0.24, 0, 0.34), 0.09, 0.37, 0.06, y, ctex)
 	// eyes
-	drawRotBox(cam, at(0.70, 0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
-	drawRotBox(cam, at(0.70, -0.16, 0.66), 0.04, 0.04, 0.04, y, eye)
+	drawRotBox(cam, at(0.70, 0.235, 0.66), 0.04, 0.035, 0.045, y, eye)
+	drawRotBox(cam, at(0.70, -0.235, 0.66), 0.04, 0.035, 0.045, y, eye)
 	// tail (three tapering segments)
 	drawRotBox(cam, at(-0.84, 0, 0.52), 0.18, 0.06, 0.06, y, pink)
 	drawRotBox(cam, at(-1.12, 0.04, 0.58), 0.16, 0.05, 0.05, y, pink)

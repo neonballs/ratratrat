@@ -235,6 +235,7 @@ whoever is carrying their own flag, and fight while doing it.
 
 ## Multiplayer extras
 
+- Other players' sliding (the squashed pancake pose) is synced.
 - Name tags float above every other player's head (hidden behind walls,
   fade with distance; class mode appends the class name). They can be
   turned off client-side (FX tab, `nametags` in settings.json) or

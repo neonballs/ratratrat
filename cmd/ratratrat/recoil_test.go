@@ -22,9 +22,7 @@ func TestEveryWeaponHasRecoil(t *testing.T) {
 	p := g.Player
 	p.Weapon = W_MGUN
 	p.Pitch = 0
-	before := p.Cool[W_MGUN]
-	p.Cool[W_MGUN] = rr.Weapons[W_MGUN].CD
-	applyRecoil(p, before)
+	applyRecoil(p)
 	if p.Pitch <= 0 {
 		t.Errorf("MG shot did not kick: %v", p.Pitch)
 	}

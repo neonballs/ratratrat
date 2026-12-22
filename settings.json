@@ -61,7 +61,7 @@
       "flashlight": false,
       "darkness": 0,
       "fog": 0,
-      "classmode": true,
+      "classmode": false,
       "noregen": false
     }
   }

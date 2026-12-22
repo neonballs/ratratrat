@@ -1072,9 +1072,11 @@ func (g *Game) updateOrbs(dt float64) {
 }
 
 // StepPlayer applies one tick of human input to an actor.
-func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
+// StepPlayer applies one tick of input. It reports whether a weapon shot
+// actually happened this tick (used for view recoil).
+func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	if !a.Alive {
-		return
+		return false
 	}
 	a.Yaw = in.Yaw
 	a.Pitch = clamp(in.Pitch, -1.5, 1.5)
@@ -1112,8 +1114,10 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 		a.DashCD = 0.75
 		a.OnGround = false
 	}
-	if in.Fire {
+	fired := false
+	if in.Fire && a.Cool[a.Weapon] <= 0 {
 		g.fireWeapon(a)
+		fired = true
 	}
 	if in.Orb {
 		g.fireOrb(a)
@@ -1126,6 +1130,7 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) {
 		a.Flashlight = !a.Flashlight
 		g.emit("flashlight", a.Pos, a.ID)
 	}
+	return fired
 }
 
 // fireGrenade lobs a bouncing frag grenade.

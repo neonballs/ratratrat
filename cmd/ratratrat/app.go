@@ -495,19 +495,16 @@ var recoilKick = [NUMW]float64{
 }
 
 // applyRecoil kicks the player's view up (and a little sideways) after a shot.
-func applyRecoil(p *Actor, before float64) {
+func applyRecoil(p *Actor) {
 	if p == nil {
 		return
 	}
-	// a shot happened if the cooldown was reset (went from 0 to positive)
-	if p.Cool[p.Weapon] > before {
-		k := recoilKick[p.Weapon]
-		p.Pitch += k
-		if p.Pitch > 1.5 {
-			p.Pitch = 1.5
-		}
-		p.Yaw += (float64(time.Now().UnixNano()%1000)/1000.0 - 0.5) * k * 0.45
+	k := recoilKick[p.Weapon]
+	p.Pitch += k
+	if p.Pitch > 1.5 {
+		p.Pitch = 1.5
 	}
+	p.Yaw += (float64(time.Now().UnixNano()%1000)/1000.0 - 0.5) * k * 0.45
 }
 
 func updateOffline(g *Game, dt float64) {
@@ -516,9 +513,10 @@ func updateOffline(g *Game, dt float64) {
 	if p != nil {
 		wasGround := p.OnGround
 		dashWas := p.DashCD
-		coolBefore := p.Cool[p.Weapon]
-		g.StepPlayer(p, in, dt)
-		applyRecoil(p, coolBefore)
+		fired := g.StepPlayer(p, in, dt)
+		if fired {
+			applyRecoil(p)
+		}
 		updateFOV(p, in.Zoom, dt)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)
@@ -552,9 +550,10 @@ func updateNet(g *Game, dt float64) {
 	if p != nil && p.Alive {
 		wasGround := p.OnGround
 		dashWas := p.DashCD
-		coolBefore := p.Cool[p.Weapon]
-		g.StepPlayer(p, in, dt)
-		applyRecoil(p, coolBefore)
+		fired := g.StepPlayer(p, in, dt)
+		if fired {
+			applyRecoil(p)
+		}
 		updateFOV(p, in.Zoom, dt)
 		if in.Jump && wasGround {
 			playSFX("jump", 0.45)

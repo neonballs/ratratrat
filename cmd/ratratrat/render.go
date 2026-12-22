@@ -358,7 +358,9 @@ func rasterTriRows(t *drawTri, ys, ye int) {
 				if invz > 0 {
 					depth := 1 / invz
 					idx := row + x
-					if depth < zbuf[idx] {
+					// small bias: on a tie the later-drawn triangle wins, so
+					// coincident faces never flicker (z-fighting)
+					if depth < zbuf[idx]-1e-4 {
 						u := (w0*a.u*a.invz + w1*b.u*b.invz + w2*c.u*c.invz) / invz
 						v := (w0*a.v*a.invz + w1*b.v*b.invz + w2*c.v*c.invz) / invz
 						// interpolate the baked vertex light, pick a shade level
