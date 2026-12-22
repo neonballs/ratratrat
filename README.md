@@ -214,7 +214,11 @@ Bots pick a class on every spawn and fight at a distance suited to it.
 ## Modes
 
 - 1 DEATHMATCH (arena map)
-- 2 CAPTURE THE FLAG (ctf map)
+- 2 CAPTURE THE FLAG (ctf map) — red vs blue, 5 captures to win. Each team
+  spawns on its own side of the map (red -X, blue +X). The top-left panel
+  shows your team, the score, both flags' state (HOME / TAKEN / DROPPED /
+  YOU HAVE IT) and a hint; the HUD accent is your team colour. A capture
+  flashes a big "<TEAM> SCORES!" / "YOUR TEAM SCORES!" banner with a fanfare.
 - 3 WAVES (waves map) — wave n spawns 2+2n rats (max 14). Rats killed in a
   wave are removed for good; when the wave is cleared a 3s countdown starts
   the next one. Wave count = 2 + 2n, kills tracked separately.

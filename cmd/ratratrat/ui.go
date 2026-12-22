@@ -133,6 +133,8 @@ var (
 	colGood   = color.RGBA{110, 235, 130, 255}
 	colWarn   = color.RGBA{245, 90, 70, 255}
 	colCyan   = color.RGBA{110, 200, 255, 255}
+	colRed    = color.RGBA{255, 90, 90, 255}
+	colBlue   = color.RGBA{110, 150, 255, 255}
 )
 
 func modeAccent(m int) color.RGBA {
@@ -176,6 +178,14 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		return
 	}
 	acc := modeAccent(g.Mode)
+	// CTF: the HUD accent is your own team colour
+	if g.Mode == MODE_CTF && p != nil {
+		if p.Team == 1 {
+			acc = colBlue
+		} else {
+			acc = colRed
+		}
+	}
 
 	// panels slide out of the way while zoomed (smoothed by zoomAmount)
 	z := clamp(zoomAmount, 0, 1)
@@ -318,19 +328,62 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 
 	// --- top-left: mode panel ---
 	ty := 20 - topOff
-	fillRect(screen, 20, ty, 300, 84, colPanel)
-	strokeRect(screen, 20, ty, 300, 84, 2, acc)
+	panelH := 84
+	if g.Mode == MODE_CTF {
+		panelH = 150
+	}
+	fillRect(screen, 20, ty, 300, panelH, colPanel)
+	strokeRect(screen, 20, ty, 300, panelH, 2, acc)
 	drawText(screen, modeName(g.Mode), 34, ty+12, 1.5, acc)
 	switch g.Mode {
 	case MODE_DM:
 		drawTextShadow(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, ty+40, 2, colText)
 	case MODE_CTF:
-		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, ty+38, 2, color.RGBA{255, 100, 100, 255})
-		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, ty+38, 2, color.RGBA{110, 150, 255, 255})
+		// which team am I on
+		myCol := colRed
+		myName := "RED"
+		enemyName := "BLUE"
+		if p.Team == 1 {
+			myCol = colBlue
+			myName = "BLUE"
+			enemyName = "RED"
+		}
+		// team identity strip
+		fillRect(screen, 20, ty, 300, 4, myCol)
+		drawTextShadow(screen, "YOU ARE "+myName, 34, ty+26, 1.8, myCol)
+		// score, your team first
+		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, ty+54, 2, color.RGBA{255, 100, 100, 255})
+		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, ty+54, 2, color.RGBA{110, 150, 255, 255})
+		// flag status
+		flagLine := func(i int, label string, y int) {
+			f := g.Flags[i]
+			state := "HOME"
+			sc := colDim
+			if f != nil {
+				if f.Carrier != nil {
+					if f.Carrier == p {
+						state = "YOU HAVE IT"
+						sc = colGood
+					} else {
+						state = "TAKEN"
+						sc = colWarn
+					}
+				} else if !f.AtBase {
+					state = "DROPPED"
+					sc = colCyan
+				}
+			}
+			drawText(screen, label, 34, y, 1.2, colText)
+			drawText(screen, state, 150, y, 1.2, sc)
+		}
+		flagLine(0, "RED FLAG", ty+84)
+		flagLine(1, "BLUE FLAG", ty+102)
 		if p.Carrying == 2 {
-			drawText(screen, "CARRY BLUE FLAG HOME", 34, ty+66, 1, colGood)
+			drawText(screen, "RUN IT TO THE RED BASE", 34, ty+126, 1, colGood)
 		} else if p.Carrying == 1 {
-			drawText(screen, "CARRY RED FLAG HOME", 34, ty+66, 1, colGood)
+			drawText(screen, "RUN IT TO THE BLUE BASE", 34, ty+126, 1, colGood)
+		} else {
+			drawText(screen, "GRAB "+enemyName+" FLAG", 34, ty+126, 1, colDim)
 		}
 	case MODE_WAVES:
 		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, ty+40, 2, colText)
@@ -341,6 +394,23 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 			}
 		}
 		drawText(screen, "RATS ALIVE "+itoa(alive), 34, ty+66, 1, colDim)
+	}
+
+	// --- CTF score banner ---
+	if g.Mode == MODE_CTF && g.ScoreFlash > 0 {
+		a := byte(clamp(g.ScoreFlash/0.5, 0, 1) * 255)
+		tc := color.RGBA{255, 90, 90, a}
+		txt := "RED SCORES!"
+		if g.ScoreTeam == 1 {
+			tc = color.RGBA{110, 150, 255, a}
+			txt = "BLUE SCORES!"
+		}
+		if p.Team == g.ScoreTeam {
+			txt = "YOUR TEAM SCORES!"
+		}
+		// flash bar behind the text
+		fillRect(screen, 0, 158, SCRW, 80, color.RGBA{0, 0, 0, byte(clamp(g.ScoreFlash, 0, 1) * 140)})
+		drawTextCenteredShadow(screen, txt, SCRW/2, 170, 4, tc)
 	}
 
 	// --- top-right: scoreboard / kill feed ---
@@ -394,7 +464,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- center message ---
-	if g.MsgT > 0 {
+	if g.MsgT > 0 && !(g.Mode == MODE_CTF && g.ScoreFlash > 0) {
 		a := byte(clamp(g.MsgT/0.5, 0, 1) * 255)
 		drawTextCenteredShadow(screen, g.Msg, SCRW/2, 170, 3, color.RGBA{255, 255, 255, a})
 	}

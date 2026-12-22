@@ -181,6 +181,21 @@ func initSFX() {
 		return (s + n) * env(t, 0.2, 0.004)
 	})
 
+	// --- CTF score: bright two-tone fanfare ---
+	sfx["score"] = synth(0.7, func(t float64, i int) float64 {
+		f := 520.0
+		switch {
+		case t > 0.18 && t < 0.36:
+			f = 660
+		case t >= 0.36 && t < 0.54:
+			f = 784
+		case t >= 0.54:
+			f = 1040
+		}
+		s := math.Sin(2*math.Pi*f*t)*0.45 + math.Sin(2*math.Pi*f*2*t)*0.2
+		return s * env(t, 0.7, 0.01)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

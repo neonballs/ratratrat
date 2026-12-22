@@ -90,6 +90,8 @@ type Snapshot struct {
 	ClassMode  bool
 	NoNametags bool
 	NoRegen    bool
+	ScoreFlash float64
+	ScoreTeam  int
 	Fires      []FireState
 }
 
@@ -121,6 +123,8 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		ClassMode:  g.ClassMode,
 		NoNametags: !g.Nametags,
 		NoRegen:    g.NoRegen,
+		ScoreFlash: g.ScoreFlash,
+		ScoreTeam:  g.ScoreTeam,
 	}
 	for _, a := range g.Actors {
 		s.Actors = append(s.Actors, ActorState{
@@ -203,6 +207,8 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.ClassMode = s.ClassMode
 	g.Nametags = !s.NoNametags
 	g.NoRegen = s.NoRegen
+	g.ScoreFlash = s.ScoreFlash
+	g.ScoreTeam = s.ScoreTeam
 
 	seen := map[int]bool{}
 	for _, as := range s.Actors {

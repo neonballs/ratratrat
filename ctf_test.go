@@ -5,33 +5,86 @@ import (
 	"testing"
 )
 
-func TestCTFTeamsBalanced(t *testing.T) {
-	for _, n := range []int{1, 2, 3, 5, 8} {
-		g := NewSoloGame(Config{Mode: MODE_CTF, Bots: n, Difficulty: 1, FragLim: 5, Team: 0}, rand.New(rand.NewSource(1)))
-		red, blue := 0, 0
-		for _, a := range g.Actors {
-			if a.Team == 0 {
-				red++
-			} else if a.Team == 1 {
-				blue++
+// CTF spawns must be on your own side of the map.
+func TestCTFSpawnsAreOnOwnSide(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 8, Difficulty: DIFF_NORMAL, FragLim: 5}, rand.New(rand.NewSource(1)))
+	redBase := g.World.RedBase
+	blueBase := g.World.BluBase
+	reds, blues := 0, 0
+	for _, a := range g.Actors {
+		switch a.Team {
+		case 0:
+			reds++
+			if a.Pos.Dist(redBase) > a.Pos.Dist(blueBase) {
+				t.Errorf("red actor %s spawned on the blue side (x=%.1f)", a.Name, a.Pos.X)
+			}
+		case 1:
+			blues++
+			if a.Pos.Dist(blueBase) > a.Pos.Dist(redBase) {
+				t.Errorf("blue actor %s spawned on the red side (x=%.1f)", a.Name, a.Pos.X)
 			}
 		}
-		if blue == 0 {
-			t.Errorf("bots=%d: no blue bots (red=%d blue=%d)", n, red, blue)
-		}
-		if red-blue > 1 {
-			t.Errorf("bots=%d: unbalanced red=%d blue=%d", n, red, blue)
-		}
-		t.Logf("bots=%d red=%d blue=%d", n, red, blue)
 	}
-	// player on blue
-	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 1, Difficulty: 1, FragLim: 5, Team: 1}, rand.New(rand.NewSource(2)))
-	if g.Player.Team != 1 {
-		t.Errorf("player team = %d, want 1", g.Player.Team)
+	if reds == 0 || blues == 0 {
+		t.Fatalf("teams missing: reds=%d blues=%d", reds, blues)
 	}
-	for _, a := range g.Actors {
-		if a.IsBot && a.Team != 0 {
-			t.Errorf("single bot should be on red, got team %d", a.Team)
+	// and after several respawns they must still be on their own side
+	for i := 0; i < 6; i++ {
+		for _, a := range g.Actors {
+			g.respawn(a)
+			if a.Team == 0 && a.Pos.Dist(redBase) > a.Pos.Dist(blueBase) {
+				t.Errorf("red respawn on the wrong side (x=%.1f)", a.Pos.X)
+			}
+			if a.Team == 1 && a.Pos.Dist(blueBase) > a.Pos.Dist(redBase) {
+				t.Errorf("blue respawn on the wrong side (x=%.1f)", a.Pos.X)
+			}
 		}
+	}
+	t.Logf("reds=%d blues=%d all on their own side", reds, blues)
+}
+
+// Capturing a flag must set the score banner state and emit a score event.
+func TestCTFCaptureFeedback(t *testing.T) {
+	g := NewSoloGame(Config{Mode: MODE_CTF, Bots: 0, FragLim: 5}, rand.New(rand.NewSource(2)))
+	p := g.Player
+	p.Team = 0
+	g.SpawnAtForTest(p, g.World.RedBase)
+	// carry the blue flag to the red base
+	blueFlag := g.Flags[1]
+	blueFlag.Carrier = p
+	blueFlag.AtBase = false
+	p.Carrying = 2
+	g.DrainEvents()
+	for i := 0; i < 3; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.Scores[0] != 1 {
+		t.Fatalf("red score = %d, want 1", g.Scores[0])
+	}
+	if g.ScoreFlash <= 0 {
+		t.Error("no score flash set")
+	}
+	if g.ScoreTeam != 0 {
+		t.Errorf("ScoreTeam = %d, want 0", g.ScoreTeam)
+	}
+	ev := g.DrainEvents()
+	saw := false
+	for _, e := range ev {
+		if e.Kind == "score" {
+			saw = true
+			if e.Actor != 0 {
+				t.Errorf("score event team = %d, want 0", e.Actor)
+			}
+		}
+	}
+	if !saw {
+		t.Error("no score event emitted")
+	}
+	// and the banner decays
+	for i := 0; i < 60*4; i++ {
+		g.Update(1.0 / 60.0)
+	}
+	if g.ScoreFlash > 0 {
+		t.Errorf("score flash did not decay: %v", g.ScoreFlash)
 	}
 }

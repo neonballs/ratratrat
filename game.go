@@ -122,6 +122,8 @@ type Game struct {
 	Difficulty int
 	NextID     int
 	Shake      float64
+	ScoreFlash float64 // seconds left of the "team scored" banner
+	ScoreTeam  int     // team that last scored
 	Flashlight bool
 	Darkness   float64
 	Fog        float64
@@ -485,6 +487,50 @@ func (g *Game) SkinColor(a *Actor) [3]byte {
 }
 
 func (g *Game) pickSpawn(a *Actor) Vec3 {
+	// CTF: spawn on your own side of the map
+	if g.Mode == MODE_CTF && (a.Team == 0 || a.Team == 1) {
+		own := g.World.RedBase
+		if a.Team == 1 {
+			own = g.World.BluBase
+		}
+		best := own
+		bd := -1.0
+		found := false
+		for _, s := range g.World.Spawns {
+			// a spawn belongs to the team whose base it is nearer to
+			if s.Dist(own) > s.Dist(g.otherBase(a.Team)) {
+				continue
+			}
+			found = true
+			d := 1e9
+			for _, o := range g.Actors {
+				if o == a || !o.Alive || o.Team != a.Team {
+					continue // only avoid teammates crowding
+				}
+				dd := s.Dist(o.Pos)
+				if dd < d {
+					d = dd
+				}
+			}
+			// also prefer the spawn furthest from enemies
+			for _, o := range g.Actors {
+				if o == a || !o.Alive || o.Team == a.Team {
+					continue
+				}
+				dd := s.Dist(o.Pos)
+				if dd < d {
+					d = dd * 0.5
+				}
+			}
+			if d > bd {
+				bd = d
+				best = s
+			}
+		}
+		if found {
+			return best
+		}
+	}
 	best := g.World.Spawns[0]
 	bd := -1.0
 	for _, s := range g.World.Spawns {
@@ -504,6 +550,14 @@ func (g *Game) pickSpawn(a *Actor) Vec3 {
 		}
 	}
 	return best
+}
+
+// otherBase returns the enemy base for a CTF team.
+func (g *Game) otherBase(team int) Vec3 {
+	if team == 0 {
+		return g.World.BluBase
+	}
+	return g.World.RedBase
 }
 
 func (g *Game) spawnAt(a *Actor, p Vec3) {
@@ -1251,6 +1305,9 @@ func (g *Game) updateFires(dt float64) {
 // Human player movement is applied separately (StepPlayer) before calling this.
 func (g *Game) Update(dt float64) {
 	g.Time += dt
+	if g.ScoreFlash > 0 {
+		g.ScoreFlash -= dt
+	}
 	if g.Shake > 0 {
 		g.Shake -= dt * 3.5
 		if g.Shake < 0 {

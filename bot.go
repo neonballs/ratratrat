@@ -319,15 +319,22 @@ func (g *Game) updateFlags(dt float64) {
 			}
 			if f.Carrier.Pos.Dist(home) < 4 {
 				scorer := f.Carrier
+				scoringTeam := 0
 				if f.Team == 1 {
 					g.Scores[0]++
+					scoringTeam = 0
 				} else {
 					g.Scores[1]++
+					scoringTeam = 1
 				}
 				scorer.Carrying = 0
 				f.Carrier = nil
 				f.AtBase = true
 				f.Pos = g.flagHome(i)
+				// feedback: banner, message and a sound for everyone
+				g.ScoreFlash = 2.6
+				g.ScoreTeam = scoringTeam
+				g.emit("score", home, scoringTeam)
 				if g.Scores[0] >= 5 || g.Scores[1] >= 5 {
 					g.Over = true
 					if g.Scores[0] >= g.Scores[1] {

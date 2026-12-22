@@ -667,6 +667,8 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			}
 		case "pickup":
 			playSFX("pickup", vol*0.8)
+		case "score":
+			playSFX("score", 0.9)
 		case "throw":
 			playSFX("throw", vol*0.5)
 		case "explode":

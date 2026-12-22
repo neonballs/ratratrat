@@ -205,3 +205,8 @@ func (g *Game) Burst(p Vec3, col [3]byte, n int) {
 func (g *Game) DamageForTest(target *Actor, dmg int, by *Actor) {
 	g.damage(target, dmg, by)
 }
+
+// SpawnAtForTest places an actor at a position (used by tests).
+func (g *Game) SpawnAtForTest(a *Actor, p Vec3) {
+	g.spawnAt(a, p)
+}
