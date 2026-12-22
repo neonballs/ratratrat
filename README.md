@@ -215,7 +215,9 @@ Bots pick a class on every spawn and fight at a distance suited to it.
 
 - 1 DEATHMATCH (arena map)
 - 2 CAPTURE THE FLAG (ctf map)
-- 3 WAVES (waves map)
+- 3 WAVES (waves map) — wave n spawns 2+2n rats (max 14). Rats killed in a
+  wave are removed for good; when the wave is cleared a 3s countdown starts
+  the next one. Wave count = 2 + 2n, kills tracked separately.
 
 ## Multiplayer extras
 

@@ -1320,9 +1320,24 @@ func (g *Game) Update(dt float64) {
 		if !a.Alive && !g.NoSim && !a.HoldRespawn {
 			a.Respawn -= dt
 			if a.Respawn <= 0 {
-				g.respawn(a)
+				if g.Mode == MODE_WAVES && a.IsBot {
+					// wave rats are gone for good once killed
+					a.Dead = true
+				} else {
+					g.respawn(a)
+				}
 			}
 		}
+	}
+	// drop wave rats that finished dying
+	if g.Mode == MODE_WAVES {
+		keep := g.Actors[:0]
+		for _, a := range g.Actors {
+			if !a.Dead {
+				keep = append(keep, a)
+			}
+		}
+		g.Actors = keep
 	}
 	if !g.NoSim {
 		for _, a := range g.Actors {

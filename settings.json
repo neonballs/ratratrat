@@ -42,6 +42,17 @@
     "slide": "C"
   },
   "presets": {
+    "ctf": {
+      "bots": 0,
+      "difficulty": 0,
+      "fraglim": 15,
+      "team": 0,
+      "flashlight": false,
+      "darkness": 0,
+      "fog": 0,
+      "classmode": false,
+      "noregen": false
+    },
     "dm": {
       "bots": 1,
       "difficulty": 0,
@@ -50,7 +61,8 @@
       "flashlight": false,
       "darkness": 0,
       "fog": 0,
-      "classmode": false
+      "classmode": false,
+      "noregen": false
     }
   }
 }
