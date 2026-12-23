@@ -163,8 +163,11 @@ Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
 - **FLASH** — blinds anyone with line of sight to the burst (up to 3.2 s;
   walls block it). Blinded bots can only see targets right next to them;
   the player gets a white screen flash.
-- **SMOKE** — a 6.5-unit cloud for 9 s that blocks line of sight (bots
-  cannot see through it) and is drawn as soft billowing grey puffs.
+- **SMOKE** — a 6.5-unit cloud for 9 s that blocks line of sight. It is
+  one-way: standing in the smoke you can see out, but anyone outside cannot
+  see in. Drawn in chunky quantized bands (a flat core with a short rim) to
+  match the low-poly look, and it fades out when you are inside it.
+  Flash and smoke share a longer throw cooldown (2.6 s).
 
 Bots know about all of them: they back away from an armed C4, a grenade
 about to blow or a fire, they plant C4 and detonate it when a target is
@@ -259,6 +262,8 @@ GPU path leaves only the 6 ms lighting pass; at 1280x720 it drops from
   DOUBLE / TRIPLE / QUAD KILL / RAMPAGE for quick chains) appears, a ping
   plays, and offline the world freezes for 50 ms (hitstop).
 - **TDM** kills flash the team score banner like CTF captures.
+- **Suicide costs a frag** — killing yourself (your own grenade / rocket)
+  subtracts 1 from your frags and does not score for any team.
 
 ## Modifiers
 

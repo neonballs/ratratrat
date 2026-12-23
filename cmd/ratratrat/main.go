@@ -251,14 +251,23 @@ func drawSmoke(cam *Camera, p Vec3, size float64, col [3]byte, alpha float64) {
 			if zbuf[idx] < depth-0.05 {
 				continue // behind geometry
 			}
-			// smooth gaussian falloff, zero at the rim
-			g := math.Exp(-d2*3.5) - math.Exp(-3.5)
+			// chunky, pixel-art smoke: a flat core with a short rim, quantized
+			// into a few bands so it matches the low-poly look (no soft blur)
+			g := (1 - d2) * 3.2
+			if g > 1 {
+				g = 1
+			}
+			if g < 0 {
+				continue
+			}
+			// quantize to 4 steps
+			g = math.Floor(g*4+0.5) / 4
 			if g <= 0 {
 				continue
 			}
 			a := g * k
-			if a > 0.92 {
-				a = 0.92
+			if a > 0.96 {
+				a = 0.96
 			}
 			o := idx * 4
 			fb[o] = clampByte(float64(fb[o])*(1-a) + float64(col[0])*a)

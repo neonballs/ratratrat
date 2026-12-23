@@ -733,6 +733,11 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 			g.Feed = append(g.Feed, FeedMsg{Text: by.Name + "  >>  " + t.Name, Life: 4.0})
 			g.emit("kill", t.Pos, by.ID)
 		}
+		// suicide: lose a frag
+		if by == t {
+			t.Frags--
+			g.Feed = append(g.Feed, FeedMsg{Text: t.Name + "  >>  THEMSELVES", Life: 4.0})
+		}
 		g.emit("death", t.Pos, t.ID)
 		g.dropC4(t)
 		if t.Carrying != 0 {
@@ -1236,7 +1241,12 @@ func (g *Game) fireGrenade(a *Actor) {
 	if a.GrenadeCD > 0 {
 		return
 	}
-	a.GrenadeCD = 1.1
+	// flash and smoke are powerful utility: longer cooldown
+	if a.GrenadeType == GREN_FLASH || a.GrenadeType == GREN_SMOKE {
+		a.GrenadeCD = 2.6
+	} else {
+		a.GrenadeCD = 1.1
+	}
 	g.emit("throw", a.Pos, a.ID)
 	d := a.aimDir()
 	pos := a.eyePos().Add(d.Mul(0.5))

@@ -287,10 +287,17 @@ func (g *Game) smokeAt(p Vec3, radius float64) {
 	g.emit("smoke", p, 0)
 }
 
-// smokeBlocks reports whether the segment a->b passes through a smoke cloud.
+// smokeBlocks reports whether smoke stops a from seeing b.
+//
+// Smoke is one-way: if the viewer is inside a cloud they can see out of it
+// (slightly), but someone outside cannot see a target inside the smoke.
 func (g *Game) smokeBlocks(a, b Vec3) bool {
 	for _, s := range g.Smokes {
 		if s.Life <= 0 {
+			continue
+		}
+		// the viewer standing in the cloud: they can see out
+		if a.Dist(s.Pos) < s.Radius*0.8 {
 			continue
 		}
 		ab := b.Sub(a)
@@ -301,6 +308,16 @@ func (g *Game) smokeBlocks(a, b Vec3) bool {
 		t := clamp(s.Pos.Sub(a).Dot(ab)/l2, 0, 1)
 		cp := a.Add(ab.Mul(t))
 		if cp.Dist(s.Pos) < s.Radius*0.8 {
+			return true
+		}
+	}
+	return false
+}
+
+// InSmoke reports whether a point is inside any smoke cloud.
+func (g *Game) InSmoke(p Vec3) bool {
+	for _, s := range g.Smokes {
+		if s.Life > 0 && p.Dist(s.Pos) < s.Radius*0.8 {
 			return true
 		}
 	}
