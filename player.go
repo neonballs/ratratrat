@@ -72,6 +72,8 @@ type Actor struct {
 	OrbCD              float64
 	DashCD             float64
 	GrenadeCD          float64
+	RailStreak         int     // consecutive instagib hits (0..RAIL_MAX_STREAK)
+	RailFree           int     // instagib shots banked free by hits
 	GrenadeAmmo        int     // grenade charges left (0..GRENADE_MAX)
 	GrenadeRegen       float64 // seconds toward the next charge
 	Respawn            float64

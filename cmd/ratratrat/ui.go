@@ -298,6 +298,11 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		}
 	}
 	drawCrosshairShape(screen, cx, cy, gap, ln, th, style, chCol)
+	// instagib streak indicator: a ring of diamond pips around the crosshair
+	// (one per banked free shot, up to 4). Full ring = maxed streak.
+	if p.Weapon == W_RAIL {
+		drawRailStreak(screen, cx, cy, p.RailFree, p.RailStreak)
+	}
 	// flash counter: how many enemies your last flash blinded
 	if flashHits > 0 && flashHitsT > 0 {
 		a := byte(clamp(flashHitsT/0.6, 0, 1) * 255)
@@ -921,5 +926,62 @@ func drawCrosshairShape(screen *ebiten.Image, cx, cy, gap, ln, th int, style int
 			fillRect(screen, px-half, py-half, th, th, c)
 		}
 		fillRect(screen, cx-half, cy-half, th, th, c)
+	}
+}
+
+// drawRailStreak draws the instagib streak indicator: RAIL_MAX_STREAK diamond
+// pips arranged in an arc around the crosshair. Banked free shots are bright
+// (cyan), unearned pips are faint outlines. When the streak is maxed the
+// ring pulses gold.
+func drawRailStreak(screen *ebiten.Image, cx, cy, free, streak int) {
+	if free < 0 {
+		free = 0
+	}
+	if free > RAIL_MAX_STREAK {
+		free = RAIL_MAX_STREAK
+	}
+	if streak < 0 {
+		streak = 0
+	}
+	// arc radius and angular spread: pips sit above the crosshair
+	r := 30.0
+	start := -math.Pi/2 - 0.62
+	end := -math.Pi/2 + 0.62
+	maxed := streak >= RAIL_MAX_STREAK
+	pulse := 0.75 + 0.25*math.Sin(uiTime*10)
+	for i := 0; i < RAIL_MAX_STREAK; i++ {
+		var t float64
+		if RAIL_MAX_STREAK > 1 {
+			t = float64(i) / float64(RAIL_MAX_STREAK-1)
+		}
+		ang := start + (end-start)*t
+		px := cx + int(r*math.Cos(ang))
+		py := cy + int(r*math.Sin(ang))
+		on := i < free
+		col := color.RGBA{70, 80, 100, 150} // empty pip
+		sz := 2
+		if on {
+			if maxed {
+				a := byte(clamp(pulse, 0, 1) * 255)
+				col = color.RGBA{255, 220, 110, a}
+				sz = 3
+			} else {
+				col = color.RGBA{120, 230, 255, 240}
+				sz = 3
+			}
+		}
+		// diamond: sz rows
+		for dy := -sz; dy <= sz; dy++ {
+			w := sz - abs(dy)
+			fillRect(screen, px-w, py+dy, w*2+1, 1, col)
+		}
+	}
+	// small "xN" counter under the arc when there is a streak
+	if streak > 0 {
+		col := color.RGBA{120, 230, 255, 230}
+		if maxed {
+			col = color.RGBA{255, 220, 110, 255}
+		}
+		drawTextCenteredShadow(screen, "x"+itoa(free), cx, cy+34, 1.2, col)
 	}
 }

@@ -41,6 +41,8 @@ type ActorState struct {
 	Blind        float64
 	GrenadeAmmo  int
 	GrenadeRegen float64
+	RailStreak   int
+	RailFree     int
 	WallRun      bool
 	WallRoll     float64
 	MaxHealth    int
@@ -261,6 +263,8 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Blind = as.Blind
 		a.GrenadeAmmo = as.GrenadeAmmo
 		a.GrenadeRegen = as.GrenadeRegen
+		a.RailStreak = as.RailStreak
+		a.RailFree = as.RailFree
 		if as.ID != localID {
 			a.WallRun = as.WallRun
 			a.WallRoll = as.WallRoll

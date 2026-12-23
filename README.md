@@ -321,6 +321,15 @@ faint glow at your position.
 - 5 opens settings at any time (pauses offline play while open)
 - ESC in offline play opens the pause menu (resume / settings / restart / quit)
 
+## Instagib streak
+
+Consecutive instagib hits bank free shots: the 1st hit makes your next
+shot free, that hit banks 2 free shots, then 3, then 4 (the cap). Any miss
+resets everything. Free shots fire almost immediately (0.10 s) instead of
+the usual 2 s cooldown. With the instagib equipped, a ring of four diamond
+pips above the crosshair shows how many free shots you have banked (cyan =
+available, grey = empty, gold pulse = maxed) with a small "xN" counter.
+
 ## Weapons
 
 Standard loadout (no modifier): **1 KNIFE**, **2 INSTAGIB**, **3 SHOTGUN**,

@@ -123,6 +123,10 @@ const (
 	GREN_SMOKE_RADIUS   = 6.5
 	GREN_SMOKE_LIFE     = 9.0
 
+	// Instagib streak: consecutive hits bank free shots (1, 2, 3, then 4 max).
+	RAIL_MAX_STREAK = 4
+	RAIL_FREE_CD    = 0.10 // tiny delay between banked free shots
+
 	// Grenades are limited ammo: you carry up to GRENADE_MAX charges of your
 	// chosen type. One charge regenerates every GRENADE_REGEN seconds, and
 	// dying refills you to full.

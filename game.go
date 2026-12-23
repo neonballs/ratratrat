@@ -634,6 +634,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.GrenadeCD = 0
 	a.GrenadeAmmo = GRENADE_MAX
 	a.GrenadeRegen = 0
+	a.RailStreak = 0
+	a.RailFree = 0
 	a.Blind = 0
 	a.C4Weapon = a.Weapon
 	a.Respawn = 0
@@ -970,7 +972,8 @@ func (g *Game) scatterDir(dir Vec3, err float64) Vec3 {
 
 // fireShot fires one projectile/pellet spread for the actor's current
 // weapon. It does no cooldown bookkeeping (see fireWeapon / stepBurst).
-func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
+// fireShot fires one shot and reports whether it hit an actor.
+func (g *Game) fireShot(a *Actor, dir Vec3, err float64) bool {
 	w := &Weapons[a.Weapon]
 	a.Recoil = 1
 	a.Muzzle = 0.075
@@ -995,8 +998,7 @@ func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
 	}
 	switch w.Kind {
 	case WK_MELEE:
-		g.meleeSwing(a, dir, w.Damage)
-		return
+		return g.meleeSwing(a, dir, w.Damage)
 	case WK_ROCKET, WK_ARROW, WK_THROW, WK_STICKY, WK_MOLOTOV:
 		gr := &Grenade{
 			Pos:    a.eyePos().Add(dir.Mul(0.6)),
@@ -1018,12 +1020,12 @@ func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
 			gr.Fuse = 1.6
 		}
 		g.Grenades = append(g.Grenades, gr)
-		return
+		return false
 	}
 	if w.Pellets <= 1 {
-		g.hitscan(a, dir, w.Damage, w)
-		return
+		return g.hitscan(a, dir, w.Damage, w)
 	}
+	hitAny := false
 	for i := 0; i < w.Pellets; i++ {
 		d := dir
 		if w.Spread > 0 {
@@ -1037,8 +1039,11 @@ func (g *Game) fireShot(a *Actor, dir Vec3, err float64) {
 				).Norm()
 			}
 		}
-		g.hitscan(a, d, w.Damage, nil)
+		if g.hitscan(a, d, w.Damage, nil) {
+			hitAny = true
+		}
 	}
+	return hitAny
 }
 
 // fireWeapon starts a trigger pull: fires the first shot and schedules any
@@ -1048,12 +1053,42 @@ func (g *Game) fireWeapon(a *Actor) {
 		return
 	}
 	w := &Weapons[a.Weapon]
+	if a.Weapon == W_RAIL {
+		g.fireRail(a, a.aimDir(), 0, w)
+		return
+	}
 	g.fireShot(a, a.aimDir(), 0)
 	if w.Burst > 1 {
 		a.BurstLeft = w.Burst - 1
 		a.Cool[a.Weapon] = w.BurstDelay
 	} else {
 		a.BurstLeft = 0
+		a.Cool[a.Weapon] = w.CD
+	}
+}
+
+// fireRail fires the instagib and applies the streak rule: a hit banks free
+// shots (1, 2, 3, then 4 max); a miss clears everything. A free shot fires
+// with a tiny delay instead of the full 2 s cooldown.
+func (g *Game) fireRail(a *Actor, dir Vec3, err float64, w *WeaponDef) {
+	free := a.RailFree > 0
+	hit := g.fireShot(a, dir, err)
+	if free {
+		a.RailFree--
+	}
+	if hit {
+		a.RailStreak++
+		if a.RailStreak > RAIL_MAX_STREAK {
+			a.RailStreak = RAIL_MAX_STREAK
+		}
+		a.RailFree = a.RailStreak
+	} else {
+		a.RailStreak = 0
+		a.RailFree = 0
+	}
+	if free {
+		a.Cool[a.Weapon] = RAIL_FREE_CD
+	} else {
 		a.Cool[a.Weapon] = w.CD
 	}
 }
@@ -1068,6 +1103,10 @@ func (g *Game) fireWeaponScattered(a *Actor, err float64) {
 		return
 	}
 	w := &Weapons[a.Weapon]
+	if a.Weapon == W_RAIL {
+		g.fireRail(a, a.aimDir(), err, w)
+		return
+	}
 	g.fireShot(a, a.aimDir(), err)
 	if w.Burst > 1 {
 		a.BurstLeft = w.Burst - 1
