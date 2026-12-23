@@ -64,13 +64,40 @@ func TestRailStreakBanking(t *testing.T) {
 		t.Errorf("streak not capped: %d/%d", a.RailStreak, a.RailFree)
 	}
 
-	// a miss resets everything
-	b.Pos = V3(-40+6, -60+40, 0.1) // move the target away (still in front? aim is +X)
-	a.Yaw = math.Pi                // face the other way: guaranteed miss
+	// At max the streak is golden: a miss no longer resets it, it just uses
+	// up one banked shot. Only when the bank reaches 0 does the streak end.
+	b.Pos = V3(-40+6, -60+40, 0.1)
+	a.Yaw = math.Pi // face away: guaranteed miss
+	for i := 0; i < RAIL_MAX_STREAK; i++ {
+		waitRail(g, a)
+		g.fireWeapon(a)
+		if i < RAIL_MAX_STREAK-1 {
+			if a.RailStreak != RAIL_MAX_STREAK {
+				t.Fatalf("golden streak lost on miss %d: streak=%d free=%d", i+1, a.RailStreak, a.RailFree)
+			}
+			if a.RailFree != RAIL_MAX_STREAK-1-i {
+				t.Fatalf("bank after miss %d = %d, want %d", i+1, a.RailFree, RAIL_MAX_STREAK-1-i)
+			}
+		}
+	}
+	if a.RailStreak != 0 || a.RailFree != 0 {
+		t.Errorf("golden state did not end when the bank ran out: streak=%d free=%d", a.RailStreak, a.RailFree)
+	}
+
+	// after the golden state ends, a fresh combo starts again: 1 hit -> 1 free
+	a.Yaw = 0
+	b.Pos = V3(-40+6, -60, 0.1)
+	waitRail(g, a)
+	g.fireWeapon(a)
+	if a.RailStreak != 1 || a.RailFree != 1 {
+		t.Errorf("fresh combo after golden: streak=%d free=%d, want 1/1", a.RailStreak, a.RailFree)
+	}
+	// and below max a miss resets again
+	a.Yaw = math.Pi
 	waitRail(g, a)
 	g.fireWeapon(a)
 	if a.RailStreak != 0 || a.RailFree != 0 {
-		t.Errorf("miss did not reset the streak: streak=%d free=%d", a.RailStreak, a.RailFree)
+		t.Errorf("miss below max did not reset: streak=%d free=%d", a.RailStreak, a.RailFree)
 	}
 }
 

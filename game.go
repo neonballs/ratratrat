@@ -1076,7 +1076,18 @@ func (g *Game) fireRail(a *Actor, dir Vec3, err float64, w *WeaponDef) {
 	if free {
 		a.RailFree--
 	}
-	if hit {
+	if a.RailStreak >= RAIL_MAX_STREAK {
+		// Golden state: once the streak is maxed a miss no longer resets it.
+		// The banked shots are still consumed one per shot; a hit refreshes
+		// the bank back to full. When the bank hits 0 the golden state ends
+		// and a fresh combo must be built from scratch.
+		if hit {
+			a.RailFree = RAIL_MAX_STREAK
+		}
+		if a.RailFree <= 0 {
+			a.RailStreak = 0
+		}
+	} else if hit {
 		a.RailStreak++
 		if a.RailStreak > RAIL_MAX_STREAK {
 			a.RailStreak = RAIL_MAX_STREAK
