@@ -156,8 +156,11 @@ func gpuPostShader() *ebiten.Shader {
 
 // drawPostGPU draws the framebuffer to the screen through the post shader.
 func drawPostGPU(screen *ebiten.Image, sh *ebiten.Shader) {
+	// The shader rect must match the source image exactly (Ebiten panics
+	// otherwise). Draw it at framebuffer size and scale to the layout size.
 	op := &ebiten.DrawRectShaderOptions{}
 	op.Images[0] = screenImg
+	op.GeoM.Scale(float64(SCRW)/float64(SW), float64(SCRH)/float64(SH))
 	op.Uniforms = map[string]any{
 		"Brightness": settings.Brightness,
 		"Contrast":   settings.Contrast,
@@ -167,5 +170,5 @@ func drawPostGPU(screen *ebiten.Image, sh *ebiten.Shader) {
 		"Bloom":      settings.Bloom,
 		"Fisheye":    settings.Fisheye,
 	}
-	screen.DrawRectShader(SCRW, SCRH, sh, op)
+	screen.DrawRectShader(SW, SH, sh, op)
 }
