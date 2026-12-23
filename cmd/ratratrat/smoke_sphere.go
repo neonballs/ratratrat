@@ -8,15 +8,16 @@ import "math"
 //   - from outside: the sphere is nearly opaque (fades softly at the rim)
 //   - from inside: you see the inner membrane, darker and slightly see-through
 //
-// Each pixel casts a ray against the sphere, samples the smoke texture in
-// spherical coordinates and shades it with the sun; the z-buffer is respected.
+// Performance notes: when the player is inside the cloud every screen pixel
+// is covered, so the loop is split across the worker pool and the per-pixel
+// math is kept to one sqrt and no trig at all (the texture is mapped from the
+// surface normal directly, not from spherical angles).
 func drawSmokeSphere(cam *Camera, s *SmokeArea, time float64) {
 	if s.Life <= 0 || smokeTex == nil {
 		return
 	}
 	life := s.Life / s.Max
 	age := 1 - life
-	// quick billow-in, slow fade-out
 	inten := clamp(age/0.06, 0, 1) * clamp(life/0.3, 0, 1)
 	if inten <= 0.01 {
 		return
@@ -41,7 +42,6 @@ func drawSmokeSphere(cam *Camera, s *SmokeArea, time float64) {
 		invz := 1 / cc.Z
 		sx = float64(SW)/2 + cc.X*cam.Focal*invz
 		sy = float64(SH)/2 - cc.Y*cam.Focal*invz
-		// apparent radius of a sphere: focal * R / sqrt(d^2 - R^2)
 		dd := math.Sqrt(math.Max(dC*dC-R*R, 0.01))
 		rp = cam.Focal * R / dd
 		if rp > float64(SW)*2 {
@@ -66,95 +66,179 @@ func drawSmokeSphere(cam *Camera, s *SmokeArea, time float64) {
 		}
 	}
 
-	sh := &smokeTex.Shaded[12]
-	// shading light (sun) and ambient
-	sun := SunDir
+	shaded := &smokeTex.Shaded
 	fogR, fogG, fogB := float64(fogColor[0]), float64(fogColor[1]), float64(fogColor[2])
+	invR := 1 / R
+	invFocal := 1 / cam.Focal
+	halfW := float64(SW) / 2
+	halfH := float64(SH) / 2
 
-	// rim fade for the outside view: alpha drops to 0 at the silhouette
-	for y := y0; y <= y1; y++ {
-		ndcY := (float64(SH)/2 - (float64(y) + 0.5)) / cam.Focal
-		for x := x0; x <= x1; x++ {
-			ndcX := ((float64(x) + 0.5) - float64(SW)/2) / cam.Focal
-			dir := cam.Fwd.Add(cam.Right.Mul(ndcX)).Add(cam.Up.Mul(ndcY))
-			dir = dir.Norm()
-			// ray-sphere: |oc + t*dir|^2 = R^2
-			b := oc.Dot(dir)
-			c := oc.Dot(oc) - R*R
-			disc := b*b - c
-			if disc <= 0 {
-				continue
-			}
-			sq := math.Sqrt(disc)
-			var t float64
-			if inside {
-				t = -b + sq // exit point: the inner membrane
-			} else {
-				t = -b - sq // entry point: the outer membrane
-			}
-			if t <= 0.05 {
-				continue
-			}
-			hit := cam.Pos.Add(dir.Mul(t))
-			// depth of the hit point in camera space (matches zbuf)
-			cd := hit.Sub(cam.Pos)
-			depth := cd.Dot(cam.Fwd)
-			idx := y*SW + x
-			if depth >= zbuf[idx] || depth <= 0.05 {
-				continue
-			}
-			// surface normal (outward)
-			n := hit.Sub(C).Mul(1 / R)
-			// spherical UV for the smoke texture
-			u := math.Atan2(n.Y, n.X)/(2*math.Pi) + 0.5
-			v := math.Acos(clamp(n.Z, -1, 1)) / math.Pi
-			// slow drift so the smoke churns
-			u += time * 0.02
-			v += time * 0.015
-			tx := int(u*16) & 15
-			ty := int(v*16) & 15
-			ti := (ty*16 + tx) * 3
-			r, g, b2 := float64(sh[ti]), float64(sh[ti+1]), float64(sh[ti+2])
+	// texture drift so the smoke churns
+	du := time * 0.02
+	dv := time * 0.015
 
-			// shade: sun diffuse + ambient, darker on the inner face
-			var nd float64
-			if inside {
-				nd = math.Abs(n.Dot(sun)) // inner membrane lit from both sides
-				nd = 0.35 + 0.45*nd
-			} else {
-				nd = math.Max(n.Dot(sun), 0)
-				nd = 0.45 + 0.55*nd
-			}
-			// chunky quantization to keep the pixel-art look
-			nd = math.Floor(nd*4+0.5) / 4
-			r *= nd
-			g *= nd
-			b2 *= nd
+	// ray direction for pixel (x,y) is  d = Fwd + Right*ndcX + Up*ndcY  (not
+	// normalised). Because Fwd, Right and Up are orthonormal, d·Fwd == 1, so
+	// the quadratic parameter t is exactly the camera-space depth.
+	ocDot := oc.Dot(oc) - R*R
 
-			// alpha: opaque outside (soft rim), see-through from inside
-			var a float64
-			if inside {
-				a = 0.60 // inner membrane: dark, slightly see-through
-			} else {
-				// soft rim: fade out over the outer 25% of the projected disc
-				rr := math.Hypot(float64(x)-sx, float64(y)-sy) / rp
-				a = 0.96 * clamp((1-rr)/0.25, 0, 1)
-			}
-			a *= inten
-			// quantize alpha too
-			a = math.Floor(a*6+0.5) / 6
+	parallelFor(func(band, bands int) {
+		by0 := y0 + band*(y1-y0+1)/bands
+		by1 := y0 + (band+1)*(y1-y0+1)/bands
+		for y := by0; y < by1; y++ {
+			ndcY := (halfH - (float64(y) + 0.5)) * invFocal
+			// row base at ndcX = 0
+			dx0 := cam.Fwd.X + cam.Up.X*ndcY
+			dy0 := cam.Fwd.Y + cam.Up.Y*ndcY
+			dz0 := cam.Fwd.Z + cam.Up.Z*ndcY
+			// per-pixel step along x
+			stepX := cam.Right.X * invFocal
+			stepY := cam.Right.Y * invFocal
+			stepZ := cam.Right.Z * invFocal
+			ndcX0 := (float64(x0) + 0.5 - halfW) * invFocal
+			dx := dx0 + cam.Right.X*ndcX0
+			dy := dy0 + cam.Right.Y*ndcX0
+			dz := dz0 + cam.Right.Z*ndcX0
 
-			// fog
-			f := fogAt(depth)
-			if f > 0 {
-				r = r*(1-f) + fogR*f
-				g = g*(1-f) + fogG*f
-				b2 = b2*(1-f) + fogB*f
+			// a = d·d and b = ocÂ·d, computed incrementally: the camera basis
+			// is orthonormal so a = 1 + ndcX² + ndcY²
+			aRow := 1 + ndcY*ndcY
+			bRow := oc.X*cam.Fwd.X + oc.Y*cam.Fwd.Y + oc.Z*cam.Fwd.Z +
+				(oc.X*cam.Up.X+oc.Y*cam.Up.Y+oc.Z*cam.Up.Z)*ndcY
+			ocRight := oc.X*cam.Right.X + oc.Y*cam.Right.Y + oc.Z*cam.Right.Z
+			aX := (float64(x0) + 0.5 - halfW) * invFocal
+			aX2 := aX * aX
+			aStep := 2 * aX * invFocal
+			aStep2 := invFocal * invFocal
+			bX := ocRight * aX
+			bStep := ocRight * invFocal
+
+			for x := x0; x <= x1; x++ {
+				// --- ray / sphere ---
+				a := aRow + aX2
+				b := bRow + bX
+				disc := b*b - a*ocDot
+				if disc > 0 {
+					sq := math.Sqrt(disc)
+					var t float64
+					if inside {
+						t = (-b + sq) / a
+					} else {
+						t = (-b - sq) / a
+					}
+					// t is the camera-space depth (d·Fwd == 1)
+					if t > 0.05 && t < 1e29 {
+						idx := y*SW + x
+						if t < zbuf[idx] {
+							// normal at the hit point: n = (oc + t*d) / R
+							nx := (oc.X + t*dx) * invR
+							ny := (oc.Y + t*dy) * invR
+							nz := (oc.Z + t*dz) * invR
+
+							// shade level from the sun (no trig, 16 levels)
+							var nd float64
+							if inside {
+								nd = 0.35 + 0.45*math.Abs(nx*sunDir.X+ny*sunDir.Y+nz*sunDir.Z)
+							} else {
+								nd = nx*sunDir.X + ny*sunDir.Y + nz*sunDir.Z
+								if nd < 0 {
+									nd = 0
+								}
+								nd = 0.45 + 0.55*nd
+							}
+							// texture mapping from the normal: 3 repeats, mirrored
+							// (no wrap seam) so the smoke has fine grain
+							u := (nx*0.5 + ny*0.25 + 0.5 + du) * 3.0
+							v := (nz*0.5 + 0.5 + dv) * 3.0
+							// mirror-wrap into 0..1 without math.Floor
+							iu := int(u)
+							if u < 0 {
+								iu--
+							}
+							u -= float64(iu)
+							if u > 0.5 {
+								u = 1 - u
+							}
+							iv := int(v)
+							if v < 0 {
+								iv--
+							}
+							v -= float64(iv)
+							if v > 0.5 {
+								v = 1 - v
+							}
+							tx := int(u * float64(TS))
+							ty := int(v * float64(TS))
+							if tx >= TS {
+								tx = TS - 1
+							}
+							if ty >= TS {
+								ty = TS - 1
+							}
+							ti := (ty*TS + tx) * 3
+
+							var r, g, bl float64
+							if inside {
+								// smooth shading: the inner membrane has no
+								// banding, just a soft falloff
+								base := smokeTex.Base
+								r = float64(base[ti]) * nd
+								g = float64(base[ti+1]) * nd
+								bl = float64(base[ti+2]) * nd
+							} else {
+								lvl := int(nd*15 + 0.5)
+								if lvl < 1 {
+									lvl = 1
+								} else if lvl > 15 {
+									lvl = 15
+								}
+								sh := &shaded[lvl]
+								r = float64(sh[ti])
+								g = float64(sh[ti+1])
+								bl = float64(sh[ti+2])
+							}
+
+							// alpha: opaque outside with a soft rim, ~60% inside
+							var alpha float64
+							if inside {
+								alpha = 0.80 * inten
+							} else {
+								ex := float64(x) - sx
+								ey := float64(y) - sy
+								rr := math.Sqrt(ex*ex+ey*ey) / rp
+								alpha = 0.96 * clamp((1-rr)/0.25, 0, 1) * inten
+							}
+							if alpha <= 0.004 {
+								dx += stepX
+								dy += stepY
+								dz += stepZ
+								continue
+							}
+
+							// fog
+							if t > fogStart {
+								f := fogAt(t)
+								if f > 0 {
+									r = r*(1-f) + fogR*f
+									g = g*(1-f) + fogG*f
+									bl = bl*(1-f) + fogB*f
+								}
+							}
+							o := idx * 4
+							ia := 1 - alpha
+							fb[o] = clampByte(float64(fb[o])*ia + r*alpha)
+							fb[o+1] = clampByte(float64(fb[o+1])*ia + g*alpha)
+							fb[o+2] = clampByte(float64(fb[o+2])*ia + bl*alpha)
+						}
+					}
+				}
+				dx += stepX
+				dy += stepY
+				dz += stepZ
+				aX2 += aStep
+				aStep += aStep2
+				bX += bStep
 			}
-			o := idx * 4
-			fb[o] = clampByte(float64(fb[o])*(1-a) + r*a)
-			fb[o+1] = clampByte(float64(fb[o+1])*(1-a) + g*a)
-			fb[o+2] = clampByte(float64(fb[o+2])*(1-a) + b2*a)
 		}
-	}
+	})
 }

@@ -20,7 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 4,
+  "grenade_type": 5,
   "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
@@ -75,7 +75,7 @@
       "noregen": false
     },
     "dm": {
-      "bots": 2,
+      "bots": 5,
       "difficulty": 1,
       "fraglim": 15,
       "team": 0,
