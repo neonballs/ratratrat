@@ -1,6 +1,9 @@
 package main
 
-import "math/rand"
+import (
+	"math"
+	"math/rand"
+)
 
 // TS is the texture size in texels (power of two; the rasterizer masks with TS-1).
 const TS = 32
@@ -436,6 +439,35 @@ func texFlag(seed int64) *Texture {
 	return t
 }
 
+// texSmoke is a chunky dark-grey smoke texture for the smoke sphere membrane.
+func texSmoke(seed int64) *Texture {
+	r := rand.New(rand.NewSource(seed))
+	t := &Texture{}
+	// blotchy greys with a few darker wisps
+	for y := 0; y < TS; y++ {
+		for x := 0; x < TS; x++ {
+			v := 92 + r.Float64()*38
+			// large soft blobs
+			blob := math.Sin(float64(x)/TS*2*math.Pi*2+float64(r.Intn(3))) * math.Cos(float64(y)/TS*2*math.Pi*2)
+			v += blob * 14
+			if r.Intn(11) == 0 {
+				v -= 26
+			}
+			if v < 40 {
+				v = 40
+			}
+			if v > 170 {
+				v = 170
+			}
+			setPx(t, x, y, [3]byte{byte(v), byte(v), byte(v * 1.04)})
+		}
+	}
+	t.build()
+	return t
+}
+
+var smokeTex *Texture
+
 var textures []*Texture
 
 const (
@@ -452,6 +484,7 @@ const (
 )
 
 func buildTextures() {
+	smokeTex = texSmoke(77)
 	textures = []*Texture{
 		texBrick(1), texStone(2), texMetal(3), texTech(4), texConcrete(5),
 		texDirt(6), texGrass(7), texHazard(8), texFloor(9), texFlag(10),

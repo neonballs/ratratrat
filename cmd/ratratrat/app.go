@@ -1288,22 +1288,9 @@ func renderGame(g *Game) {
 	// molotov fire: a ring of animated flame blobs + a bright core so it is
 	// obvious where the fire is
 	// smoke clouds: big grey blobs that fade in and out
-	// standing in a smoke cloud: you can see out of it (but not in)
-	insideSmoke := g.InSmoke(cam.Pos)
+	// smoke clouds: textured spheres (opaque outside, see-through membrane inside)
 	for _, s := range g.Smokes {
-		life := s.Life / s.Max
-		age := 1 - life
-		// quick billow-in, slow fade-out
-		inten := clamp(age/0.06, 0, 1) * clamp(life/0.3, 0, 1)
-		if inten <= 0.01 {
-			continue
-		}
-		if insideSmoke {
-			inten *= 0.22 // inside the cloud: you can see out
-		}
-		c := [3]byte{172, 172, 180}
-		// one sphere of smoke centred on the cloud
-		drawSmoke(cam, s.Pos.Add(V3(0, 0, 1.2)), s.Radius*2.0, c, 0.9*inten)
+		drawSmokeSphere(cam, s, g.Time)
 	}
 	for _, f := range g.Fires {
 		life := f.Life / f.Max

@@ -18,6 +18,7 @@ type Beam = rr.Beam
 type Particle = rr.Particle
 type FeedMsg = rr.FeedMsg
 type Event = rr.Event
+type SmokeArea = rr.SmokeArea
 type WeaponDef = rr.WeaponDef
 type Snapshot = rr.Snapshot
 type Input = rr.Input
