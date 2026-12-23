@@ -34,7 +34,9 @@ func (w *World) stairBox(tex int, x, y, ux, uy, px, py, a0, a1, width, top float
 		}
 	}
 	w.add(x0, y0, 0, x1, y1, top, tex)
-	w.Boxes[len(w.Boxes)-1].Stair = true
+	b := &w.Boxes[len(w.Boxes)-1]
+	b.Stair = true
+	b.NoNav = true // bots stay on the ground floor and route around stairs
 }
 
 // staircase builds `steps` steps climbing away from (x,y) in `dir`, `width`
@@ -60,6 +62,16 @@ func (w *World) staircase(tex int, x, y float64, dir int, steps int, width, run,
 	w.stairBox(tex, x, y, ux, uy, px, py, float64(steps)*run, float64(steps)*run+land, width, top)
 	w.Stairs = append(w.Stairs, StairInfo{X: x, Y: y, Dir: dir, Steps: steps, Width: width, Run: run, Rise: rise, Land: land, Top: top})
 	return top
+}
+
+// roofStair builds a full-height staircase from (x,y) climbing `dir` up to
+// `top`, i.e. from the street onto a building roof. The step rise is derived
+// from the height so the landing finishes exactly at roof level, and every
+// box is flagged NoNav so bots keep routing around it at ground level.
+func (w *World) roofStair(tex int, x, y float64, dir int, top, width, run, land float64) {
+	steps := int(math.Ceil(top / 0.55))
+	rise := top / float64(steps)
+	w.staircase(tex, x, y, dir, steps, width, run, rise, land)
 }
 
 func (w *World) bombSitePad(c Vec3, r float64) {
@@ -174,6 +186,13 @@ func mapDefuseStreet() *World {
 	})
 
 	w.defuseSetSites(V3(-90, 42, 0.1), V3(20, -42, 0.1), V3(100, 42, 0.1))
+	// full-height stairs from the street up onto the block roofs
+	// staggered across the street: a north-side stair and a south-side stair
+	// never share an x, so the main street is never walled off.
+	w.roofStair(TEX_BRICK, -45, 0.96, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_BRICK, 34, 0.96, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_BRICK, -30, -0.96, 3, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_BRICK, 61, -0.96, 3, H, 3.4, 0.62, 2.5)
 	// a stair up to a watch deck beside each site (TEX_BRICK steps)
 	w.staircase(TEX_BRICK, -78, 36, 2, 5, 4, 1.0, 0.5, 4)
 	w.staircase(TEX_BRICK, 8, -36, 3, 5, 4, 1.0, 0.5, 4)
@@ -236,6 +255,11 @@ func mapDefuseMarket() *World {
 	})
 
 	w.defuseSetSites(V3(-64, 38, 0.1), V3(16, -38, 0.1), V3(96, 38, 0.1))
+	// stairs up onto the stall roofs
+	w.roofStair(TEX_STONE, -100, 35.44, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_STONE, -42, 35.44, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_STONE, -48, -35.44, 3, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_STONE, 44, -35.44, 3, H, 3.4, 0.62, 2.5)
 	// watch decks over each stall plaza
 	w.staircase(TEX_STONE, -76, 32, 2, 5, 4, 1.0, 0.5, 4)
 	w.staircase(TEX_STONE, 30, -38, 1, 5, 4, 1.0, 0.5, 4)
@@ -299,6 +323,11 @@ func mapDefuseDocks() *World {
 	})
 
 	w.defuseSetSites(V3(-96, 50.5, 0.1), V3(0, 2.5, 0.1), V3(96, -45.5, 0.1))
+	// stairs up onto the container roofs
+	w.roofStair(TEX_METAL, -96, 28.54, 2, CH, 3.0, 0.62, 2.2)
+	w.roofStair(TEX_METAL, 64, 28.54, 2, CH, 3.0, 0.62, 2.2)
+	w.roofStair(TEX_METAL, -64, -23.54, 3, CH, 3.0, 0.62, 2.2)
+	w.roofStair(TEX_METAL, 32, -23.54, 3, CH, 3.0, 0.62, 2.2)
 	// stairs up to the dock decks
 	w.staircase(TEX_METAL, -84, 56, 2, 5, 4, 1.0, 0.5, 4)
 	w.staircase(TEX_METAL, -12, 8, 2, 5, 4, 1.0, 0.5, 4)
@@ -375,6 +404,11 @@ func mapDefuseAvenue() *World {
 	})
 
 	w.defuseSetSites(V3(0, 0, 0.1), V3(85, -62, 0.1), V3(-40, 50, 0.1))
+	// stairs up onto the avenue roofs
+	w.roofStair(TEX_CONCRETE, -51, 1.72, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_CONCRETE, 33, 1.72, 2, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_CONCRETE, -92, -1.72, 3, H, 3.4, 0.62, 2.5)
+	w.roofStair(TEX_CONCRETE, 36, -1.72, 3, H, 3.4, 0.62, 2.5)
 	// stairs up to the avenue decks
 	w.staircase(TEX_BRICK, 12, 6, 0, 5, 4, 1.0, 0.5, 4)
 	w.staircase(TEX_BRICK, 90, -74, 3, 5, 4, 1.0, 0.5, 4)

@@ -38,6 +38,7 @@ type Box struct {
 	NoShadow bool // not a light blocker (ceiling cage: keeps the sun)
 	Wall     bool // dynamic builder barricade (managed by Game.Walls)
 	Stair    bool // a step/landing of a walkable staircase
+	NoNav    bool // off-limits to the bot nav grid (stairs: player-only verticality)
 
 	// Baked light grids, one per face: (LNX+1) x (LNY+1) samples of the
 	// light level (0..1), combining ambient, sun shadowing and hemisphere

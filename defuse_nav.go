@@ -140,10 +140,29 @@ func buildNavGrid(w *World) *NavGrid {
 	n := &NavGrid{cell: cell, x0: x0, y0: y0, nx: nx, ny: ny,
 		walk: make([]bool, nx*ny), z: make([]float64, nx*ny)}
 	var probe Actor
+	// stair footprints are player-only verticality: keep them out of the grid
+	// so bots route around a staircase instead of wandering up it.
+	noNav := make([]int, 0, 8)
+	for i := range w.Boxes {
+		if w.Boxes[i].NoNav {
+			noNav = append(noNav, i)
+		}
+	}
 	for iy := 0; iy < ny; iy++ {
 		for ix := 0; ix < nx; ix++ {
 			x := x0 + (float64(ix)+0.5)*cell
 			y := y0 + (float64(iy)+0.5)*cell
+			skip := false
+			for _, bi := range noNav {
+				b := &w.Boxes[bi]
+				if x >= b.Min.X && x <= b.Max.X && y >= b.Min.Y && y <= b.Max.Y {
+					skip = true
+					break
+				}
+			}
+			if skip {
+				continue
+			}
 			fz, ok := groundAt(w, x, y, 2.6)
 			if !ok {
 				continue
