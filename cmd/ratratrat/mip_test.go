@@ -25,8 +25,8 @@ func TestMipsBuiltAndUsed(t *testing.T) {
 	applyResolution()
 	rng := rand.New(rand.NewSource(7))
 	g := rr.NewSoloGame(rr.Config{Mode: rr.MODE_DM, Bots: 0}, rng)
-	g.Player.Pos = rr.V3(-10, -14, 0.2)
-	g.Player.Yaw = 0.6
+	g.Player.Pos = rr.V3(-60, -60, 0.2)
+	g.Player.Yaw = 0.785
 	renderGame(g)
 	lods := map[int]int{}
 	for i, n := range lodCounts {

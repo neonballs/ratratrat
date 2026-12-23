@@ -22,10 +22,10 @@ func TestNameTagProjection(t *testing.T) {
 		}
 	}
 	// put the bot in the open, 8 units in front of the player
-	g.Player.Pos = rr.V3(-24, -20, 0.1)
+	g.Player.Pos = rr.V3(-40, -60, 0.1)
 	g.Player.Yaw = 0
 	g.Player.Pitch = 0
-	bot.Pos = rr.V3(-24+8, -20, 0.1)
+	bot.Pos = rr.V3(-40+8, -60, 0.1)
 	renderGame(g)
 	sx, sy, ok := nameTagPos(g, bot)
 	if !ok {
@@ -46,9 +46,10 @@ func TestNameTagProjection(t *testing.T) {
 		t.Error("name tag visible for a bot behind the camera")
 	}
 
-	// behind a wall: no tag
+	// behind a wall: no tag (the central platform blocks the line of sight)
+	g.Player.Pos = rr.V3(-20, 0, 0.1)
 	g.Player.Yaw = 0
-	bot.Pos = rr.V3(-24+60, -20, 0.1)
+	bot.Pos = rr.V3(0, 0, 0.1)
 	renderGame(g)
 	if _, _, ok := nameTagPos(g, bot); ok {
 		t.Error("name tag visible through a wall")

@@ -22,8 +22,8 @@ func TestOrbLightsTheDark(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	g := rr.NewSoloGame(rr.Config{Mode: rr.MODE_DM, Bots: 0, Difficulty: 1, FragLim: 15,
 		Darkness: 0.9}, rng)
-	g.Player.Pos = rr.V3(-10, -14, 0.2)
-	g.Player.Yaw = 0.6
+	g.Player.Pos = rr.V3(-90, -30, 0.2)
+	g.Player.Yaw = 3.14159
 	g.Player.Pitch = -0.05
 
 	render := func(withOrb bool) []byte {

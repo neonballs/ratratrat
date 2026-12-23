@@ -363,6 +363,16 @@ All three maps are enclosed by a ceiling cage, so you cannot fly out the
 top (the ceiling is flagged NoShadow so the baked sun lighting below is
 unchanged).
 
+## Map sizes
+
+- **arena** (deathmatch) — 200 x 200 (40 000 m²)
+- **ctf** — 240 x 120 (28 800 m²)
+- **waves** — 160 x 160 (25 600 m²)
+- **tdm** — 120 x 76 (9 120 mÂ²) — the compact one
+
+All maps are enclosed by a ceiling cage, lit by a baked light grid (baked in
+parallel on all cores at load, ~15-60 ms), and have walkable stairs.
+
 ## Modes
 
 - 1 DEATHMATCH (arena map)

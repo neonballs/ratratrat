@@ -20,19 +20,19 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 1,
-  "crosshair_style": 0,
+  "grenade_type": 0,
+  "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
   "crosshair_thick": 1,
   "crosshair_color": [
-    230,
     255,
-    230
+    0,
+    255
   ],
   "crosshair_dynamic": true,
   "show_fps": true,
-  "aa": 1,
+  "aa": 0,
   "gpu_post": true,
   "window": "1080",
   "nametags": true,
@@ -69,8 +69,8 @@
       "darkness": 0.6,
       "fog": 0.55,
       "classmode": false,
-      "redbots": 0,
-      "bluebots": 0,
+      "redbots": 4,
+      "bluebots": 3,
       "noregen": false
     },
     "dm": {

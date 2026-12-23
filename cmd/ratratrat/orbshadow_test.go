@@ -19,12 +19,12 @@ func TestOrbLightOccludedByPillar(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	g := rr.NewSoloGame(rr.Config{Mode: rr.MODE_DM, Bots: 0, Darkness: 0.92}, rng)
 	// stand facing the central platform, orb placed behind it
-	g.Player.Pos = rr.V3(-12, -12, 0.2)
+	g.Player.Pos = rr.V3(-30, -30, 0.2)
 	g.Player.Yaw = 0.785
 	g.Player.Pitch = 0
 	dir := g.Player.Facing()
 	front := g.Player.Pos.Add(dir.Mul(6)).Add(rr.V3(0, 0, 1.5))
-	behind := g.Player.Pos.Add(dir.Mul(16)).Add(rr.V3(0, 0, 1.5))
+	behind := g.Player.Pos.Add(dir.Mul(40)).Add(rr.V3(0, 0, 1.5))
 
 	lum := func(orbAt *rr.Vec3) float64 {
 		g.Orbs = nil

@@ -59,7 +59,7 @@ func TestKnifeMissStillSparks(t *testing.T) {
 		t.Logf("miss spawned %d particles (wall out of range)", len(g.Parts))
 	}
 	// stand right next to the -X wall and face it
-	a.Pos = V3(-38.2, -30, 0.1)
+	a.Pos = V3(-97.2, -30, 0.1)
 	a.Yaw = 3.14159
 	a.Cool[W_KNIFE] = 0
 	g.Parts = nil

@@ -10,7 +10,7 @@ func TestCoyoteTime(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(1)))
 	p := g.AddPlayerID(1, "P", -1)
 	// stand on an arena crate (top z=2.5, edge at x=-16), walk off east
-	p.Pos = V3(-16.6, -6, 2.55)
+	p.Pos = V3(-55.6, -20, 3.05)
 	p.OnGround = true
 	p.Vel = V3(6, 0, 0)
 	dt := 1.0 / 60.0
@@ -19,7 +19,7 @@ func TestCoyoteTime(t *testing.T) {
 	left := false
 	for i := 0; i < 60; i++ {
 		StepActor(p, g.World, wish, false, dt)
-		if p.Pos.X > -15.4 && !p.OnGround {
+		if p.Pos.X > -54.4 && !p.OnGround {
 			left = true
 			break
 		}

@@ -14,7 +14,7 @@ func TestWallRun(t *testing.T) {
 	p := g.AddPlayerID(1, "P", -1)
 	// arena: wall inner face at x = -39. Stand just clear of it, in the air,
 	// moving along the wall (+Y).
-	p.Pos = V3(-38.45, -20, 4.0)
+	p.Pos = V3(-98.45, -20, 4.0)
 	p.Yaw = math.Pi / 2
 	p.Vel = V3(0, 8, 0)
 	p.OnGround = false
@@ -66,7 +66,7 @@ func TestWallRun(t *testing.T) {
 	}
 
 	// cannot re-attach to the same wall until touching the ground
-	p.Pos = V3(-38.45, -20, 4.0)
+	p.Pos = V3(-98.45, -20, 4.0)
 	p.Vel = V3(0, 8, 0)
 	p.OnGround = false
 	for i := 0; i < 20; i++ {
@@ -90,7 +90,7 @@ func TestWallRun(t *testing.T) {
 		t.Error("touching the ground did not clear the wall-jump flag")
 	}
 	// and wall running works again
-	p.Pos = V3(-38.45, -20, 4.0)
+	p.Pos = V3(-98.45, -20, 4.0)
 	p.Vel = V3(0, 8, 0)
 	p.OnGround = false
 	started = false
@@ -110,7 +110,7 @@ func TestWallRun(t *testing.T) {
 func TestWallRunNeedsAir(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(2)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-38.45, -20, 0.05)
+	p.Pos = V3(-98.45, -20, 0.05)
 	p.OnGround = true
 	p.Vel = V3(0, 8, 0)
 	StepActor(p, g.World, V3(0, 1, 0), false, 1.0/60.0)
@@ -124,7 +124,7 @@ func TestWallRunNeedsAir(t *testing.T) {
 func TestWallRunJumpStraightAtWall(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(3)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-38.45, -20, 3.0)
+	p.Pos = V3(-98.45, -20, 3.0)
 	p.Yaw = math.Pi // facing -X, into the wall
 	p.Vel = V3(-6, 0, 0)
 	p.OnGround = false
@@ -150,7 +150,7 @@ func TestWallRunJumpStraightAtWall(t *testing.T) {
 func TestWallRunSpeedsUp(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(4)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-38.45, -20, 0.05)
+	p.Pos = V3(-98.45, -20, 0.05)
 	p.Yaw = 0.6
 	p.OnGround = true
 	p.Vel = V3(6, 4, 0) // ~7.2 speed, partly into the wall, partly along it
@@ -188,7 +188,7 @@ func TestWallRunSpeedsUp(t *testing.T) {
 func TestWallRunDashKeepsSpeed(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_TDM, Bots: 0}, rand.New(rand.NewSource(1)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-88.5, -30, 0.05)
+	p.Pos = V3(-58.5, -20, 0.05)
 	p.Yaw = math.Pi / 2
 	p.OnGround = true
 	dt := 1.0 / 60.0
@@ -231,7 +231,7 @@ func TestWallRunDashKeepsSpeed(t *testing.T) {
 func TestWallRunNoReattachAfterFalling(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(2)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-38.45, -20, 4.0)
+	p.Pos = V3(-98.45, -20, 4.0)
 	p.Yaw = math.Pi / 2
 	p.Vel = V3(0, 8, 0)
 	p.OnGround = false
@@ -248,7 +248,7 @@ func TestWallRunNoReattachAfterFalling(t *testing.T) {
 	p.Vel = V3(0, 9, 0)
 	p.WallRun = false
 	p.WallLeft = true
-	p.Pos = V3(-38.45, -18, 4.0)
+	p.Pos = V3(-98.45, -18, 4.0)
 	p.Vel = V3(0, 9, 0)
 	for i := 0; i < 10; i++ {
 		StepActor(p, g.World, wish, false, dt)
@@ -262,7 +262,7 @@ func TestWallRunNoReattachAfterFalling(t *testing.T) {
 	for i := 0; i < 30 && !p.OnGround; i++ {
 		StepActor(p, g.World, wish, false, dt)
 	}
-	p.Pos = V3(-38.45, -20, 4.0)
+	p.Pos = V3(-98.45, -20, 4.0)
 	p.Vel = V3(0, 9, 0)
 	p.OnGround = false
 	att := false

@@ -428,6 +428,8 @@ func main() {
 			mode = rr.MODE_CTF
 		case "waves":
 			mode = rr.MODE_WAVES
+		case "tdm":
+			mode = rr.MODE_TDM
 		}
 		out := "/tmp/ratratrat_shot.png"
 		if len(os.Args) > 3 {

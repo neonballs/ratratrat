@@ -11,7 +11,7 @@ import (
 func TestWallRunFromGroundAlongWall(t *testing.T) {
 	g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(1)))
 	p := g.AddPlayerID(1, "P", -1)
-	p.Pos = V3(-38.5, -20, 0.001) // next to the -X wall, on the floor
+	p.Pos = V3(-98.5, -20, 0.001) // next to the -X wall, on the floor
 	p.Yaw = math.Pi / 2           // facing +Y, along the wall
 	p.OnGround = true
 	p.Vel = V3(0, 7.0, 0)
