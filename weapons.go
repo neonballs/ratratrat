@@ -118,7 +118,7 @@ const (
 	GREN_C4_DAMAGE      = 230.0
 	GREN_MOLOTOV_RADIUS = 4.0
 	GREN_MOLOTOV_DAMAGE = 18.0
-	GREN_FLASH_RADIUS   = 13.0
+	GREN_FLASH_RADIUS   = 24.0
 	GREN_FLASH_BLIND    = 3.2 // seconds of blindness for a clear view of the flash
 	GREN_SMOKE_RADIUS   = 6.5
 	GREN_SMOKE_LIFE     = 9.0
@@ -189,6 +189,8 @@ func (g *Game) projectileHitActor(gr *Grenade, v *Actor) {
 		g.damage(v, gr.Damage/2, gr.Owner)
 	case WK_MOLOTOV:
 		g.spawnFire(gr.Pos, gr.Owner, gr.Radius)
+	case WK_SMOKE:
+		g.smokeAt(gr.Pos, gr.Radius)
 	default:
 		// arrow / knife: direct damage
 		by := gr.Owner
@@ -258,11 +260,11 @@ func (g *Game) SpawnAtForTest(a *Actor, p Vec3) {
 	g.spawnAt(a, p)
 }
 
-// flashAt blinds every actor with a clear view of the burst. Bots lose
-// sight; the local player gets a white screen flash.
+// flashAt blinds every actor inside the blast radius. It is a pure area
+// effect: walls do not shield anyone from the flash.
 func (g *Game) flashAt(p Vec3, owner *Actor, radius float64) {
 	g.emit("flash", p, 0)
-	g.addLight(p.Add(V3(0, 0, 0.4)), 18, 3.0, 0.4, [3]byte{255, 255, 255})
+	g.addLight(p.Add(V3(0, 0, 0.4)), 26, 3.2, 0.5, [3]byte{255, 255, 255})
 	for _, a := range g.Actors {
 		if !a.Alive {
 			continue
@@ -270,14 +272,6 @@ func (g *Game) flashAt(p Vec3, owner *Actor, radius float64) {
 		d := a.Pos.Dist(p)
 		if d > radius {
 			continue
-		}
-		// line of sight: blocked by walls
-		dir := a.eyePos().Sub(p)
-		dl := dir.Len()
-		if dl > 0.2 {
-			if t, _, hit := g.World.rayWorld(p, dir.Mul(1/dl), dl-0.2); hit && t < dl-0.2 {
-				continue
-			}
 		}
 		f := 1 - d/radius
 		a.Blind = GREN_FLASH_BLIND * (0.35 + 0.65*f)

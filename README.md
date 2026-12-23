@@ -160,13 +160,14 @@ Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
   detonate it (radius 12, damage 230). **While a charge is armed you cannot
   fire or switch weapons** — the HUD shows "C4 ARMED / [key] DETONATE".
   Dying drops your charge.
-- **FLASH** — blinds anyone with line of sight to the burst (up to 3.2 s;
-  walls block it). Blinded bots can only see targets right next to them;
-  the player gets a white screen flash.
-- **SMOKE** — a 6.5-unit cloud for 9 s that blocks line of sight. It is
-  one-way: standing in the smoke you can see out, but anyone outside cannot
-  see in. Drawn in chunky quantized bands (a flat core with a short rim) to
-  match the low-poly look, and it fades out when you are inside it.
+- **FLASH** — a pure area effect: blinds every actor within 24 units
+  (up to 3.2 s, scaled by distance). Walls do not shield anyone from it.
+  Blinded bots can only see targets right next to them; the player gets a
+  white screen flash.
+- **SMOKE** — explodes on impact into a single 6.5-unit sphere for 9 s that
+  blocks line of sight. It is one-way: standing in the smoke you can see
+  out, but anyone outside cannot see in. Drawn as one chunky quantized
+  sphere (flat core with stepped bands), fading when you are inside it.
   All types share the same 3-charge ammo pool.
 
 Bots know about all of them: they back away from an armed C4, a grenade

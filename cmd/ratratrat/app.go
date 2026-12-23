@@ -1225,11 +1225,8 @@ func renderGame(g *Game) {
 			inten *= 0.22 // inside the cloud: you can see out
 		}
 		c := [3]byte{172, 172, 180}
-		drawSmoke(cam, s.Pos.Add(V3(0, 0, 1.4)), s.Radius*2.2, c, 0.9*inten)
-		drawSmoke(cam, s.Pos.Add(V3(s.Radius*0.4, 0, 0.9)), s.Radius*1.5, c, 0.85*inten)
-		drawSmoke(cam, s.Pos.Add(V3(-s.Radius*0.35, s.Radius*0.25, 1.7)), s.Radius*1.4, c, 0.8*inten)
-		drawSmoke(cam, s.Pos.Add(V3(0, -s.Radius*0.35, 0.8)), s.Radius*1.5, c, 0.75*inten)
-		drawSmoke(cam, s.Pos.Add(V3(s.Radius*0.15, s.Radius*0.4, 2.2)), s.Radius*1.3, c, 0.7*inten)
+		// one sphere of smoke centred on the cloud
+		drawSmoke(cam, s.Pos.Add(V3(0, 0, 1.2)), s.Radius*2.0, c, 0.9*inten)
 	}
 	for _, f := range g.Fires {
 		life := f.Life / f.Max

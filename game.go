@@ -1455,6 +1455,9 @@ func (g *Game) updateGrenades(dt float64) {
 				case WK_MOLOTOV:
 					g.spawnFire(hit, gr.Owner, gr.Radius)
 					continue
+				case WK_SMOKE:
+					g.smokeAt(hit, gr.Radius)
+					continue
 				}
 				// frag grenade: bounce
 				vn := gr.Vel.Dot(nrm)

@@ -20,7 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 5,
+  "grenade_type": 4,
   "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
