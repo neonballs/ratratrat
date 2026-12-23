@@ -27,6 +27,7 @@ type AIState struct {
 	Sees       bool
 	React      float64 // seconds left before the bot may fire after acquiring
 	Stress     float64 // 0..1 situational pressure (crowd, low health, hurt)
+	SawLast    bool    // saw the target on the previous think (re-acquire costs reaction time)
 	Retreat    float64 // seconds left of running away
 	PrevJump   bool    // jump intent last tick (for fresh-press wall jumps)
 	WallTries  float64 // cooldown between deliberate wall-run attempts
@@ -52,11 +53,11 @@ type Skill struct {
 
 var Skills = [3]Skill{
 	// EASY
-	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, AimError: 0.22, Reaction: 0.70, DashProb: 0.002, JumpProb: 0.30, OrbProb: 0.002, GrenadeProb: 0.0015, StrafeMin: 0.9, StrafeMax: 1.8},
+	{SightRange: 22, FOVCos: 0.42, TurnSpeed: 2.6, ThinkMin: 0.35, ThinkMax: 0.55, AimCone: 0.24, AimError: 0.22, Reaction: 0.90, DashProb: 0.002, JumpProb: 0.30, OrbProb: 0.002, GrenadeProb: 0.0015, StrafeMin: 0.9, StrafeMax: 1.8},
 	// NORMAL
-	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, AimError: 0.12, Reaction: 0.30, DashProb: 0.006, JumpProb: 0.45, OrbProb: 0.006, GrenadeProb: 0.004, StrafeMin: 0.6, StrafeMax: 1.4},
+	{SightRange: 34, FOVCos: 0.50, TurnSpeed: 4.5, ThinkMin: 0.20, ThinkMax: 0.36, AimCone: 0.32, AimError: 0.12, Reaction: 0.48, DashProb: 0.006, JumpProb: 0.45, OrbProb: 0.006, GrenadeProb: 0.004, StrafeMin: 0.6, StrafeMax: 1.4},
 	// HARD
-	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, AimError: 0.05, Reaction: 0.08, DashProb: 0.015, JumpProb: 0.60, OrbProb: 0.014, GrenadeProb: 0.010, StrafeMin: 0.4, StrafeMax: 1.0},
+	{SightRange: 48, FOVCos: 0.32, TurnSpeed: 7.0, ThinkMin: 0.12, ThinkMax: 0.22, AimCone: 0.42, AimError: 0.05, Reaction: 0.26, DashProb: 0.015, JumpProb: 0.60, OrbProb: 0.014, GrenadeProb: 0.010, StrafeMin: 0.4, StrafeMax: 1.0},
 }
 
 type Actor struct {

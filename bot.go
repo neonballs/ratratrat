@@ -67,6 +67,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 	if b.AI.React > 0 {
 		b.AI.React -= dt
+		if b.AI.React < 0 {
+			b.AI.React = 0
+		}
 	}
 	b.AI.Think -= dt
 	if b.AI.Think <= 0 {
@@ -90,7 +93,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		}
 		if best != nil {
 			if b.AI.Target != best.ID {
-				b.AI.React = sk.Reaction
+				b.AI.React = sk.Reaction * (0.8 + 0.4*g.Rng.Float64())
 			}
 			b.AI.Target = best.ID
 			b.AI.Alert = 3.0
@@ -180,9 +183,15 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 	sees := tgt != nil && g.botCanSee(b, tgt)
 	if sees {
+		if !b.AI.SawLast {
+			// target just came into view (or we lost it and found it again):
+			// a human needs a moment to react before pulling the trigger
+			b.AI.React = sk.Reaction * (0.8 + 0.4*g.Rng.Float64())
+		}
 		b.AI.LastPos = tgt.Pos
 		b.AI.Alert = 3.0
 	}
+	b.AI.SawLast = sees
 	// torch discipline: bots light up while idle or when they have eyes on
 	// someone, and switch the torch off while stalking (regrouping) so
 	// they are harder to spot

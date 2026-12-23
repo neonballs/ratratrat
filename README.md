@@ -84,10 +84,13 @@ confirm):
   collar colour (RGB)
 - **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
   and strength (the burst is also a light source)
+- **GAME** — ... plus **crosshair**: style (cross / dot / circle /
+  cross+dot), arm size, gap, thickness, colour RGB, and "expand on fire".
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720 /
-  1920x1080), window size (1280x720 or 1920x1080), textures (sharp or
-  blurry), FPS counter, pixel filter (smooth or crisp), post-processing
-  CPU or GPU, anti-aliasing, sharpness (unsharp mask),
+  1920x1080; **native = the window size, 1:1 pixels**), window size
+  (1280x720 or 1920x1080), textures (sharp or blurry), FPS counter, pixel
+  filter (smooth or **crisp**, default crisp), post-processing CPU or GPU,
+  anti-aliasing, sharpness (unsharp mask),
   brightness, contrast, saturation, bloom, vignette, scanlines,
   screen shake (0-2x; shake on being hit and a smaller kick when firing)
 - **CONTROLS** — rebind forward / back / left / right / jump / dash / grenade
@@ -329,6 +332,12 @@ picking again on every death is how you change class (there is no
 mid-game class key).
 
 Bots pick a class on every spawn and fight at a distance suited to it.
+
+### Reaction time
+
+Bots pay a reaction delay (0.90 s easy / 0.48 s normal / 0.26 s hard, +-20%
+random) whenever a target **first comes into view** — including re-acquiring
+a target they had lost sight of. They only start shooting after it elapses.
 
 ### Bot aim is humanlike
 

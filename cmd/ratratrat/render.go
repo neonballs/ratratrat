@@ -1219,9 +1219,9 @@ func applyAA(level int) {
 						r2, g2, b2 = float64(aaTmp[o2]), float64(aaTmp[o2+1]), float64(aaTmp[o2+2])
 					}
 					// blend weight grows with contrast, capped so detail survives
-					k := math.Min(contrast/90, 0.5)
+					k := math.Min(contrast/140, 0.3)
 					if level >= 2 {
-						k = math.Min(k*1.6, 0.75)
+						k = math.Min(k*1.4, 0.45)
 					}
 					fb[o] = clampByte(float64(aaTmp[o])*(1-k) + (r1+r2)*0.5*k)
 					fb[o+1] = clampByte(float64(aaTmp[o+1])*(1-k) + (g1+g2)*0.5*k)

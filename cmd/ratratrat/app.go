@@ -224,6 +224,10 @@ func applyDisplaySettings() {
 			w, h = 1920, 1080
 		}
 		ebiten.SetWindowSize(w, h)
+		// "native" resolution follows the window size
+		if settings.Resolution == "native" {
+			applyResolution()
+		}
 	}
 	// crisp = nearest-neighbour screen scaling (no blur on the pixel art)
 	ebiten.SetScreenFilterEnabled(!settings.CrispPixels)

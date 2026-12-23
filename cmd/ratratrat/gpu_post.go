@@ -101,7 +101,7 @@ func Fragment(dstPos vec4, src0Pos vec2, color vec4) vec4 {
 				a = cw
 				b = ce
 			}
-			k := min(contrast/0.353, 0.5) * AA
+			k := min(contrast/0.5, 0.3) * AA
 			rgb = mix(rgb, (a+b)*0.5, k)
 		}
 	}
@@ -163,7 +163,7 @@ func drawPostGPU(screen *ebiten.Image, sh *ebiten.Shader) {
 		"Contrast":   settings.Contrast,
 		"Saturation": settings.Saturation,
 		"Sharpness":  settings.Sharpness,
-		"AA":         float64(settings.AA) * 0.5,
+		"AA":         float64(settings.AA) * 0.75,
 		"Bloom":      settings.Bloom,
 		"Fisheye":    settings.Fisheye,
 	}

@@ -29,6 +29,12 @@ type Settings struct {
 	CrispPixels        bool    `json:"crisp_pixels"`        // nearest-neighbour screen scaling
 	SmoothTextures     bool    `json:"smooth_textures"`     // bilinear-filter textures at all distances
 	GrenadeType        int     `json:"grenade_type"`        // 0 frag, 1 sticky, 2 molotov
+	CrosshairStyle     int     `json:"crosshair_style"`     // 0 cross, 1 dot, 2 circle, 3 cross+dot
+	CrosshairSize      int     `json:"crosshair_size"`      // arm length in px
+	CrosshairGap       int     `json:"crosshair_gap"`       // gap from the centre
+	CrosshairThick     int     `json:"crosshair_thick"`     // line thickness
+	CrosshairColor     [3]int  `json:"crosshair_color"`     // RGB
+	CrosshairDynamic   bool    `json:"crosshair_dynamic"`   // expand when firing
 	ShowFPS            bool    `json:"show_fps"`            // draw an FPS counter
 	AA                 int     `json:"aa"`                  // 0 off, 1 light, 2 strong
 	GPUPost            bool    `json:"gpu_post"`            // post-processing on the GPU (Kage shader)
@@ -95,9 +101,15 @@ func defaultSettings() Settings {
 		Fisheye:            0,
 		ShakeScale:         1.0,
 		Sharpness:          0.35,
-		CrispPixels:        false,
+		CrispPixels:        true,
 		SmoothTextures:     false,
 		GrenadeType:        0,
+		CrosshairStyle:     0,
+		CrosshairSize:      5,
+		CrosshairGap:       3,
+		CrosshairThick:     1,
+		CrosshairColor:     [3]int{230, 255, 230},
+		CrosshairDynamic:   true,
 		ShowFPS:            false,
 		AA:                 1,
 		GPUPost:            true,
@@ -211,6 +223,10 @@ func resDims(name string) (int, int) {
 	case "high":
 		return 854, 480
 	case "native":
+		// native = 1:1 with the window, so there is no upscale blur
+		if settings.WindowSize == "1080" {
+			return 1920, 1080
+		}
 		return 1280, 720
 	case "fullhd":
 		return 1920, 1080
@@ -453,6 +469,36 @@ func loadSettings() {
 
 	if !decodeField(raw, "smooth_textures", &s.SmoothTextures) {
 		s.SmoothTextures = d.SmoothTextures
+		changed = true
+	}
+	if !decodeField(raw, "crosshair_style", &s.CrosshairStyle) || s.CrosshairStyle < 0 || s.CrosshairStyle > 3 {
+		s.CrosshairStyle = d.CrosshairStyle
+		changed = true
+	}
+	if !decodeField(raw, "crosshair_size", &s.CrosshairSize) || s.CrosshairSize < 2 || s.CrosshairSize > 24 {
+		s.CrosshairSize = d.CrosshairSize
+		changed = true
+	}
+	if !decodeField(raw, "crosshair_gap", &s.CrosshairGap) || s.CrosshairGap < 0 || s.CrosshairGap > 16 {
+		s.CrosshairGap = d.CrosshairGap
+		changed = true
+	}
+	if !decodeField(raw, "crosshair_thick", &s.CrosshairThick) || s.CrosshairThick < 1 || s.CrosshairThick > 5 {
+		s.CrosshairThick = d.CrosshairThick
+		changed = true
+	}
+	if !decodeField(raw, "crosshair_color", &s.CrosshairColor) {
+		s.CrosshairColor = d.CrosshairColor
+		changed = true
+	}
+	for i := 0; i < 3; i++ {
+		if s.CrosshairColor[i] < 0 || s.CrosshairColor[i] > 255 {
+			s.CrosshairColor = d.CrosshairColor
+			changed = true
+		}
+	}
+	if !decodeField(raw, "crosshair_dynamic", &s.CrosshairDynamic) {
+		s.CrosshairDynamic = d.CrosshairDynamic
 		changed = true
 	}
 	if !decodeField(raw, "gpu_post", &s.GPUPost) {

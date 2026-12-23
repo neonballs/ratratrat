@@ -128,6 +128,53 @@ func gameRows() []setRow {
 			set:  func(v float64) { settings.MoveFOV = v },
 			disp: func(v float64) string { return fmt.Sprintf("+%.0f deg", v) },
 		}},
+		{kind: rowButtons, label: "CROSSHAIR", buttons: []string{"CROSS", "DOT", "CIRCLE", "CROSS+DOT"},
+			getIdx: func() int { return settings.CrosshairStyle },
+			setIdx: func(i int) { settings.CrosshairStyle = i }},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR SIZE", lo: 2, hi: 24,
+			get:  func() float64 { return float64(settings.CrosshairSize) },
+			set:  func(v float64) { settings.CrosshairSize = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR GAP", lo: 0, hi: 16,
+			get:  func() float64 { return float64(settings.CrosshairGap) },
+			set:  func(v float64) { settings.CrosshairGap = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR THICK", lo: 1, hi: 5,
+			get:  func() float64 { return float64(settings.CrosshairThick) },
+			set:  func(v float64) { settings.CrosshairThick = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR RED", lo: 0, hi: 255,
+			get:  func() float64 { return float64(settings.CrosshairColor[0]) },
+			set:  func(v float64) { settings.CrosshairColor[0] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR GREEN", lo: 0, hi: 255,
+			get:  func() float64 { return float64(settings.CrosshairColor[1]) },
+			set:  func(v float64) { settings.CrosshairColor[1] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowSlider, slider: &sliderDef{
+			label: "CROSSHAIR BLUE", lo: 0, hi: 255,
+			get:  func() float64 { return float64(settings.CrosshairColor[2]) },
+			set:  func(v float64) { settings.CrosshairColor[2] = int(v + 0.5) },
+			disp: fmtF0,
+		}},
+		{kind: rowButtons, label: "CROSSHAIR EXPAND", buttons: []string{"OFF", "ON"},
+			getIdx: func() int {
+				if settings.CrosshairDynamic {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.CrosshairDynamic = i == 1 }},
 		{kind: rowButtons, label: "GRENADE", buttons: []string{"FRAG", "STICKY", "MOLOTOV"},
 			getIdx: func() int { return settings.GrenadeType },
 			setIdx: func(i int) { settings.GrenadeType = i }},

@@ -89,5 +89,15 @@
       "bluebots": 4,
       "noregen": false
     }
-  }
+  },
+  "crosshair_style": 0,
+  "crosshair_size": 5,
+  "crosshair_gap": 3,
+  "crosshair_thick": 1,
+  "crosshair_color": [
+    230,
+    255,
+    230
+  ],
+  "crosshair_dynamic": true
 }

@@ -272,26 +272,24 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		fillRect(screen, 0, SCRH-8, SCRW, 8, color.RGBA{220, 40, 40, a})
 	}
 
-	// --- crosshair (screen space) ---
+	// --- crosshair (screen space, fully customisable) ---
 	cx, cy := SCRW/2, SCRH/2
-	chCol := color.RGBA{230, 255, 230, 235}
-	gap := 5
-	ln := 9
+	cc := settings.CrosshairColor
+	chCol := color.RGBA{uint8(cc[0]), uint8(cc[1]), uint8(cc[2]), 235}
+	gap := settings.CrosshairGap
+	ln := settings.CrosshairSize
+	th := settings.CrosshairThick
+	style := settings.CrosshairStyle
 	// kill confirm: the crosshair flares red and expands briefly
 	if killFlash > 0 {
 		k := clamp(killFlash/0.38, 0, 1)
 		chCol = color.RGBA{255, 90, 70, byte(120 + 135*k)}
-		gap = 5 + int(6*k)
-		ln = 9 + int(5*k)
+		if settings.CrosshairDynamic {
+			gap += int(6 * k)
+			ln += int(5 * k)
+		}
 	}
-	_ = killLabel
-	for i := 0; i < ln; i++ {
-		fillRect(screen, cx+gap+i, cy-1, 1, 2, chCol)
-		fillRect(screen, cx-gap-i-1, cy-1, 1, 2, chCol)
-		fillRect(screen, cx-1, cy+gap+i, 2, 1, chCol)
-		fillRect(screen, cx-1, cy-gap-i-1, 2, 1, chCol)
-	}
-	fillRect(screen, cx-1, cy-1, 2, 2, chCol)
+	drawCrosshairShape(screen, cx, cy, gap, ln, th, style, chCol)
 	// kill confirm text
 	if killFlash > 0 {
 		k := clamp(killFlash/0.38, 0, 1)
@@ -810,5 +808,40 @@ func drawNameTags(g *Game, screen *ebiten.Image) {
 			label = a.Name + " · " + Classes[a.Class].Name
 		}
 		drawTextCenteredShadow(screen, label, int(sx), int(sy), 1.2, col)
+	}
+}
+
+// drawCrosshairShape draws the configured crosshair style at (cx, cy).
+// style: 0 cross, 1 dot, 2 circle, 3 cross+dot.
+func drawCrosshairShape(screen *ebiten.Image, cx, cy, gap, ln, th int, style int, c color.RGBA) {
+	half := th / 2
+	if style == 0 || style == 3 {
+		// four arms, each `ln` long, starting `gap` from the centre
+		for i := 0; i < ln; i++ {
+			fillRect(screen, cx+gap+i, cy-half, th, th, c)
+			fillRect(screen, cx-gap-i-th, cy-half, th, th, c)
+			fillRect(screen, cx-half, cy+gap+i, th, th, c)
+			fillRect(screen, cx-half, cy-gap-i-th, th, th, c)
+		}
+	}
+	if style == 1 || style == 3 {
+		// centre dot
+		d := th
+		fillRect(screen, cx-d/2, cy-d/2, d, d, c)
+	}
+	if style == 2 {
+		// ring outline (radius = gap + ln)
+		r := float64(gap + ln)
+		n := int(r * 8)
+		if n < 16 {
+			n = 16
+		}
+		for i := 0; i < n; i++ {
+			ang := float64(i) / float64(n) * 2 * math.Pi
+			px := cx + int(r*math.Cos(ang))
+			py := cy + int(r*math.Sin(ang))
+			fillRect(screen, px-half, py-half, th, th, c)
+		}
+		fillRect(screen, cx-half, cy-half, th, th, c)
 	}
 }
