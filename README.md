@@ -84,7 +84,8 @@ confirm):
   collar colour (RGB)
 - **FX** — name tags on/off, enemy death burst on/off, its colour (RGB)
   and strength (the burst is also a light source)
-- **GAME** — ... plus **crosshair**: style (cross / dot / circle /
+- **GAME** — ... plus **grenade** (FRAG / STICKY / MOLOTOV / C4) and
+  **crosshair**: style (cross / dot / circle /
   cross+dot), arm size, gap, thickness, colour RGB, and "expand on fire".
 - **VIDEO** — internal resolution (480x270 / 640x360 / 854x480 / 1280x720 /
   1920x1080; **native = the window size, 1:1 pixels**), window size
@@ -152,9 +153,13 @@ with `regen = off` in the config / `regen off` in the console.
 
 Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
 
-- **FRAG** — bounces, explodes after 2.1s
-- **STICKY** — sticks to whatever it hits, 1.5s fuse
-- **MOLOTOV** — smashes and leaves a burning patch (4s, 5 dmg/tick)
+- **FRAG** — bounces, explodes after 2.1s. Radius 10, damage 175
+- **STICKY** — sticks to whatever it hits, 1.5s fuse. Radius 8.5, damage 150
+- **MOLOTOV** — smashes and leaves a burning patch (4s, 5 dmg/tick, radius 4)
+- **C4** — sticks where it lands and waits. Press the grenade key again to
+  detonate it (radius 12, damage 230). **While a charge is armed you cannot
+  fire or switch weapons** — the HUD shows "C4 ARMED / [key] DETONATE".
+  Dying drops your charge.
 
 A server can force one type for everyone: `grenade = any|frag|sticky|molotov`
 in the config or `grenade <type>` in the console.

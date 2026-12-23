@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	rr "ratratrat"
 )
 
 // Settings is the user's client configuration, persisted to settings.json.
@@ -458,7 +460,7 @@ func loadSettings() {
 	num("fisheye", &s.Fisheye, 0, 1, d.Fisheye)
 	num("shake_scale", &s.ShakeScale, 0, 2, d.ShakeScale)
 	num("sharpness", &s.Sharpness, 0, 1, d.Sharpness)
-	if !decodeField(raw, "grenade_type", &s.GrenadeType) || s.GrenadeType < 0 || s.GrenadeType > 2 {
+	if !decodeField(raw, "grenade_type", &s.GrenadeType) || s.GrenadeType < 0 || s.GrenadeType >= rr.NUM_GREN {
 		s.GrenadeType = d.GrenadeType
 		changed = true
 	}

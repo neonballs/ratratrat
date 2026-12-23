@@ -46,12 +46,14 @@ const (
 	W_SHOTGUN   = rr.W_SHOTGUN
 	W_MGUN      = rr.W_MGUN
 	NUMW        = rr.NUMW
+	NUM_GREN    = rr.NUM_GREN
 )
 
 var (
 	weapons         = rr.Weapons
 	Classes         = rr.Classes
 	StandardLoadout = rr.StandardLoadout
+	GrenadeNames    = rr.GrenadeNames
 	SunDir          = rr.SunDir
 	V3              = rr.V3
 )

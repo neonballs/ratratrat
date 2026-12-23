@@ -96,6 +96,7 @@ type Actor struct {
 	HoldRespawn        bool    // server: don't auto-respawn yet (player is picking a class)
 	Dead               bool    // wave rats: finished dying, remove from the world
 	GrenadeType        int     // which grenade this actor throws (GREN_*)
+	C4Weapon           int     // weapon held while a C4 charge is armed
 	WallRun            bool    // currently running along a wall (in the air)
 	WallNormal         Vec3    // outward normal of the wall being run on
 	WallRoll           float64 // model roll angle so the legs touch the wall

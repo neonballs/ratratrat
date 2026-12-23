@@ -36,6 +36,9 @@ type Grenade struct {
 	Damage   int     // impact damage (arrow / knife)
 	Radius   float64 // explosion / fire radius
 	Stuck    bool    // sticky: attached to a surface
+	C4       bool    // C4: no fuse; explodes when its owner detonates it
+	Armed    bool    // C4: planted and waiting for the detonation
+	Detonate bool    // C4: detonate on the next update
 }
 
 type Orb struct {
@@ -194,7 +197,9 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.ClassMode = cfg.ClassMode
 	g.Nametags = !cfg.NoNametags
 	g.NoRegen = cfg.NoRegen
-	g.GrenadeType = cfg.GrenadeType
+	// offline play: the player picks their grenade in settings (the client
+	// sends it with every input); only the server can force a type
+	g.GrenadeType = -1
 	g.CustomLoadout = cfg.CustomLoadout
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
@@ -618,6 +623,7 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.OrbCD = 0
 	a.DashCD = 0
 	a.GrenadeCD = 0
+	a.C4Weapon = a.Weapon
 	a.Respawn = 0
 	a.HoldRespawn = false
 	a.BurstLeft = 0
@@ -726,6 +732,7 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 			g.emit("kill", t.Pos, by.ID)
 		}
 		g.emit("death", t.Pos, t.ID)
+		g.dropC4(t)
 		if t.Carrying != 0 {
 			g.dropFlag(t)
 		}
@@ -1148,7 +1155,7 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	a.Yaw = in.Yaw
 	a.Pitch = clamp(in.Pitch, -1.5, 1.5)
 	a.JumpPress = in.JumpPress
-	if in.Weapon >= 0 && in.Weapon < NUMW {
+	if in.Weapon >= 0 && in.Weapon < NUMW && !g.C4Locked(a) {
 		a.Weapon = in.Weapon
 	}
 	if in.GrenadeType >= 0 && in.GrenadeType < NUM_GREN {
@@ -1190,8 +1197,13 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 		a.DashCD = 0.75
 		a.OnGround = false
 	}
+	locked := g.C4Locked(a)
+	if locked {
+		// hold the current weapon: only the detonator works
+		a.Weapon = a.C4Weapon
+	}
 	fired := false
-	if in.Fire && a.Cool[a.Weapon] <= 0 {
+	if in.Fire && a.Cool[a.Weapon] <= 0 && !locked {
 		g.fireWeapon(a)
 		fired = true
 	}
@@ -1209,8 +1221,16 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	return fired
 }
 
-// fireGrenade lobs a bouncing frag grenade.
+// fireGrenade throws the actor's grenade type. For C4 the same key detonates
+// a planted charge (and the actor cannot use other weapons while it is armed).
 func (g *Game) fireGrenade(a *Actor) {
+	if a.GrenadeType == GREN_C4 {
+		if armed := g.armedC4(a); armed != nil {
+			armed.Detonate = true
+			a.GrenadeCD = 0.4
+			return
+		}
+	}
 	if a.GrenadeCD > 0 {
 		return
 	}
@@ -1223,12 +1243,20 @@ func (g *Game) fireGrenade(a *Actor) {
 	case GREN_STICKY:
 		g.Grenades = append(g.Grenades, &Grenade{
 			Pos: pos, Vel: vel, Fuse: 2.2, Owner: a,
-			Kind: WK_STICKY, Damage: 100, Radius: 6.0,
+			Kind: WK_STICKY, Damage: int(GREN_STICKY_DAMAGE), Radius: GREN_STICKY_RADIUS,
 		})
 	case GREN_MOLOTOV:
 		g.Grenades = append(g.Grenades, &Grenade{
 			Pos: pos, Vel: vel, Fuse: 1.6, Owner: a,
-			Kind: WK_MOLOTOV, Damage: 18, Radius: 3.5,
+			Kind: WK_MOLOTOV, Damage: int(GREN_MOLOTOV_DAMAGE), Radius: GREN_MOLOTOV_RADIUS,
+		})
+	case GREN_C4:
+		// sticks where it lands; no fuse — detonated by its owner
+		a.C4Weapon = a.Weapon
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 1e9, Owner: a,
+			Kind: WK_STICKY, Damage: int(GREN_C4_DAMAGE), Radius: GREN_C4_RADIUS,
+			C4: true,
 		})
 	default: // GREN_FRAG
 		g.Grenades = append(g.Grenades, &Grenade{
@@ -1238,10 +1266,31 @@ func (g *Game) fireGrenade(a *Actor) {
 	}
 }
 
-const (
-	GREN_RADIUS = 7.0
-	GREN_DAMAGE = 130.0
-)
+// armedC4 returns the actor's planted C4 charge, if any.
+func (g *Game) armedC4(a *Actor) *Grenade {
+	for _, gr := range g.Grenades {
+		if gr.C4 && gr.Armed && gr.Owner == a {
+			return gr
+		}
+	}
+	return nil
+}
+
+// dropC4 removes any C4 charge owned by the actor (on death/respawn).
+func (g *Game) dropC4(a *Actor) {
+	out := g.Grenades[:0]
+	for _, gr := range g.Grenades {
+		if gr.C4 && gr.Owner == a {
+			continue
+		}
+		out = append(out, gr)
+	}
+	g.Grenades = out
+}
+
+// C4Locked reports whether an actor is holding an armed C4 (cannot use other
+// weapons until it is detonated).
+func (g *Game) C4Locked(a *Actor) bool { return g.armedC4(a) != nil }
 
 // ExplodeGrenade is the exported entry point used by tests/tools.
 func (g *Game) ExplodeGrenade(p Vec3, owner *Actor) { g.explodeGrenade(p, owner) }
@@ -1311,6 +1360,16 @@ func (g *Game) updateGrenades(dt float64) {
 	n := g.Grenades[:0]
 	for _, gr := range g.Grenades {
 		gr.Blink += dt
+		if gr.Detonate {
+			g.explodeAt(gr.Pos, gr.Owner, gr.Radius, float64(gr.Damage))
+			continue
+		}
+		if gr.C4 && gr.Stuck {
+			// planted: armed and waiting for the owner to detonate it
+			gr.Armed = true
+			n = append(n, gr)
+			continue
+		}
 		gr.Fuse -= dt
 		if gr.Stuck {
 			if gr.Fuse <= 0 {

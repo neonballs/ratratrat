@@ -379,14 +379,14 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			case GREN_STICKY:
 				g.Grenades = append(g.Grenades, &Grenade{
 					Pos: pos, Vel: vel, Fuse: 2.2, Owner: b,
-					Kind: WK_STICKY, Damage: 100, Radius: 6.0,
+					Kind: WK_STICKY, Damage: int(GREN_STICKY_DAMAGE), Radius: GREN_STICKY_RADIUS,
 				})
 			case GREN_MOLOTOV:
 				g.Grenades = append(g.Grenades, &Grenade{
 					Pos: pos, Vel: vel, Fuse: 1.6, Owner: b,
-					Kind: WK_MOLOTOV, Damage: 18, Radius: 3.5,
+					Kind: WK_MOLOTOV, Damage: int(GREN_MOLOTOV_DAMAGE), Radius: GREN_MOLOTOV_RADIUS,
 				})
-			default:
+			default: // frag (bots also use C4 as a plain timed frag)
 				g.Grenades = append(g.Grenades, &Grenade{
 					Pos: pos, Vel: vel, Fuse: 2.1, Owner: b,
 					Kind: WK_FRAG, Damage: int(GREN_DAMAGE), Radius: GREN_RADIUS,

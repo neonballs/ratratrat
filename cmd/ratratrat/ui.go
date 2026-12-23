@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -402,8 +403,27 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	bar(screen, dx+104, dy+26, 180, 12, 1-clamp(p.DashCD/0.75, 0, 1), colCyan)
 	drawText(screen, "ORB", dx+14, dy+48, 1.3, colText)
 	bar(screen, dx+104, dy+50, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
-	drawText(screen, "FRAG", dx+14, dy+72, 1.3, colText)
-	bar(screen, dx+104, dy+74, 180, 12, 1-clamp(p.GrenadeCD/1.1, 0, 1), colGood)
+	if g.C4Locked(p) {
+		// C4 planted: the detonator is the only thing that works
+		blink := int(uiTime*6)%2 == 0
+		c := colWarn
+		if blink {
+			c = color.RGBA{255, 240, 140, 255}
+		}
+		drawText(screen, "C4 ARMED", dx+14, dy+72, 1.3, c)
+		key := strings.ToUpper(settings.Controls["grenade"])
+		if key == "" {
+			key = "G"
+		}
+		drawText(screen, "["+key+"] DETONATE", dx+104, dy+72, 1.3, colText)
+	} else {
+		gname := "FRAG"
+		if p.GrenadeType >= 0 && p.GrenadeType < NUM_GREN {
+			gname = GrenadeNames[p.GrenadeType]
+		}
+		drawText(screen, gname, dx+14, dy+72, 1.3, colText)
+		bar(screen, dx+104, dy+74, 180, 12, 1-clamp(p.GrenadeCD/1.1, 0, 1), colGood)
+	}
 
 	// --- top-left: mode panel ---
 	ty := 20 - topOff

@@ -98,10 +98,23 @@ const (
 	GREN_FRAG = iota
 	GREN_STICKY
 	GREN_MOLOTOV
+	GREN_C4
 	NUM_GREN
 )
 
-var GrenadeNames = [NUM_GREN]string{"FRAG", "STICKY", "MOLOTOV"}
+var GrenadeNames = [NUM_GREN]string{"FRAG", "STICKY", "MOLOTOV", "C4"}
+
+// Grenade blast tuning.
+const (
+	GREN_RADIUS         = 10.0 // frag blast radius
+	GREN_DAMAGE         = 175.0
+	GREN_STICKY_RADIUS  = 8.5
+	GREN_STICKY_DAMAGE  = 150.0
+	GREN_C4_RADIUS      = 12.0
+	GREN_C4_DAMAGE      = 230.0
+	GREN_MOLOTOV_RADIUS = 4.0
+	GREN_MOLOTOV_DAMAGE = 18.0
+)
 
 // FireArea is a lingering burning patch (molotov).
 type FireArea struct {

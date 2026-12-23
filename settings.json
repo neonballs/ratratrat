@@ -34,7 +34,7 @@
   "show_fps": true,
   "aa": 0,
   "gpu_post": true,
-  "window": "1080",
+  "window": "720",
   "nametags": true,
   "death_color_on": true,
   "death_color": [
@@ -71,6 +71,7 @@
       "classmode": false,
       "redbots": 4,
       "bluebots": 3,
+      "mapidx": 0,
       "noregen": false
     },
     "dm": {
@@ -84,6 +85,7 @@
       "classmode": false,
       "redbots": 4,
       "bluebots": 3,
+      "mapidx": 0,
       "noregen": false
     },
     "waves": {
@@ -95,8 +97,9 @@
       "darkness": 0,
       "fog": 0,
       "classmode": false,
-      "redbots": 3,
-      "bluebots": 4,
+      "redbots": 0,
+      "bluebots": 0,
+      "mapidx": 2,
       "noregen": false
     }
   }
