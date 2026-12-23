@@ -72,6 +72,8 @@ type Actor struct {
 	OrbCD              float64
 	DashCD             float64
 	GrenadeCD          float64
+	GrenadeAmmo        int     // grenade charges left (0..GRENADE_MAX)
+	GrenadeRegen       float64 // seconds toward the next charge
 	Respawn            float64
 	Frags              int
 	Deaths             int

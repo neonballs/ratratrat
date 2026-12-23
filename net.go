@@ -18,32 +18,34 @@ type Input struct {
 
 // ActorState is one actor inside a snapshot.
 type ActorState struct {
-	ID         int
-	Pos        [3]float64
-	Vel        [3]float64
-	Yaw        float64
-	Pitch      float64
-	Health     int
-	Alive      bool
-	Weapon     int
-	Team       int
-	Frags      int
-	Deaths     int
-	Carrying   int
-	HurtFlash  float64
-	Name       string
-	Color      [3]byte
-	Collar     [3]byte
-	Flashlight bool
-	Class      int
-	MustPick   bool
-	Sliding    bool
-	Blind      float64
-	WallRun    bool
-	WallRoll   float64
-	MaxHealth  int
-	Loadout    []int
-	IsBot      bool
+	ID           int
+	Pos          [3]float64
+	Vel          [3]float64
+	Yaw          float64
+	Pitch        float64
+	Health       int
+	Alive        bool
+	Weapon       int
+	Team         int
+	Frags        int
+	Deaths       int
+	Carrying     int
+	HurtFlash    float64
+	Name         string
+	Color        [3]byte
+	Collar       [3]byte
+	Flashlight   bool
+	Class        int
+	MustPick     bool
+	Sliding      bool
+	Blind        float64
+	GrenadeAmmo  int
+	GrenadeRegen float64
+	WallRun      bool
+	WallRoll     float64
+	MaxHealth    int
+	Loadout      []int
+	IsBot        bool
 }
 
 type OrbState struct {
@@ -257,6 +259,8 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Class = as.Class
 		a.MustPick = as.MustPick
 		a.Blind = as.Blind
+		a.GrenadeAmmo = as.GrenadeAmmo
+		a.GrenadeRegen = as.GrenadeRegen
 		if as.ID != localID {
 			a.WallRun = as.WallRun
 			a.WallRoll = as.WallRoll

@@ -624,6 +624,8 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.OrbCD = 0
 	a.DashCD = 0
 	a.GrenadeCD = 0
+	a.GrenadeAmmo = GRENADE_MAX
+	a.GrenadeRegen = 0
 	a.Blind = 0
 	a.C4Weapon = a.Weapon
 	a.Respawn = 0
@@ -1238,15 +1240,15 @@ func (g *Game) fireGrenade(a *Actor) {
 			return
 		}
 	}
-	if a.GrenadeCD > 0 {
+	if a.GrenadeCD > 0 || a.GrenadeAmmo <= 0 {
 		return
 	}
-	// flash and smoke are powerful utility: longer cooldown
-	if a.GrenadeType == GREN_FLASH || a.GrenadeType == GREN_SMOKE {
-		a.GrenadeCD = 2.6
-	} else {
-		a.GrenadeCD = 1.1
+	wasFull := a.GrenadeAmmo == GRENADE_MAX
+	a.GrenadeAmmo--
+	if wasFull {
+		a.GrenadeRegen = 0 // the 7 s recharge starts from this throw
 	}
+	a.GrenadeCD = GRENADE_THROW_CD
 	g.emit("throw", a.Pos, a.ID)
 	d := a.aimDir()
 	pos := a.eyePos().Add(d.Mul(0.5))
@@ -1542,6 +1544,19 @@ func (g *Game) Update(dt float64) {
 		}
 		if a.GrenadeCD > 0 {
 			a.GrenadeCD -= dt
+		}
+		// grenade charges regenerate one at a time
+		if a.GrenadeAmmo < GRENADE_MAX {
+			a.GrenadeRegen += dt
+			if a.GrenadeRegen >= GRENADE_REGEN {
+				a.GrenadeRegen -= GRENADE_REGEN
+				a.GrenadeAmmo++
+				if a.GrenadeAmmo > GRENADE_MAX {
+					a.GrenadeAmmo = GRENADE_MAX
+				}
+			}
+		} else {
+			a.GrenadeRegen = 0
 		}
 		g.stepBurst(a, dt)
 		if a.HurtFlash > 0 {

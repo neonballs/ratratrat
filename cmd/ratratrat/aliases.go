@@ -48,6 +48,8 @@ const (
 	NUMW             = rr.NUMW
 	NUM_GREN         = rr.NUM_GREN
 	GREN_FLASH_BLIND = rr.GREN_FLASH_BLIND
+	GRENADE_MAX      = rr.GRENADE_MAX
+	GRENADE_REGEN    = rr.GRENADE_REGEN
 )
 
 var (

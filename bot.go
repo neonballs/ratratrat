@@ -418,8 +418,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// frag grenade: occasional lob when the target is at range
-	if sees && tgt != nil && b.GrenadeCD <= 0 && edist > 9 && edist < 28 && g.Rng.Float64() < sk.GrenadeProb {
+	if sees && tgt != nil && b.GrenadeCD <= 0 && b.GrenadeAmmo > 0 && edist > 9 && edist < 28 && g.Rng.Float64() < sk.GrenadeProb {
 		b.GrenadeCD = 4.5
+		b.GrenadeAmmo--
 		aimAt := tgt.Pos.Add(V3(0, 0, 0.5)).Sub(b.eyePos())
 		al := aimAt.Len()
 		if al > 0.1 {

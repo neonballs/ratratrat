@@ -428,8 +428,29 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		if p.GrenadeType >= 0 && p.GrenadeType < NUM_GREN {
 			gname = GrenadeNames[p.GrenadeType]
 		}
+		ammo := p.GrenadeAmmo
+		if ammo < 0 {
+			ammo = 0
+		}
 		drawText(screen, gname, dx+14, dy+72, 1.3, colText)
-		bar(screen, dx+104, dy+74, 180, 12, 1-clamp(p.GrenadeCD/1.1, 0, 1), colGood)
+		// ammo pips: one per charge, filled = available
+		for i := 0; i < GRENADE_MAX; i++ {
+			px := dx + 104 + i*18
+			py := dy + 74
+			col := color.RGBA{40, 40, 56, 255}
+			if i < ammo {
+				col = colGood
+			}
+			fillRect(screen, px, py, 14, 12, col)
+			strokeRect(screen, px, py, 14, 12, 1, color.RGBA{90, 90, 120, 255})
+		}
+		// recharge progress toward the next charge
+		if ammo < GRENADE_MAX {
+			frac := clamp(p.GrenadeRegen/GRENADE_REGEN, 0, 1)
+			bar(screen, dx+166, dy+74, 118, 12, frac, colCyan)
+		} else {
+			drawText(screen, "FULL", dx+166, dy+74, 1.2, colDim)
+		}
 	}
 
 	// --- top-left: mode panel ---

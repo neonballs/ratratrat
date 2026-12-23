@@ -122,6 +122,13 @@ const (
 	GREN_FLASH_BLIND    = 3.2 // seconds of blindness for a clear view of the flash
 	GREN_SMOKE_RADIUS   = 6.5
 	GREN_SMOKE_LIFE     = 9.0
+
+	// Grenades are limited ammo: you carry up to GRENADE_MAX charges of your
+	// chosen type. One charge regenerates every GRENADE_REGEN seconds, and
+	// dying refills you to full.
+	GRENADE_MAX      = 3
+	GRENADE_REGEN    = 7.0
+	GRENADE_THROW_CD = 0.35 // short anti-spam delay between throws
 )
 
 // SmokeArea is a smoke cloud: it blocks line of sight (bots can't see

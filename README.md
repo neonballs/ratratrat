@@ -167,7 +167,7 @@ Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
   one-way: standing in the smoke you can see out, but anyone outside cannot
   see in. Drawn in chunky quantized bands (a flat core with a short rim) to
   match the low-poly look, and it fades out when you are inside it.
-  Flash and smoke share a longer throw cooldown (2.6 s).
+  All types share the same 3-charge ammo pool.
 
 Bots know about all of them: they back away from an armed C4, a grenade
 about to blow or a fire, they plant C4 and detonate it when a target is
