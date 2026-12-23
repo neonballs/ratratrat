@@ -298,6 +298,15 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		}
 	}
 	drawCrosshairShape(screen, cx, cy, gap, ln, th, style, chCol)
+	// flash counter: how many enemies your last flash blinded
+	if flashHits > 0 && flashHitsT > 0 {
+		a := byte(clamp(flashHitsT/0.6, 0, 1) * 255)
+		col := color.RGBA{210, 240, 255, a}
+		if flashHits >= 3 {
+			col = color.RGBA{255, 240, 150, a}
+		}
+		drawTextCenteredShadow(screen, "FLASHED x"+itoa(flashHits), cx, cy-54, 1.8, col)
+	}
 	// hit-combo counter in roman numerals (all hits: guns, melee, grenades)
 	if hitCombo > 0 && hitComboT > 0 {
 		a := byte(clamp(hitComboT/0.6, 0, 1) * 255)

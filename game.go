@@ -15,6 +15,7 @@ type Event struct {
 	Kind  string
 	Pos   Vec3
 	Actor int
+	Count int // optional count (e.g. how many actors a flash blinded)
 }
 
 // Light is a short-lived point light (explosion / impact flash).
@@ -153,6 +154,11 @@ type Game struct {
 
 func (g *Game) emit(kind string, p Vec3, actor int) {
 	g.Events = append(g.Events, Event{Kind: kind, Pos: p, Actor: actor})
+}
+
+// emitCount is emit() with a count attached (flash: number of actors blinded).
+func (g *Game) emitCount(kind string, p Vec3, actor, count int) {
+	g.Events = append(g.Events, Event{Kind: kind, Pos: p, Actor: actor, Count: count})
 }
 
 // addLight spawns a short-lived flash light.

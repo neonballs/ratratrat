@@ -263,8 +263,13 @@ func (g *Game) SpawnAtForTest(a *Actor, p Vec3) {
 // flashAt blinds every actor inside the blast radius. It is a pure area
 // effect: walls do not shield anyone from the flash.
 func (g *Game) flashAt(p Vec3, owner *Actor, radius float64) {
-	g.emit("flash", p, 0)
+	ownerID := 0
+	if owner != nil {
+		ownerID = owner.ID
+	}
+	g.emit("flash", p, ownerID)
 	g.addLight(p.Add(V3(0, 0, 0.4)), 26, 3.2, 0.5, [3]byte{255, 255, 255})
+	blinded := 0
 	for _, a := range g.Actors {
 		if !a.Alive {
 			continue
@@ -277,7 +282,15 @@ func (g *Game) flashAt(p Vec3, owner *Actor, radius float64) {
 		a.Blind = GREN_FLASH_BLIND * (0.35 + 0.65*f)
 		if a == g.Player {
 			g.setMsg("FLASHED!")
+			continue
 		}
+		// count enemies this flash caught (for the thrower's HUD counter)
+		if owner != nil && owner != a && (!IsTeamMode(g.Mode) || owner.Team != a.Team) {
+			blinded++
+		}
+	}
+	if owner != nil && blinded > 0 {
+		g.emitCount("flashed", p, ownerID, blinded)
 	}
 }
 

@@ -53,6 +53,8 @@ func startSoloWith(cfg rr.Config) {
 	killFlash = 0
 	hitCombo = 0
 	hitComboT = 0
+	flashHits = 0
+	flashHitsT = 0
 	streak = 0
 	streakMsg = ""
 	streakMsgT = 0
@@ -574,6 +576,12 @@ func updateOffline(g *Game, dt float64) {
 	if streakMsgT > 0 {
 		streakMsgT -= dt
 	}
+	if flashHitsT > 0 {
+		flashHitsT -= dt
+		if flashHitsT <= 0 {
+			flashHits = 0
+		}
+	}
 	p := g.Player
 	// always read input first: during hitstop the world freezes but the
 	// mouse must still be consumed (otherwise the movement piles up and
@@ -638,6 +646,12 @@ func updateNet(g *Game, dt float64) {
 	}
 	if streakMsgT > 0 {
 		streakMsgT -= dt
+	}
+	if flashHitsT > 0 {
+		flashHitsT -= dt
+		if flashHitsT <= 0 {
+			flashHits = 0
+		}
 	}
 	nc := netClient
 	nc.Pump()
@@ -777,6 +791,15 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("hurt", vol*0.7)
 			if p != nil && e.Actor == p.ID {
 				addViewShake(0.75)
+			}
+		case "flashed":
+			if p != nil && e.Actor == p.ID && e.Count > 0 {
+				flashHits = e.Count
+				flashHitsT = 2.2
+				playSFX("hit", 0.5)
+				if e.Count >= 3 {
+					playSFX("streak", 0.5)
+				}
 			}
 		case "hitmark":
 			if p != nil && e.Actor == p.ID {
@@ -1073,6 +1096,8 @@ var (
 	killLabel  string
 	hitCombo   int     // hits landed in the current window (roman numeral)
 	hitComboT  float64 // seconds left in the hit-combo window
+	flashHits  int     // enemies blinded by the last flash you threw
+	flashHitsT float64 // seconds left showing the flash counter
 	streak     int     // kills without dying
 	streakMsg  string  // milestone banner text
 	streakMsgT float64

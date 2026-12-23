@@ -20,7 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 4,
+  "grenade_type": 5,
   "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
@@ -34,7 +34,7 @@
   "show_fps": true,
   "aa": 0,
   "gpu_post": true,
-  "window": "720",
+  "window": "1080",
   "nametags": true,
   "death_color_on": true,
   "death_color": [
