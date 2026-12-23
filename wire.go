@@ -391,6 +391,7 @@ func EncodeSnapPacket(dst []byte, s *Snapshot, st int64) []byte {
 	w.f64(s.Time)
 	w.i32(int32(s.Wave))
 	w.i32(int32(s.FragLim))
+	w.i32(int32(s.DefFragLim))
 	w.str(s.Winner)
 	if s.Over {
 		w.u8(1)
@@ -635,6 +636,7 @@ func DecodeSnapPacket(src []byte) (Snapshot, int64, error) {
 	s.Time = r.f64()
 	s.Wave = int(r.i32())
 	s.FragLim = int(r.i32())
+	s.DefFragLim = int(r.i32())
 	s.Winner = r.str()
 	s.Over = r.u8() != 0
 	s.Scores[0] = int(r.i32())

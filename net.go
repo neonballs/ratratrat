@@ -100,6 +100,7 @@ type Snapshot struct {
 	Time       float64
 	Wave       int
 	FragLim    int
+	DefFragLim int
 	Winner     string
 	Over       bool
 	Scores     [2]int
@@ -160,6 +161,7 @@ func (g *Game) MakeSnapshotInto(s *Snapshot, tick uint64, events []Event) {
 		Time:       g.Time,
 		Wave:       g.Wave,
 		FragLim:    g.FragLim,
+		DefFragLim: g.DefFragLim,
 		Winner:     g.Winner,
 		Over:       g.Over,
 		Scores:     g.Scores,
@@ -278,6 +280,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Time = s.Time
 	g.Wave = s.Wave
 	g.FragLim = s.FragLim
+	g.DefFragLim = s.DefFragLim
 	g.Winner = s.Winner
 	g.Over = s.Over
 	g.Scores = s.Scores

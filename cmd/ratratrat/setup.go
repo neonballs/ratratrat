@@ -19,6 +19,7 @@ var (
 	setupBots     = 7
 	setupDiff     = 1
 	setupFragLim  = 15
+	setupDefFrag  = 20
 	setupTeam     = 0
 	setupFlash    = false
 	setupDark     = 0.0
@@ -130,6 +131,9 @@ func openSetup(mode int) {
 		setupBots = p.Bots
 		setupDiff = p.Difficulty
 		setupFragLim = p.FragLim
+		if p.DefFragLim > 0 {
+			setupDefFrag = p.DefFragLim
+		}
 		if mode == rr.MODE_CTF {
 			setupFragLim = 5
 		}
@@ -165,6 +169,7 @@ func openSetup(mode int) {
 	setupBots = cfg.Bots
 	setupDiff = cfg.Difficulty
 	setupFragLim = cfg.FragLim
+	setupDefFrag = 20
 	if rr.IsTeamMode(mode) {
 		setupTeam = 0
 	}
@@ -182,6 +187,7 @@ func savePreset() {
 		Bots:       setupBots,
 		Difficulty: setupDiff,
 		FragLim:    setupFragLim,
+		DefFragLim: setupDefFrag,
 		Team:       setupTeam,
 		Flashlight: setupFlash,
 		Darkness:   setupDark,
@@ -218,7 +224,7 @@ func setupConfig() rr.Config {
 	if setupMapIdx >= 0 && setupMapIdx < len(names) {
 		mapName = names[setupMapIdx]
 	}
-	c := rr.Config{Mode: setupMode, Map: mapName, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1,
+	c := rr.Config{Mode: setupMode, Map: mapName, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, DefFragLim: setupDefFrag, Team: -1,
 		Flashlight: setupFlash, Darkness: setupDark, Fog: setupFog, ClassMode: setupClass, Orb: setupOrb, Lives: setupLives, NoRegen: setupNoRegen}
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
@@ -245,6 +251,9 @@ func setupHasTeam() bool { return rr.IsTeamMode(setupMode) }
 func setupHasBots() bool { return setupMode != rr.MODE_WAVES }
 func setupHasFrag() bool { return setupMode == rr.MODE_DM || setupMode == rr.MODE_DEFUSE }
 
+// setupHasDefFrag: defuse also has a team-frag target that ends the match.
+func setupHasDefFrag() bool { return setupMode == rr.MODE_DEFUSE }
+
 // setupHasLives: limited lives / spectate is offered in the respawn modes
 func setupHasLives() bool { return setupMode == rr.MODE_DM || setupMode == rr.MODE_TDM }
 
@@ -256,6 +265,9 @@ func setupRowCount() int {
 		n++
 	}
 	if setupHasFrag() {
+		n++
+	}
+	if setupHasDefFrag() {
 		n++
 	}
 	if setupHasLives() {
@@ -295,6 +307,12 @@ func setupRowKind(i int) string {
 	if setupHasFrag() {
 		if i == 0 {
 			return "frag"
+		}
+		i--
+	}
+	if setupHasDefFrag() {
+		if i == 0 {
+			return "defrag"
 		}
 		i--
 	}
@@ -446,6 +464,22 @@ func updateSetupInput() {
 					setupFragLim = 5 + int(f*45+0.5)
 					if setupFragLim > 50 {
 						setupFragLim = 50
+					}
+				} else {
+					dragSlider = -1
+				}
+			}
+		case "defrag":
+			// draggable slider 10..60 team frags to win the defuse match
+			if clicked && hit(mx, my, setCtlX-12, y-6, sliderW+24, setBtnH+12) {
+				dragSlider = i
+			}
+			if dragSlider == i {
+				if leftDown {
+					f := clamp(float64(mx-setCtlX)/float64(sliderW), 0, 1)
+					setupDefFrag = 10 + int(f*50+0.5)
+					if setupDefFrag > 60 {
+						setupDefFrag = 60
 					}
 				} else {
 					dragSlider = -1
@@ -659,6 +693,20 @@ func drawSetup(screen *ebiten.Image) {
 			kx := setCtlX + int(float64(sliderW)*frac)
 			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
 			drawText(screen, itoa(setupFragLim), setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
+		case "defrag":
+			drawText(screen, "FRAGS TO WIN", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
+			frac := clamp(float64(setupDefFrag-10)/50.0, 0, 1)
+			ty := y + 12
+			fillRect(screen, setCtlX, ty, sliderW, 14, color.RGBA{30, 30, 44, 240})
+			fillRect(screen, setCtlX, ty, int(float64(sliderW)*frac), 14, acc)
+			bd := color.RGBA{90, 90, 120, 255}
+			if dragSlider == i {
+				bd = acc
+			}
+			strokeRect(screen, setCtlX, ty, sliderW, 14, 1, bd)
+			kx := setCtlX + int(float64(sliderW)*frac)
+			fillRect(screen, kx-3, ty-4, 6, 22, color.RGBA{250, 240, 230, 255})
+			drawText(screen, itoa(setupDefFrag), setCtlX+sliderW+16, y+10, 1.6, color.RGBA{170, 220, 255, 255})
 		case "flash":
 			drawText(screen, "FLASHLIGHT MODE", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"OFF", "ON"}

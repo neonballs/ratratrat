@@ -669,6 +669,7 @@ func drawObjectiveHelp(g *Game, screen *ebiten.Image, p *Actor) {
 			"DEFENDERS: STOP THE PLANT, OR HOLD " + useKeyName() + " ON THE BOMB TO DEFUSE",
 			"ONE LIFE PER ROUND — SQUASHED RATS WATCH A TEAMMATE",
 			dropKeyName() + " DROPS THE BOMB (ANYONE CAN PICK IT UP)",
+			"FIRST TO " + itoa(g.FragLim) + " ROUNDS — OR " + itoa(g.DefFragLim) + " FRAGS — WINS",
 		}
 	case MODE_CTF:
 		title = "CHEESE HEIST"
@@ -1196,6 +1197,15 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawTextShadow(screen, "ATK "+itoa(g.Scores[DEF_ATK]), 34, ty+52, 2, color.RGBA{255, 100, 100, 255})
 		drawTextShadow(screen, "DEF "+itoa(g.Scores[DEF_DEF]), 150, ty+52, 2, color.RGBA{110, 150, 255, 255})
 		drawText(screen, "ROUND "+itoa(g.Def.Round), 250, ty+56, 1.1, colDim)
+		// team frags toward the defuse frag target
+		if g.DefFragLim > 0 {
+			af, df := g.DefuseTeamFrags(DEF_ATK), g.DefuseTeamFrags(DEF_DEF)
+			fc := colDim
+			if af >= g.DefFragLim-3 || df >= g.DefFragLim-3 {
+				fc = colWarn
+			}
+			drawText(screen, "FRAGS "+itoa(af)+"-"+itoa(df)+" / "+itoa(g.DefFragLim), 190, ty+86, 1.2, fc)
+		}
 		// clock: round timer before the plant, fuse after it
 		clock := g.Def.RoundT
 		clockCol := colText

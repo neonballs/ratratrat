@@ -72,6 +72,7 @@ type SoloPreset struct {
 	Bots       int     `json:"bots"`
 	Difficulty int     `json:"difficulty"`
 	FragLim    int     `json:"fraglim"`
+	DefFragLim int     `json:"deffraglim"` // defuse: team frags that win the match
 	Team       int     `json:"team"`
 	Flashlight bool    `json:"flashlight"`
 	Darkness   float64 `json:"darkness"`

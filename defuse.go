@@ -281,6 +281,40 @@ func (g *Game) defuseWin(team int, msg string) {
 	}
 }
 
+// DefuseTeamFrags sums the frags of every actor on a team (exported for the HUD).
+func (g *Game) DefuseTeamFrags(team int) int { return g.defuseTeamFrags(team) }
+
+// defuseTeamFrags sums the frags of every actor on a team.
+func (g *Game) defuseTeamFrags(team int) int {
+	n := 0
+	for _, a := range g.Actors {
+		if a.Team == team {
+			n += a.Frags
+		}
+	}
+	return n
+}
+
+// defuseCheckFragWin ends the match the moment a team reaches the defuse
+// frag target. Frags count across the whole match, not per round.
+func (g *Game) defuseCheckFragWin() {
+	if g.Over || g.DefFragLim <= 0 {
+		return
+	}
+	for _, team := range []int{DEF_ATK, DEF_DEF} {
+		if g.defuseTeamFrags(team) >= g.DefFragLim {
+			g.Over = true
+			if team == DEF_ATK {
+				g.Winner = "ATTACKERS WIN"
+			} else {
+				g.Winner = "DEFENDERS WIN"
+			}
+			g.setMsg("FRAG LIMIT REACHED")
+			return
+		}
+	}
+}
+
 // updateDefuse advances the round clock and the bomb.
 func (g *Game) updateDefuse(dt float64) {
 	d := &g.Def
@@ -311,6 +345,7 @@ func (g *Game) updateDefuse(dt float64) {
 		if d.Phase == DEF_LIVE {
 			g.defuseTickRoundTimer(dt)
 			g.checkDefuseWin()
+			g.defuseCheckFragWin()
 		}
 	case DEF_OVER:
 		d.PhaseT -= dt

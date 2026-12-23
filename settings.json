@@ -99,22 +99,6 @@
       "mapidx": 2,
       "noregen": false
     },
-    "tdm": {
-      "bots": 6,
-      "difficulty": 1,
-      "fraglim": 8,
-      "team": 0,
-      "flashlight": false,
-      "darkness": 0,
-      "fog": 0,
-      "classmode": false,
-      "orb": false,
-      "lives": 0,
-      "redbots": 4,
-      "bluebots": 3,
-      "mapidx": 0,
-      "noregen": false
-    },
     "waves": {
       "bots": 7,
       "difficulty": 1,

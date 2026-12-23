@@ -86,7 +86,11 @@ const (
 	ABIL_SPOT   // sniper: long-range eyes, calls out what it sees
 	ABIL_PLANT  // attacker support: plant faster, heal nearby teammates
 	ABIL_DEFUSE // defender support: defuse faster, heal nearby teammates
+	ABIL_ARMOR  // defuse tank: takes a third less damage from everything
 )
+
+// ArmorScale is the damage multiplier applied to an ABIL_ARMOR actor.
+const ArmorScale = 0.65
 
 var Classes = []ClassDef{
 	{Name: "RUNNER", Weapon: W_SHOTGUN, Health: 0.75, Speed: 1.25, Desc: "FAST, FRAGILE SHOTGUNNER", PreferredRange: 9, Team: -1},
@@ -101,28 +105,36 @@ var Classes = []ClassDef{
 	{Name: "GUNNER", Weapon: W_DBLBARREL, Health: 0.95, Speed: 1.10, Desc: "CLOSE-RANGE DOUBLE BARREL", PreferredRange: 8, Team: -1},
 }
 
-// DefuseClasses are the forced classes for BOMB DEFUSE. The first three are
-// the attackers' picks, the last three the defenders': same three roles, but
-// each side gets its own loadout and ability.
+// DefuseClasses are the forced classes for BOMB DEFUSE. The first four are
+// the attackers' picks, the last four the defenders'. Same four roles each
+// side, but each side gets its own loadout and ability.
+//
+// The roles are deliberately far apart: a SCOUT has 70 health and moves 35%
+// faster than normal, a BREACHER/SENTINEL has 145 health, moves 20% slower
+// and shrugs off a third of all incoming damage. Nobody is "average".
 var DefuseClasses = []ClassDef{
 	// --- attackers ---
-	{Name: "SCOUT", Weapon: W_AR, Health: 0.85, Speed: 1.25,
-		Desc: "FAST RUSHER — LIGHT RIFLE", PreferredRange: 14, Team: 0, Ability: ABIL_NONE},
-	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.90, Speed: 1.00,
+	{Name: "SCOUT", Weapon: W_AR, Health: 0.70, Speed: 1.35,
+		Desc: "GLASS RUSHER — FAST LIGHT RIFLE", PreferredRange: 14, Team: 0, Ability: ABIL_NONE},
+	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.80, Speed: 0.92,
 		Desc: "ONE-SHOT RAIL — WATCHES THE LANE", PreferredRange: 30, Team: 0, Ability: ABIL_SPOT},
-	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.00, Speed: 1.00,
+	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.05, Speed: 0.95,
 		Desc: "PLANTS FAST, HEALS TEAMMATES", PreferredRange: 16, Team: 0, Ability: ABIL_PLANT},
+	{Name: "BREACHER", Weapon: W_SHOTGUN, Health: 1.45, Speed: 0.80,
+		Desc: "TANK — ARMOURED, POINT-BLANK SHOTGUN", PreferredRange: 7, Team: 0, Ability: ABIL_ARMOR},
 	// --- defenders ---
-	{Name: "SCOUT", Weapon: W_AR, Health: 0.85, Speed: 1.25,
+	{Name: "SCOUT", Weapon: W_AR, Health: 0.70, Speed: 1.35,
 		Desc: "ROTATES BETWEEN SITES FAST", PreferredRange: 14, Team: 1, Ability: ABIL_NONE},
-	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.90, Speed: 1.00,
+	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.80, Speed: 0.92,
 		Desc: "ONE-SHOT RAIL — HOLDS THE LONG LANE", PreferredRange: 30, Team: 1, Ability: ABIL_SPOT},
-	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.00, Speed: 1.00,
+	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.05, Speed: 0.95,
 		Desc: "DEFUSES FAST, HEALS TEAMMATES", PreferredRange: 16, Team: 1, Ability: ABIL_DEFUSE},
+	{Name: "SENTINEL", Weapon: W_DBLBARREL, Health: 1.45, Speed: 0.80,
+		Desc: "TANK — ARMOURED, HOLDS A CORNER", PreferredRange: 8, Team: 1, Ability: ABIL_ARMOR},
 }
 
 // DefuseClassSlots is how many classes each side picks from.
-const DefuseClassSlots = 3
+const DefuseClassSlots = 4
 
 // DefuseClassFor returns the DefuseClasses index for a team and a slot
 // (0 = scout, 1 = sniper, 2 = support).

@@ -105,6 +105,7 @@ type Config struct {
 	Bots          int
 	Difficulty    int
 	FragLim       int
+	DefFragLim    int     // defuse: team frags that win the match (0 = default)
 	Team          int     // -1 auto, 0 red, 1 blue (team modes)
 	BotTeams      []int   // explicit team per bot (team modes); empty = balanced
 	Flashlight    bool    // flashlight mode on/off (modifier)
@@ -139,6 +140,7 @@ type Game struct {
 	WaveT         float64
 	WaveCleared   bool // the cleared banner has fired for this wave
 	FragLim       int
+	DefFragLim    int // defuse: team frags that win the match (0 = off)
 	Winner        string
 	Over          bool
 	Bots          int
@@ -203,6 +205,7 @@ func newBaseGameMap(mode int, mapName string, rng *rand.Rand) *Game {
 	if mode == MODE_DEFUSE {
 		g.Def = newDefuseState(g.World)
 		g.FragLim = 8      // round wins needed for the match
+		g.DefFragLim = 20  // team frags that win the match outright
 		g.ClassMode = true // defuse always uses the defuse class set
 	}
 	if mode == MODE_CTF {
@@ -239,6 +242,9 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.CustomLoadout = cfg.CustomLoadout
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
+	}
+	if cfg.DefFragLim > 0 {
+		g.DefFragLim = cfg.DefFragLim
 	}
 	p := g.AddPlayer("YOU", cfg.Team)
 	p.Color = [3]byte{80, 200, 120}
@@ -309,6 +315,9 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g.CustomLoadout = cfg.CustomLoadout
 	if cfg.FragLim > 0 {
 		g.FragLim = cfg.FragLim
+	}
+	if cfg.DefFragLim > 0 {
+		g.DefFragLim = cfg.DefFragLim
 	}
 	if IsTeamMode(cfg.Mode) && len(cfg.BotTeams) > 0 {
 		for _, t := range cfg.BotTeams {
@@ -806,6 +815,13 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	}
 	if !t.Alive {
 		return
+	}
+	// defuse tank classes soak a third of every hit
+	if g.abilityOf(t) == ABIL_ARMOR {
+		dmg = int(float64(dmg)*ArmorScale + 0.5)
+		if dmg < 1 {
+			dmg = 1
+		}
 	}
 	t.Health -= dmg
 	t.HurtFlash = 0.25

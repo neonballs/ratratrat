@@ -498,7 +498,7 @@ func TestDefuseForcesClasses(t *testing.T) {
 	if !g.Player.MustPick {
 		t.Error("player was not asked to pick a class")
 	}
-	if len(g.PickableClasses(DEF_ATK)) != 3 || len(g.PickableClasses(DEF_DEF)) != 3 {
+	if len(g.PickableClasses(DEF_ATK)) != DefuseClassSlots || len(g.PickableClasses(DEF_DEF)) != DefuseClassSlots {
 		t.Errorf("pickable: atk %v def %v", g.PickableClasses(DEF_ATK), g.PickableClasses(DEF_DEF))
 	}
 	// a defender class must be rejected for an attacker

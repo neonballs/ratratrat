@@ -134,13 +134,24 @@ func (g *Game) updateSupportHeal(dt float64) {
 }
 
 // assignDefuseClasses gives every bot a team-legal class for the round.
+// Each team is dealt a spread of roles: the class list is shuffled per team
+// and handed out round-robin, so a full team always fields different classes
+// instead of four copies of the same one.
 func (g *Game) assignDefuseClasses() {
-	for _, a := range g.Actors {
-		if a.IsBot {
-			picks := g.pickableClasses(a.Team)
-			if len(picks) > 0 {
-				a.Class = picks[g.Rng.Intn(len(picks))]
+	for _, team := range []int{DEF_ATK, DEF_DEF} {
+		picks := g.pickableClasses(team)
+		if len(picks) == 0 {
+			continue
+		}
+		deck := append([]int(nil), picks...)
+		g.Rng.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+		n := 0
+		for _, a := range g.Actors {
+			if !a.IsBot || a.Team != team {
+				continue
 			}
+			a.Class = deck[n%len(deck)]
+			n++
 		}
 	}
 }
