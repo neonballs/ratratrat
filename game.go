@@ -125,6 +125,8 @@ type Game struct {
 	Bots          int
 	Scores        [2]int
 	HitMark       float64
+	HitCombo      int     // hits landed in the current combo window (roman numeral)
+	HitComboT     float64 // seconds left in the combo window
 	Feed          []FeedMsg
 	Msg           string
 	MsgT          float64
@@ -725,6 +727,17 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	t.SinceHurt = 0
 	t.RegenAcc = 0
 	g.emit("hurt", t.Pos, t.ID)
+	// the local player landing a hit: hit marker + combo counter (grenades too)
+	if g.Player != nil && by == g.Player && by != t {
+		g.HitMark = 0.18
+		if g.HitComboT > 0 {
+			g.HitCombo++
+		} else {
+			g.HitCombo = 1
+		}
+		g.HitComboT = 1.6
+		g.emit("hitmark", t.Pos, by.ID)
+	}
 	if t.Health <= 0 {
 		t.Health = 0
 		t.Alive = false
@@ -824,9 +837,6 @@ func (g *Game) meleeSwing(a *Actor, dir Vec3, dmg int) bool {
 	}
 	if best != nil {
 		end := o.Add(dir.Mul(bestT))
-		if a == g.Player {
-			g.HitMark = 0.18
-		}
 		g.damage(best, dmg, a)
 		g.emit("thwack", end, a.ID)
 		g.impact(end, 22, [3]byte{255, 235, 200})
@@ -869,9 +879,6 @@ func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64)
 	end := o.Add(dir.Mul(bestT))
 	melee := maxRange <= 3.5
 	if victim != nil {
-		if shooter == g.Player {
-			g.HitMark = 0.18
-		}
 		g.damage(victim, dmg, shooter)
 		if melee {
 			// melee hit: a chunky slash burst and a thwack sound
@@ -1524,6 +1531,12 @@ func (g *Game) Update(dt float64) {
 	}
 	if g.HitMark > 0 {
 		g.HitMark -= dt
+	}
+	if g.HitComboT > 0 {
+		g.HitComboT -= dt
+		if g.HitComboT <= 0 {
+			g.HitCombo = 0
+		}
 	}
 	nf := g.Feed[:0]
 	for _, f := range g.Feed {

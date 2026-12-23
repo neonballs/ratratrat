@@ -262,6 +262,12 @@ GPU path leaves only the 6 ms lighting pass; at 1280x720 it drops from
 - **Kill confirm** — the crosshair flares red and expands, "KILL" (then
   DOUBLE / TRIPLE / QUAD KILL / RAMPAGE for quick chains) appears, a ping
   plays, and offline the world freezes for 50 ms (hitstop).
+- **Hit markers** — every hit you land (guns, melee, grenades, explosions)
+  ticks a sound and shows a **roman numeral** by the crosshair counting
+  hits within a 1.6 s window (I, II, III, IV ...).
+- **Kill streaks** — kills without dying are counted and shown top-centre
+  ("STREAK n"), with banners at milestones: 3 KILLING SPREE, 5 RAMPAGE,
+  7 UNSTOPPABLE, 10 GODLIKE, 15 LEGENDARY, 20 RAT GOD. Dying resets it.
 - **TDM** kills flash the team score banner like CTF captures.
 - **Suicide costs a frag** — killing yourself (your own grenade / rocket)
   subtracts 1 from your frags and does not score for any team.

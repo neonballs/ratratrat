@@ -226,6 +226,24 @@ func initSFX() {
 		return n * env(t, 0.5, 0.03)
 	})
 
+	// --- hit marker: short high tick ---
+	sfx["hit"] = synth(0.07, func(t float64, i int) float64 {
+		f := 1500.0
+		return math.Sin(2*math.Pi*f*t) * 0.5 * math.Exp(-t*70)
+	})
+
+	// --- kill streak milestone: rising fanfare ---
+	sfx["streak"] = synth(0.5, func(t float64, i int) float64 {
+		f := 660.0
+		switch {
+		case t > 0.12 && t < 0.24:
+			f = 880
+		case t >= 0.24:
+			f = 1320
+		}
+		return (math.Sin(2*math.Pi*f*t)*0.4 + math.Sin(2*math.Pi*f*1.5*t)*0.2) * env(t, 0.5, 0.005)
+	})
+
 	// --- wave start: low horn ---
 	sfx["wave"] = synth(0.75, func(t float64, i int) float64 {
 		s := math.Sin(2*math.Pi*130*t)*0.5 + math.Sin(2*math.Pi*196*t)*0.35

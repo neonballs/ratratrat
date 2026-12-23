@@ -51,6 +51,11 @@ func startSoloWith(cfg rr.Config) {
 	viewShake = 0
 	hitstop = 0
 	killFlash = 0
+	hitCombo = 0
+	hitComboT = 0
+	streak = 0
+	streakMsg = ""
+	streakMsgT = 0
 	landDip = 0
 	camZInit = false
 	camRoll = 0
@@ -560,6 +565,15 @@ func updateOffline(g *Game, dt float64) {
 	if killFlash > 0 {
 		killFlash -= dt
 	}
+	if hitComboT > 0 {
+		hitComboT -= dt
+		if hitComboT <= 0 {
+			hitCombo = 0
+		}
+	}
+	if streakMsgT > 0 {
+		streakMsgT -= dt
+	}
 	p := g.Player
 	// always read input first: during hitstop the world freezes but the
 	// mouse must still be consumed (otherwise the movement piles up and
@@ -613,6 +627,18 @@ func updateOffline(g *Game, dt float64) {
 }
 
 func updateNet(g *Game, dt float64) {
+	if killFlash > 0 {
+		killFlash -= dt
+	}
+	if hitComboT > 0 {
+		hitComboT -= dt
+		if hitComboT <= 0 {
+			hitCombo = 0
+		}
+	}
+	if streakMsgT > 0 {
+		streakMsgT -= dt
+	}
 	nc := netClient
 	nc.Pump()
 	p := g.Player
@@ -752,12 +778,28 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			if p != nil && e.Actor == p.ID {
 				addViewShake(0.75)
 			}
+		case "hitmark":
+			if p != nil && e.Actor == p.ID {
+				if hitComboT > 0 {
+					hitCombo++
+				} else {
+					hitCombo = 1
+				}
+				hitComboT = 1.6
+				playSFX("hit", 0.55)
+			}
 		case "kill":
 			if p != nil && e.Actor == p.ID {
 				if killFlash > 0 {
 					killStreak++
 				} else {
 					killStreak = 1
+				}
+				streak++
+				if msg, ok := streakMilestone(streak); ok {
+					streakMsg = msg
+					streakMsgT = 2.6
+					playSFX("streak", 0.8)
 				}
 				killFlash = 0.9
 				switch {
@@ -779,6 +821,11 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			}
 		case "death":
 			playSFX("death", vol*0.8)
+			if p != nil && e.Actor == p.ID {
+				streak = 0
+				streakMsg = ""
+				streakMsgT = 0
+			}
 			// enemy death burst in the configured colour (client-side visual)
 			if settings.DeathColorOn && (p == nil || e.Actor != p.ID) && g != nil {
 				c := [3]byte{byte(settings.DeathColor[0]), byte(settings.DeathColor[1]), byte(settings.DeathColor[2])}
@@ -1024,6 +1071,11 @@ var (
 	killFlash  float64
 	killStreak int
 	killLabel  string
+	hitCombo   int     // hits landed in the current window (roman numeral)
+	hitComboT  float64 // seconds left in the hit-combo window
+	streak     int     // kills without dying
+	streakMsg  string  // milestone banner text
+	streakMsgT float64
 	camZ       float64
 	camZInit   bool
 	landDip    float64
@@ -1280,3 +1332,39 @@ func drawSolidBox(cam *Camera, mn, mx Vec3, c [3]byte) {
 var _ = rand.New
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) { return SCRW, SCRH }
+
+// streakMilestone returns the banner text for a kill-streak length.
+func streakMilestone(n int) (string, bool) {
+	switch n {
+	case 3:
+		return "KILLING SPREE", true
+	case 5:
+		return "RAMPAGE", true
+	case 7:
+		return "UNSTOPPABLE", true
+	case 10:
+		return "GODLIKE", true
+	case 15:
+		return "LEGENDARY", true
+	case 20:
+		return "RAT GOD", true
+	}
+	return "", false
+}
+
+// romanNumeral formats n as a roman numeral (1..20 used by the hit counter).
+func romanNumeral(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	vals := []int{10, 9, 5, 4, 1}
+	syms := []string{"X", "IX", "V", "IV", "I"}
+	out := ""
+	for i, v := range vals {
+		for n >= v {
+			out += syms[i]
+			n -= v
+		}
+	}
+	return out
+}

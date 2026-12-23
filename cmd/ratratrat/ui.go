@@ -298,6 +298,16 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		}
 	}
 	drawCrosshairShape(screen, cx, cy, gap, ln, th, style, chCol)
+	// hit-combo counter in roman numerals (all hits: guns, melee, grenades)
+	if hitCombo > 0 && hitComboT > 0 {
+		a := byte(clamp(hitComboT/0.6, 0, 1) * 255)
+		rn := romanNumeral(hitCombo)
+		col := color.RGBA{255, 240, 180, a}
+		if hitCombo >= 5 {
+			col = color.RGBA{255, 170, 90, a}
+		}
+		drawTextShadow(screen, rn, cx+26, cy-26, 1.6, col)
+	}
 	// kill confirm text
 	if killFlash > 0 {
 		k := clamp(killFlash/0.38, 0, 1)
@@ -604,6 +614,17 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)
 		drawTextCentered(screen, f.Text, SCRW-160, feedY, 1.2, color.RGBA{240, 240, 250, a})
 		feedY += 18
+	}
+
+	// --- kill streak banner ---
+	if streakMsgT > 0 && streakMsg != "" {
+		a := byte(clamp(streakMsgT/0.5, 0, 1) * 255)
+		drawTextCenteredShadow(screen, streakMsg, SCRW/2, 120, 3.2, color.RGBA{255, 200, 90, a})
+		drawTextCentered(screen, "STREAK "+itoa(streak), SCRW/2, 168, 1.6, color.RGBA{255, 235, 200, a})
+	}
+	// live streak counter under the FPS line
+	if streak >= 2 && !g.Over {
+		drawTextCenteredShadow(screen, "STREAK "+itoa(streak), SCRW/2, 30, 1.5, color.RGBA{255, 200, 110, 220})
 	}
 
 	// --- center message ---
