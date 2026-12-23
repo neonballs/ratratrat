@@ -168,8 +168,9 @@ Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
   blocks line of sight. It is one-way: standing in the smoke you can see
   out, but anyone outside cannot see in. Drawn as a real textured sphere
   (ray-cast per pixel): dark grey chunky membrane, nearly opaque from
-  outside with a soft rim; from inside you see the inner membrane, darker
-  and slightly see-through so you can just make out the room.
+  outside with a soft rim. From inside the whole view becomes a dark grey
+  translucent haze with a fine grain — thicker looking at the membrane,
+  thinner at glancing angles — so the room stays faintly visible.
   All types share the same 3-charge ammo pool.
 
 Bots know about all of them: they back away from an armed C4, a grenade
