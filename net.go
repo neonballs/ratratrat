@@ -93,6 +93,7 @@ type Snapshot struct {
 	Darkness   float64
 	Fog        float64
 	ClassMode  bool
+	MapName    string
 	NoNametags bool
 	NoRegen    bool
 	ScoreFlash float64
@@ -126,6 +127,7 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		Darkness:   g.Darkness,
 		Fog:        g.Fog,
 		ClassMode:  g.ClassMode,
+		MapName:    g.MapName,
 		NoNametags: !g.Nametags,
 		NoRegen:    g.NoRegen,
 		ScoreFlash: g.ScoreFlash,

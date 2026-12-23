@@ -107,6 +107,7 @@ func newServer(cfg Config, cfgPath string) *Server {
 		NoRegen:       !cfg.Regen,
 		GrenadeType:   grenadeTypeFor(cfg.Grenade),
 		CustomLoadout: cfg.Loadout,
+		Map:           mapForMode(cfg.Map, modeFromString(cfg.Mode), rand.New(rand.NewSource(time.Now().UnixNano()))),
 		BotTeams:      botTeamsFor(cfg.RedBots, cfg.BlueBots),
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	return &Server{
@@ -336,6 +337,7 @@ func (s *Server) rebuild() {
 		NoRegen:       !s.cfg.Regen,
 		GrenadeType:   grenadeTypeFor(s.cfg.Grenade),
 		CustomLoadout: s.cfg.Loadout,
+		Map:           mapForMode(s.cfg.Map, modeFromString(s.cfg.Mode), rand.New(rand.NewSource(time.Now().UnixNano()))),
 		BotTeams:      botTeamsFor(s.cfg.RedBots, s.cfg.BlueBots),
 	}, rand.New(rand.NewSource(time.Now().UnixNano())))
 	for _, c := range s.clients {
@@ -403,8 +405,8 @@ func main() {
 	fmt.Printf("==============================================\n")
 	fmt.Printf("  %s\n", cfg.Hostname)
 	fmt.Printf("  ratratrat server on udp :%d  (config: %s)\n", cfg.Port, activeName)
-	fmt.Printf("  mode=%s  bots=%d (%s)  fraglimit=%d  tick=%dHz snap=%dHz\n",
-		cfg.Mode, cfg.Bots, cfg.Difficulty, cfg.FragLimit, cfg.TickRate, cfg.SnapRate)
+	fmt.Printf("  mode=%s  map=%s  bots=%d (%s)  fraglimit=%d  tick=%dHz snap=%dHz\n",
+		cfg.Mode, mapForMode(cfg.Map, modeFromString(cfg.Mode), rand.New(rand.NewSource(1))), cfg.Bots, cfg.Difficulty, cfg.FragLimit, cfg.TickRate, cfg.SnapRate)
 	fmt.Printf("  type 'help' for console commands\n")
 	fmt.Printf("==============================================\n")
 

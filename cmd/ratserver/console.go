@@ -32,6 +32,8 @@ func (s *Server) handleConsole(line string) bool {
   team <id> <red|blue|auto>    move a player/bot to a team (ctf)
   kick <id>                    disconnect a player
   fraglimit <n>                set deathmatch frag limit
+  map <name|random|default>    set the map (restarts the round)
+  maps [mode]                  list maps for a mode (or all)
   nametags <on|off>            show name tags above players (live)
   regen <on|off>               health regeneration (live)
   grenade <any|frag|sticky|molotov>  force the grenade type (restarts round)
@@ -66,6 +68,7 @@ func (s *Server) handleConsole(line string) bool {
 		fmt.Printf("udp port   : %d\n", s.cfg.Port)
 		fmt.Printf("uptime     : %s\n", time.Since(s.started).Round(time.Second))
 		fmt.Printf("mode       : %s\n", modeToString(s.game.Mode))
+		fmt.Printf("map        : %s\n", s.game.MapName)
 		fmt.Printf("difficulty : %s\n", diffToString(s.game.Difficulty))
 		fmt.Printf("fraglimit  : %d\n", s.game.FragLim)
 		fmt.Printf("players    : %d human, %d bots\n", humans, bots)
@@ -227,6 +230,51 @@ func (s *Server) handleConsole(line string) bool {
 		s.game.NoRegen = !on
 		fmt.Printf("regen %s\n", map[bool]string{true: "on", false: "off"}[on])
 
+	case "map":
+		if len(args) < 1 {
+			fmt.Printf("map = %q (current: %s)\n", s.cfg.Map, s.game.MapName)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		if v != "default" && v != "random" && rr.MapByName(v) == nil {
+			fmt.Printf("unknown map %q — try 'maps'\n", v)
+			return false
+		}
+		if v == "default" {
+			v = ""
+		}
+		s.cfg.Map = v
+		s.rebuild()
+		fmt.Printf("map %s -> %s — round restarted\n", args[0], s.game.MapName)
+
+	case "maps":
+		mode := -1
+		if len(args) >= 1 {
+			switch strings.ToLower(args[0]) {
+			case "dm":
+				mode = rr.MODE_DM
+			case "ctf":
+				mode = rr.MODE_CTF
+			case "waves":
+				mode = rr.MODE_WAVES
+			case "tdm":
+				mode = rr.MODE_TDM
+			default:
+				fmt.Println("usage: maps [dm|ctf|waves|tdm]")
+				return false
+			}
+		}
+		for _, mi := range rr.Maps {
+			if mode >= 0 && mi.Mode != mode {
+				continue
+			}
+			mark := "  "
+			if mi.Name == s.game.MapName {
+				mark = "* "
+			}
+			fmt.Printf("  %s%-14s %s\n", mark, mi.Name, modeToString(mi.Mode))
+		}
+
 	case "nametags":
 		if len(args) < 1 {
 			fmt.Printf("nametags is %v\n", s.cfg.Nametags)
@@ -345,7 +393,7 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
-		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\ngrenade    = %s\nloadout    = %v\nredbots    = %d\nbluebots   = %d\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Grenade, s.cfg.Loadout, s.cfg.RedBots, s.cfg.BlueBots)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\nmap        = %s (now: %s)\ngrenade    = %s\nloadout    = %v\nredbots    = %d\nbluebots   = %d\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Map, s.game.MapName, s.cfg.Grenade, s.cfg.Loadout, s.cfg.RedBots, s.cfg.BlueBots)
 		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":

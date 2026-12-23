@@ -363,6 +363,23 @@ All three maps are enclosed by a ceiling cage, so you cannot fly out the
 top (the ceiling is flagged NoShadow so the baked sun lighting below is
 unchanged).
 
+## Maps
+
+16 maps, 4 per mode:
+
+| mode | maps |
+|---|---|
+| DEATHMATCH | arena, pit, towers, crossroads |
+| CAPTURE THE FLAG | ctf, ctf_double, ctf_tunnels, ctf_bases |
+| WAVES | waves, waves_court, waves_pillars, waves_bunker |
+| TEAM DEATHMATCH | tdm, tdm_arena, tdm_bridge, tdm_yard |
+
+Pick one in the single-player setup screen (**MAP** row, `<` / `>` cycles,
+remembered per mode in your presets) or on the server: `map <name>`,
+`map random`, `map default`, `maps [mode]` to list them. With `map = random`
+in the config (or `map random` in the console) every round restart picks a
+fresh map for the mode.
+
 ## Map sizes
 
 - **arena** (deathmatch) — 200 x 200 (40 000 m²)

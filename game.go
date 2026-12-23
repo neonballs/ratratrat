@@ -99,6 +99,7 @@ type Config struct {
 	NoRegen       bool    // disable health regeneration
 	GrenadeType   int     // -1 = players choose, else forced GREN_*
 	CustomLoadout []int   // non-empty: replace the standard loadout (weapon ids)
+	Map           string  // map id (empty = default for the mode)
 }
 
 type Game struct {
@@ -137,8 +138,9 @@ type Game struct {
 	ClassMode     bool
 	Nametags      bool
 	NoRegen       bool
-	GrenadeType   int   // forced grenade type, -1 = free choice
-	CustomLoadout []int // non-empty: overrides the standard loadout
+	MapName       string // map id
+	GrenadeType   int    // forced grenade type, -1 = free choice
+	CustomLoadout []int  // non-empty: overrides the standard loadout
 	Fires         []*FireArea
 	NoSim         bool // client view: skip bot AI / world simulation
 }
@@ -158,19 +160,20 @@ func (g *Game) setMsg(s string) {
 }
 
 func newBaseGame(mode int, rng *rand.Rand) *Game {
+	return newBaseGameMap(mode, "", rng)
+}
+
+// newBaseGameMap builds the base game on a specific map (empty = default).
+func newBaseGameMap(mode int, mapName string, rng *rand.Rand) *Game {
 	g := &Game{Mode: mode, Rng: rng, FragLim: 15, Difficulty: DIFF_NORMAL, NextID: 1, Nametags: true}
-	switch mode {
-	case MODE_CTF:
-		g.World = mapCTF()
+	g.World = BuildMap(mapName, mode)
+	g.MapName = g.World.Name
+	if mode == MODE_CTF {
 		g.Flags[0] = &Flag{Pos: g.World.RedBase, AtBase: true, Team: 0}
 		g.Flags[1] = &Flag{Pos: g.World.BluBase, AtBase: true, Team: 1}
-	case MODE_WAVES:
-		g.World = mapWaves()
+	}
+	if mode == MODE_WAVES {
 		g.WaveT = 2.0
-	case MODE_TDM:
-		g.World = mapTDM()
-	default:
-		g.World = mapArena()
 	}
 	g.World.BakeLights()
 	return g
@@ -183,7 +186,7 @@ func NewGame(mode int, rng *rand.Rand) *Game {
 
 // NewSoloGame builds an offline game with a local player and the given options.
 func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
-	g := newBaseGame(cfg.Mode, rng)
+	g := newBaseGameMap(cfg.Mode, cfg.Map, rng)
 	g.Difficulty = cfg.Difficulty
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness
@@ -251,7 +254,7 @@ func (g *Game) balancedTeam(enemyOf int) int {
 
 // NewGameWith builds a headless/server game with no local player.
 func NewGameWith(cfg Config, rng *rand.Rand) *Game {
-	g := newBaseGame(cfg.Mode, rng)
+	g := newBaseGameMap(cfg.Mode, cfg.Map, rng)
 	g.Difficulty = cfg.Difficulty
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness

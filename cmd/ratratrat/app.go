@@ -642,9 +642,9 @@ func updateNet(g *Game, dt float64) {
 		nc.SendInput(in)
 	}
 	if s := nc.Latest(); s != nil && s != nc.applied {
-		if s.Mode != g.Mode {
+		if s.Mode != g.Mode || (s.MapName != "" && s.MapName != g.MapName) {
 			// server switched mode -> new map
-			ng := rr.NewGameWith(rr.Config{Mode: s.Mode, Bots: 0}, rng)
+			ng := rr.NewGameWith(rr.Config{Mode: s.Mode, Map: s.MapName, Bots: 0}, rng)
 			ng.NoSim = true
 			ng.ApplySnapshot(*s, nc.ID())
 			ng.Player = ng.ActorByID(nc.ID())

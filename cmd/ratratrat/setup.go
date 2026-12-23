@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -25,13 +26,32 @@ var (
 	setupNoRegen  = false
 	setupRedBots  = 4
 	setupBlueBots = 3
+	setupMapIdx   = 0
 	lastSoloCfg   = rr.Config{Mode: rr.MODE_DM, Bots: 7, Difficulty: 1, FragLim: 15}
 )
+
+// rowPitch returns the vertical pitch for the current mode's rows so the
+// whole form (including the START button) always fits above ESC = BACK.
+func rowPitch() int {
+	n := setupRowCount()
+	if n < 1 {
+		return setRowH
+	}
+	avail := 684 - setRowY // bottom limit for the START button
+	p := (avail - 52) / n
+	if p > setRowH {
+		p = setRowH
+	}
+	if p < 34 {
+		p = 34
+	}
+	return p
+}
 
 // geometry (shared between input and draw)
 const (
 	setRowY = 168 // top of the first row
-	setRowH = 50  // row pitch (rows can never overlap)
+	setRowH = 50  // max row pitch (rows can never overlap)
 	setCtlX = 470
 	setBtnW = 120
 	setBtnH = 40
@@ -56,6 +76,10 @@ func openSetup(mode int) {
 		setupNoRegen = p.NoRegen
 		setupRedBots = p.RedBots
 		setupBlueBots = p.BlueBots
+		setupMapIdx = p.MapIdx
+		if names := rr.MapsForMode(mode); setupMapIdx < 0 || setupMapIdx >= len(names) {
+			setupMapIdx = 0
+		}
 		if rr.IsTeamMode(mode) && (setupTeam < 0 || setupTeam > 1) {
 			setupTeam = 0
 		}
@@ -79,6 +103,7 @@ func openSetup(mode int) {
 	}
 	setupRedBots = 4
 	setupBlueBots = 3
+	setupMapIdx = 0
 }
 
 // savePreset remembers the current setup for this mode.
@@ -98,6 +123,7 @@ func savePreset() {
 		NoRegen:    setupNoRegen,
 		RedBots:    setupRedBots,
 		BlueBots:   setupBlueBots,
+		MapIdx:     setupMapIdx,
 	}
 	saveSettings()
 }
@@ -116,7 +142,12 @@ func defaultSoloCfg(mode int) rr.Config {
 }
 
 func setupConfig() rr.Config {
-	c := rr.Config{Mode: setupMode, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1,
+	names := rr.MapsForMode(setupMode)
+	mapName := ""
+	if setupMapIdx >= 0 && setupMapIdx < len(names) {
+		mapName = names[setupMapIdx]
+	}
+	c := rr.Config{Mode: setupMode, Map: mapName, Bots: setupBots, Difficulty: setupDiff, FragLim: setupFragLim, Team: -1,
 		Flashlight: setupFlash, Darkness: setupDark, Fog: setupFog, ClassMode: setupClass, NoRegen: setupNoRegen}
 	if setupMode == rr.MODE_WAVES {
 		c.Bots = 0
@@ -144,7 +175,7 @@ func setupHasBots() bool { return setupMode != rr.MODE_WAVES }
 func setupHasFrag() bool { return setupMode == rr.MODE_DM }
 
 func setupRowCount() int {
-	n := 7 // difficulty + flashlight + darkness + fog + class + regen + start
+	n := 8 // map + difficulty + flashlight + darkness + fog + class + regen + start
 	if setupHasTeam() {
 		n += 3 // your team + red bots + blue bots (replaces the single bot count)
 	} else if setupHasBots() {
@@ -157,6 +188,10 @@ func setupRowCount() int {
 }
 
 func setupRowKind(i int) string {
+	if i == 0 {
+		return "map"
+	}
+	i--
 	if setupHasTeam() {
 		if i == 0 {
 			return "team"
@@ -216,8 +251,18 @@ func updateSetupInput() {
 	leftDown := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
 	for i := 0; i < setupRowCount(); i++ {
-		y := setRowY + i*setRowH
+		y := setRowY + i*rowPitch()
 		switch setupRowKind(i) {
+		case "map":
+			names := rr.MapsForMode(setupMode)
+			if len(names) > 0 {
+				if clicked && hit(mx, my, setCtlX, y, 120, setBtnH) {
+					setupMapIdx = (setupMapIdx + len(names) - 1) % len(names)
+				}
+				if clicked && hit(mx, my, setCtlX+300, y, 120, setBtnH) {
+					setupMapIdx = (setupMapIdx + 1) % len(names)
+				}
+			}
 		case "team":
 			for t := 0; t < 2; t++ {
 				bx := setCtlX + t*(setBtnW+10)
@@ -365,8 +410,21 @@ func drawSetup(screen *ebiten.Image) {
 
 	mx, my := ebiten.CursorPosition()
 	for i := 0; i < setupRowCount(); i++ {
-		y := setRowY + i*setRowH
+		y := setRowY + i*rowPitch()
 		switch setupRowKind(i) {
+		case "map":
+			names := rr.MapsForMode(setupMode)
+			cur := ""
+			if setupMapIdx >= 0 && setupMapIdx < len(names) {
+				cur = names[setupMapIdx]
+			}
+			drawText(screen, "MAP", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
+			hoverL := hit(mx, my, setCtlX, y, 120, setBtnH)
+			hoverR := hit(mx, my, setCtlX+300, y, 120, setBtnH)
+			drawBtn(screen, setCtlX, y, 120, setBtnH, "<", hoverL, acc)
+			drawBtn(screen, setCtlX+300, y, 120, setBtnH, ">", hoverR, acc)
+			drawTextCenteredShadow(screen, strings.ToUpper(cur), setCtlX+195, y+10, 1.6, color.RGBA{255, 240, 220, 255})
+			drawText(screen, itoa(setupMapIdx+1)+"/"+itoa(len(names)), setCtlX+258, y+13, 1.1, color.RGBA{140, 140, 160, 255})
 		case "team":
 			drawText(screen, "YOUR TEAM", 130, y+9, 1.8, color.RGBA{220, 220, 235, 255})
 			names := []string{"RED", "BLUE"}

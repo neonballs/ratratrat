@@ -27,6 +27,7 @@ type Config struct {
 	ClassMode  bool
 	Nametags   bool
 	Regen      bool
+	Map        string // map id ("random" = pick a random map for the mode)
 	RedBots    int    // explicit red-team bot count (team modes); -1 = use bots balanced
 	BlueBots   int    // explicit blue-team bot count
 	Grenade    string // "any" | "frag" | "sticky" | "molotov"
@@ -48,6 +49,7 @@ func defaultConfig() Config {
 		Fog:        0,
 		Nametags:   true,
 		Regen:      true,
+		Map:        "",
 		RedBots:    -1,
 		BlueBots:   -1,
 		Grenade:    "any",
@@ -144,6 +146,8 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "hostname":
 			cfg.Hostname = v
+		case "map":
+			cfg.Map = strings.ToLower(v)
 		case "redbots":
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 				cfg.RedBots = n
@@ -211,6 +215,7 @@ func (c Config) Save(path string) error {
 		rg = "off"
 	}
 	fmt.Fprintf(&b, "regen = %s\n", rg)
+	fmt.Fprintf(&b, "map = %s\n", c.Map)
 	fmt.Fprintf(&b, "grenade = %s\n", c.Grenade)
 	if c.RedBots >= 0 || c.BlueBots >= 0 {
 		fmt.Fprintf(&b, "redbots = %d\n", c.RedBots)
@@ -351,4 +356,30 @@ func botTeamsFor(red, blue int) []int {
 		out = append(out, 1)
 	}
 	return out
+}
+
+// mapForMode resolves a configured map name for a mode: "" = the mode's
+// default, "random" = a random map for that mode, otherwise the named map
+// (falling back to the default if unknown).
+func mapForMode(cfgName string, mode int, rng interface{ Intn(int) int }) string {
+	names := rr.MapsForMode(mode)
+	if len(names) == 0 {
+		return ""
+	}
+	switch cfgName {
+	case "":
+		return rr.DefaultMapName(mode)
+	case "random":
+		return names[rng.Intn(len(names))]
+	}
+	for _, n := range names {
+		if n == cfgName {
+			return n
+		}
+	}
+	// a map from another mode is still allowed if it exists
+	if mi := rr.MapByName(cfgName); mi != nil {
+		return cfgName
+	}
+	return rr.DefaultMapName(mode)
 }

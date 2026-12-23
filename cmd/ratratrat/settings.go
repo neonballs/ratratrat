@@ -69,6 +69,7 @@ type SoloPreset struct {
 	ClassMode  bool    `json:"classmode"`
 	RedBots    int     `json:"redbots"`
 	BlueBots   int     `json:"bluebots"`
+	MapIdx     int     `json:"mapidx"`
 	NoRegen    bool    `json:"noregen"` // regen off (default off => regen on)
 }
 
