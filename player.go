@@ -45,6 +45,14 @@ type AIState struct {
 	PathI    int     // next waypoint index
 	PathGoal Vec3    // goal the path was computed for
 	PathT    float64 // seconds until the path is recomputed
+
+	// cover & intel (all modes)
+	Threat    Vec3    // where we believe the shooter is
+	HasThreat bool    //
+	CoverPos  Vec3    // spot that breaks the shooter's line of sight
+	HasCover  bool    //
+	CoverT    float64 // seconds left tucked in before peeking
+	CoverCD   float64 // seconds before another dive for cover is allowed
 }
 
 // Skill is a bot difficulty profile.
@@ -136,6 +144,10 @@ type Actor struct {
 	SinceHurt          float64 // seconds since last damage (drives regen)
 	RegenAcc           float64 // fractional health accumulator for regen
 	MustPick           bool    // class mode: must pick a class before spawning
+	LastHit            bool    // has this actor been damaged yet
+	LastHitBy          int     // actor ID that last damaged this actor (0 = none)
+	LastHitPos         Vec3    // where that damage came from
+	LastHitT           float64 // game time of the last damage taken
 	BurstLeft          int     // shots left in the current burst
 
 	// slide (crouch-dash): squashes the body to a pancake and cuts friction
@@ -421,8 +433,12 @@ func (a *Actor) startSlide(dir Vec3) bool {
 			d = V3(a.Vel.X/sp, a.Vel.Y/sp, 0)
 		}
 		d = d.Norm()
-		a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
-		a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
+		boost := SLIDE_BOOST - 1
+		if w := a.weightOf(); w > 0 {
+			boost *= 1 - 0.85*w
+		}
+		a.Vel.X += d.X * sp * boost
+		a.Vel.Y += d.Y * sp * boost
 	}
 	// hard ceiling: slide boosts never stack past SLIDE_MAX_SPD
 	clampHSpd(&a.Vel, SLIDE_MAX_SPD)
@@ -467,6 +483,24 @@ func (a *Actor) stopSlide(w *World) {
 	a.BodyR = PR
 }
 
+// weightOf is the mass class: 0 for a standard body, positive for a heavy
+// class (slower dash / slide / air gain / wall run) and negative for a light
+// one. Derived from the class speed multiplier so every mode agrees.
+func (a *Actor) weightOf() float64 {
+	sm := a.SpeedMult
+	if sm <= 0 {
+		sm = 1
+	}
+	w := 1 - sm
+	if w > 0.45 {
+		w = 0.45
+	}
+	if w < -0.45 {
+		w = -0.45
+	}
+	return w
+}
+
 // stepActor applies movement input (wishDir in world XY, already normalised or zero).
 func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	a.WallRunJustStarted = false
@@ -502,6 +536,11 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 			fdt = dt * SLIDE_FRICTION
 		}
 		friction(&a.Vel, fdt)
+		if w := a.weightOf(); w > 0 {
+			// a heavy body cannot carry hop speed across the ground: its
+			// carried momentum is capped just above its own max speed
+			clampHSpd(&a.Vel, maxSpd*(1+0.9*w))
+		}
 		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
 		if a.Sliding {
 			clampHSpd(&a.Vel, SLIDE_MAX_SPD)
@@ -519,7 +558,9 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		if ws > 30 {
 			ws = 30
 		}
-		accelerate(&a.Vel, wishDir, ws, 1.1, dt)
+		// heavy bodies gain less speed from air strafing, so bhop chains
+		// do not erase the class penalty
+		accelerate(&a.Vel, wishDir, ws, 1.1*(1-0.75*a.weightOf()), dt)
 		// coyote jump: just walked off a ledge and pressed jump
 		if a.Coyote > 0 && a.JumpBuf > 0 && a.Vel.Z <= 0.5 && !a.WallRun && !a.Sliding {
 			a.Vel.Z = JUMPVEL
@@ -676,11 +717,12 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 		}
 		tg := hv.Mul(1 / sp)
 		// accelerate along the wall, but never past the cap and never slow
-		// a faster-than-cap entry down
-		if sp < WALLRUN_MAXSPD {
+		// a faster-than-cap entry down. A heavy body tops out lower.
+		wcap := WALLRUN_MAXSPD * (1 - 0.5*a.weightOf())
+		if sp < wcap {
 			ns := sp + WALLRUN_ACCEL*dt
-			if ns > WALLRUN_MAXSPD {
-				ns = WALLRUN_MAXSPD
+			if ns > wcap {
+				ns = wcap
 			}
 			a.Vel.X = tg.X * ns
 			a.Vel.Y = tg.Y * ns

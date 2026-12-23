@@ -90,7 +90,7 @@ const (
 )
 
 // ArmorScale is the damage multiplier applied to an ABIL_ARMOR actor.
-const ArmorScale = 0.65
+const ArmorScale = 0.80
 
 var Classes = []ClassDef{
 	{Name: "RUNNER", Weapon: W_SHOTGUN, Health: 0.75, Speed: 1.25, Desc: "FAST, FRAGILE SHOTGUNNER", PreferredRange: 9, Team: -1},

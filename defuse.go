@@ -194,6 +194,8 @@ func (g *Game) startDefuseRound() {
 	d.RoundT = DefuseRoundTime
 	d.RoundWin = -1
 	d.Bomb = BombState{State: BOMB_CARRIED, Site: -1}
+	// new round: nobody knows anything yet
+	g.Intel = [2]TeamIntel{}
 	// fresh intel every round: the defenders start blind
 	d.Known = false
 	d.KnownT = 0

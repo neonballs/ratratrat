@@ -151,6 +151,10 @@ func (g *Game) assignDefuseClasses() {
 				continue
 			}
 			a.Class = deck[n%len(deck)]
+			// the class owns health, speed and the gun: apply it now so the
+			// bot really is the class its tag claims
+			g.applyClass(a)
+			a.Health = a.MaxHealth
 			n++
 		}
 	}

@@ -255,6 +255,20 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		b.AI.Alert = 3.0
 	}
 	b.AI.SawLast = sees
+
+	// --- cover, threat inference and team intel (all modes) ---
+	edistNow := 0.0
+	if tgt != nil {
+		edistNow = tgt.Pos.Dist(b.Pos)
+	}
+	if sees && tgt != nil {
+		g.reportIntel(b.Team, tgt.Pos, b.ID)
+	}
+	threat, haveThreat := g.updateCover(b, tgt, sees, edistNow)
+	_ = threat
+	// pinned: heading for cover, not for the objective or the fight
+	takingCover := haveThreat && b.AI.HasCover && b.AI.CoverT > 0 &&
+		b.Pos.Dist(b.AI.CoverPos) > 0.8
 	// torch discipline: bots light up while idle or when they have eyes on
 	// someone, and switch the torch off while stalking (regrouping) so
 	// they are harder to spot
@@ -272,7 +286,19 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	dist := 0.0
 	chasing := false
 	goalChase := false
-	if b.AI.Retreat > 0 && !b.AI.HasGoal {
+	if takingCover {
+		// get behind something that breaks the shooter's line of sight; the
+		// objective can wait a second, the alternative is dying in the open
+		to = b.AI.CoverPos.Sub(b.Pos)
+		dist = math.Hypot(to.X, to.Y)
+		if dist <= 0.8 {
+			// tucked in: stay put until it is time to peek back out
+			to = Vec3{}
+			dist = 1e-3
+		}
+		chasing = true
+		driveOverride = to
+	} else if b.AI.Retreat > 0 && !b.AI.HasGoal {
 		// running away: move away from the enemy (or the last known spot)
 		from := b.AI.LastPos
 		if tgt != nil {
@@ -335,6 +361,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	look := to
 	if sees && tgt != nil {
 		look = tgt.Pos.Sub(b.Pos)
+	} else if b.AI.HasCover && b.AI.CoverT > 0 && b.AI.HasThreat {
+		// hiding from a shooter we cannot see: watch the angle they shot from
+		look = b.AI.Threat.Sub(b.Pos)
 	} else if g.Mode == MODE_DEFUSE && b.AI.Camp {
 		// holding an angle: watch the way they will come
 		look = V3(math.Cos(b.AI.CampYaw), math.Sin(b.AI.CampYaw), 0)

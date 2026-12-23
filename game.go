@@ -171,7 +171,8 @@ type Game struct {
 	CustomLoadout []int  // non-empty: overrides the standard loadout
 	Fires         []*FireArea
 	Smokes        []*SmokeArea
-	NoSim         bool // client view: skip bot AI / world simulation
+	NoSim         bool         // client view: skip bot AI / world simulation
+	Intel         [2]TeamIntel // per-team last known enemy contact (bots share it)
 }
 
 func (g *Game) emit(kind string, p Vec3, actor int) {
@@ -718,11 +719,19 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 
 func (g *Game) respawn(a *Actor) {
 	if g.ClassMode && a.IsBot {
-		// bots pick a fresh class each spawn
-		a.Class = g.Rng.Intn(len(Classes))
+		// bots pick a fresh class each spawn — from the classes their team
+		// may actually use, so a defuse bot never ends up in a foreign class
+		picks := g.pickableClasses(a.Team)
+		if len(picks) > 0 {
+			a.Class = picks[g.Rng.Intn(len(picks))]
+		} else {
+			a.Class = g.Rng.Intn(len(Classes))
+		}
 	}
 	g.spawnAt(a, g.pickSpawn(a))
-	if a.IsBot {
+	// in class mode the class owns the weapon: never re-roll it out from
+	// under the class (that is how a "SNIPER" ended up holding a machine gun)
+	if a.IsBot && !g.ClassMode {
 		if len(a.Loadout) > 1 {
 			a.Weapon = a.Loadout[1+g.Rng.Intn(len(a.Loadout)-1)]
 		} else {
@@ -826,6 +835,17 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	t.Health -= dmg
 	t.HurtFlash = 0.25
 	t.SinceHurt = 0
+	// remember who shot us and from where, even through walls
+	if by != nil && by != t {
+		t.LastHit = true
+		t.LastHitBy = by.ID
+		t.LastHitPos = by.Pos
+		t.LastHitT = g.Time
+		if t.IsBot {
+			// a hit is a contact report: tell the rest of the team
+			g.reportIntel(t.Team, by.Pos, t.ID)
+		}
+	}
 	t.RegenAcc = 0
 	g.emit("hurt", t.Pos, t.ID)
 	// The client's local prediction (NoSim) must not show a hit marker: only
@@ -1386,11 +1406,17 @@ func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	// no dashing while sliding
 	if in.Dash && a.DashCD <= 0 && !a.Sliding {
 		f := a.facing()
-		a.Vel = a.Vel.Add(f.Mul(19))
+		// heavy classes get a shorter shove and a longer wait between dashes
+		w := a.weightOf()
+		imp := 19 * (1 - 0.7*w)
+		if imp < 0 {
+			imp = 0
+		}
+		a.Vel = a.Vel.Add(f.Mul(imp))
 		if a.Vel.Z < 1.2 {
 			a.Vel.Z = 1.2
 		}
-		a.DashCD = 0.75
+		a.DashCD = 0.75 * (1 + 1.1*w)
 		a.OnGround = false
 	}
 	locked := g.C4Locked(a)

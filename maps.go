@@ -166,6 +166,7 @@ func mapPit() *World {
 		}
 	}
 	w.ringSpawns(0, 0, 82, 12)
+	w.dress()
 	return w
 }
 
@@ -197,6 +198,7 @@ func mapTowers() *World {
 
 	w.coverRing(0, 0, 28, 8, 2.5, 3, TEX_HAZARD)
 	w.ringSpawns(0, 0, 76, 12)
+	w.dress()
 	return w
 }
 
@@ -237,5 +239,6 @@ func mapCrossroads() *World {
 		{-60, 0, 0.1}, {60, 0, 0.1}, {0, -40, 0.1}, {0, 40, 0.1},
 		{-40, -60, 0.1}, {40, 60, 0.1}, {-40, 60, 0.1}, {40, -60, 0.1},
 	}
+	w.dress()
 	return w
 }

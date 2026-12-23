@@ -383,6 +383,11 @@ func TestDefuseSoloDefuseWithUse(t *testing.T) {
 	p.Alive = true
 	p.Pos = V3(g.Def.Sites[0].X, g.Def.Sites[0].Y, 0.05)
 	for i := 0; i < int(DefuseDefuseTime*60)+30; i++ {
+		// the point of this test is the USE key, not surviving a firefight:
+		// keep the defender on their feet so a stray bot shot cannot end the
+		// round before the defuse completes
+		p.MaxHealth = 100000
+		p.Health = p.MaxHealth
 		g.StepPlayer(p, Input{Use: true, Weapon: -1}, 1.0/60.0)
 		g.Update(1.0 / 60)
 		if g.Def.RoundWin >= 0 {

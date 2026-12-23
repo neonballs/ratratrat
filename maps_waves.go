@@ -26,6 +26,7 @@ func mapWavesCourt() *World {
 	// cover ring
 	w.coverRing(0, 0, 30, 12, 2.2, 2.5, TEX_METAL)
 	w.ringSpawns(0, 0, 66, 12)
+	w.dress()
 	return w
 }
 
@@ -50,6 +51,7 @@ func mapWavesPillars() *World {
 		w.add(p[0]-2, p[1]-2, 0, p[0]+2, p[1]+2, 2.5, TEX_HAZARD)
 	}
 	w.ringSpawns(0, 0, 62, 12)
+	w.dress()
 	return w
 }
 
@@ -78,6 +80,7 @@ func mapWavesBunker() *World {
 	w.coverRing(0, 0, 46, 8, 2.5, 3, TEX_METAL)
 
 	w.ringSpawns(0, 0, 56, 12)
+	w.dress()
 	return w
 }
 
@@ -112,6 +115,7 @@ func mapTDMArena() *World {
 		{-47, -22, 0.1}, {-47, 22, 0.1}, {47, -22, 0.1}, {47, 22, 0.1},
 		{0, -20, 0.1}, {0, 20, 0.1},
 	}
+	w.dress()
 	return w
 }
 
@@ -145,6 +149,7 @@ func mapTDMBridge() *World {
 		{-56, -20, 0.1}, {-56, 20, 0.1}, {56, -20, 0.1}, {56, 20, 0.1},
 		{-30, 0, 0.1}, {30, 0, 0.1},
 	}
+	w.dress()
 	return w
 }
 
@@ -178,5 +183,6 @@ func mapTDMYard() *World {
 		{-42, -24, 0.1}, {-42, 24, 0.1}, {42, -24, 0.1}, {42, 24, 0.1},
 		{0, -32, 0.1}, {0, 32, 0.1},
 	}
+	w.dress()
 	return w
 }

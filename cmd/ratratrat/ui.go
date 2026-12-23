@@ -1648,7 +1648,13 @@ func drawNameTags(g *Game, screen *ebiten.Image) {
 		label := a.Name
 		if g.ClassMode {
 			if c := g.ClassDefAt(a.Class); c.Name != "" {
-				label = a.Name + " · " + c.Name
+				if c.Weapon == a.Weapon {
+					label = a.Name + " · " + c.Name
+				} else if a.Weapon >= 0 && a.Weapon < NUMW {
+					// the gun in their hands disagrees with the class: show
+					// what they are actually holding instead of lying
+					label = a.Name + " · " + weapons[a.Weapon].Name
+				}
 			}
 		}
 		drawTextCenteredShadow(screen, label, int(sx), int(sy), 1.2, col)
