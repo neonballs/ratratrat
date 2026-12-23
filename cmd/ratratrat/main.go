@@ -202,6 +202,72 @@ func initGlowLUT() {
 	}
 }
 
+// drawSmoke draws a soft, occlusion-aware smoke puff: it alpha-blends the
+// framebuffer toward the smoke colour with a radial falloff (unlike drawGlow
+// which is additive and blows out to flat white on bright backgrounds).
+func drawSmoke(cam *Camera, p Vec3, size float64, col [3]byte, alpha float64) {
+	cc := cam.ToCam(p)
+	if cc.Z < 0.2 {
+		return
+	}
+	invz := 1 / cc.Z
+	sx := float64(SW)/2 + cc.X*cam.Focal*invz
+	sy := float64(SH)/2 - cc.Y*cam.Focal*invz
+	px := size * cam.Focal * invz
+	if px < 2 {
+		px = 2
+	}
+	if px > float64(SW)*1.5 {
+		px = float64(SW) * 1.5
+	}
+	r := px * 0.5
+	x0, x1 := int(sx-r), int(sx+r)
+	y0, y1 := int(sy-r), int(sy+r)
+	depth := cc.Z
+	f := fogAt(depth)
+	if f > 0.95 {
+		return
+	}
+	k := alpha * (1 - f)
+	if k <= 0.01 {
+		return
+	}
+	invR := 1 / r
+	for y := y0; y <= y1; y++ {
+		if y < 0 || y >= SH {
+			continue
+		}
+		dy := (float64(y) - sy) * invR
+		for x := x0; x <= x1; x++ {
+			if x < 0 || x >= SW {
+				continue
+			}
+			dx := (float64(x) - sx) * invR
+			d2 := dx*dx + dy*dy
+			if d2 >= 1 {
+				continue
+			}
+			idx := y*SW + x
+			if zbuf[idx] < depth-0.05 {
+				continue // behind geometry
+			}
+			// smooth gaussian falloff, zero at the rim
+			g := math.Exp(-d2*3.5) - math.Exp(-3.5)
+			if g <= 0 {
+				continue
+			}
+			a := g * k
+			if a > 0.92 {
+				a = 0.92
+			}
+			o := idx * 4
+			fb[o] = clampByte(float64(fb[o])*(1-a) + float64(col[0])*a)
+			fb[o+1] = clampByte(float64(fb[o+1])*(1-a) + float64(col[1])*a)
+			fb[o+2] = clampByte(float64(fb[o+2])*(1-a) + float64(col[2])*a)
+		}
+	}
+}
+
 // drawGlow draws a soft radial additive glow at a world point.
 //
 // It is occlusion-aware: each pixel is only lit if the geometry already

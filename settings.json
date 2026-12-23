@@ -20,7 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 0,
+  "grenade_type": 3,
   "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
@@ -98,8 +98,8 @@
       "fog": 0,
       "classmode": false,
       "redbots": 0,
-      "bluebots": 0,
-      "mapidx": 2,
+      "bluebots": 1,
+      "mapidx": 3,
       "noregen": false
     }
   }

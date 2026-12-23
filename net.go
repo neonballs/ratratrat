@@ -38,6 +38,7 @@ type ActorState struct {
 	Class      int
 	MustPick   bool
 	Sliding    bool
+	Blind      float64
 	WallRun    bool
 	WallRoll   float64
 	MaxHealth  int
@@ -65,6 +66,13 @@ type GrenadeState struct {
 	Armed  bool // C4 planted, waiting to be detonated
 	Stuck  bool
 	Radius float64
+}
+
+type SmokeState struct {
+	Pos    [3]float64
+	Radius float64
+	Life   float64
+	Max    float64
 }
 
 type FlagState struct {
@@ -103,6 +111,7 @@ type Snapshot struct {
 	ScoreFlash float64
 	ScoreTeam  int
 	Fires      []FireState
+	Smokes     []SmokeState
 }
 
 type FireState struct {
@@ -171,6 +180,11 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		s.Gren = append(s.Gren, GrenadeState{
 			Pos: [3]float64{gr.Pos.X, gr.Pos.Y, gr.Pos.Z}, Fuse: gr.Fuse,
 			Kind: gr.Kind, Armed: gr.Armed, Stuck: gr.Stuck, Radius: gr.Radius,
+		})
+	}
+	for _, s2 := range g.Smokes {
+		s.Smokes = append(s.Smokes, SmokeState{
+			Pos: [3]float64{s2.Pos.X, s2.Pos.Y, s2.Pos.Z}, Radius: s2.Radius, Life: s2.Life, Max: s2.Max,
 		})
 	}
 	for _, f := range g.Fires {
@@ -242,6 +256,7 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Flashlight = as.Flashlight
 		a.Class = as.Class
 		a.MustPick = as.MustPick
+		a.Blind = as.Blind
 		if as.ID != localID {
 			a.WallRun = as.WallRun
 			a.WallRoll = as.WallRoll
@@ -295,6 +310,13 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Orbs = g.Orbs[:0]
 	for _, os := range s.Orbs {
 		g.Orbs = append(g.Orbs, &Orb{Pos: V3(os.Pos[0], os.Pos[1], os.Pos[2])})
+	}
+	// smoke clouds
+	g.Smokes = g.Smokes[:0]
+	for _, ss := range s.Smokes {
+		g.Smokes = append(g.Smokes, &SmokeArea{
+			Pos: V3(ss.Pos[0], ss.Pos[1], ss.Pos[2]), Radius: ss.Radius, Life: ss.Life, Max: ss.Max,
+		})
 	}
 	// fire areas
 	g.Fires = g.Fires[:0]

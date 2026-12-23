@@ -257,6 +257,13 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	// name tags above the other players
 	drawNameTags(g, screen)
 
+	// --- flash grenade: white screen flash ---
+	if p.Blind > 0 {
+		k := clamp(p.Blind/GREN_FLASH_BLIND, 0, 1)
+		a := byte(clamp(k*1.5, 0, 1) * 235)
+		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{255, 255, 255, a})
+	}
+
 	// --- damage flash (red edge glow) ---
 	if p.HurtFlash > 0 {
 		a := byte(clamp(p.HurtFlash/0.25, 0, 1) * 110)

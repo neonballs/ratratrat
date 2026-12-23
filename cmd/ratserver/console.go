@@ -36,7 +36,7 @@ func (s *Server) handleConsole(line string) bool {
   maps [mode]                  list maps for a mode (or all)
   nametags <on|off>            show name tags above players (live)
   regen <on|off>               health regeneration (live)
-  grenade <any|frag|sticky|molotov|c4>  force the grenade type (restarts round)
+  grenade <any|frag|sticky|molotov|c4|flash|smoke>  force the grenade type
   loadout <ids|standard>       custom loadout, e.g. "0,1,2,3" (restarts round)
   teambots <red> <blue>        set bot counts per team (team modes; restarts round)
   loadout show                 list weapon ids and the current loadout
@@ -185,8 +185,8 @@ func (s *Server) handleConsole(line string) bool {
 			return false
 		}
 		v := strings.ToLower(args[0])
-		if v != "any" && v != "frag" && v != "sticky" && v != "molotov" && v != "c4" {
-			fmt.Println("usage: grenade <any|frag|sticky|molotov|c4>")
+		if v != "any" && v != "frag" && v != "sticky" && v != "molotov" && v != "c4" && v != "flash" && v != "smoke" {
+			fmt.Println("usage: grenade <any|frag|sticky|molotov|c4|flash|smoke>")
 			return false
 		}
 		s.cfg.Grenade = v

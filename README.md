@@ -160,6 +160,15 @@ Pick your grenade in Settings -> GAME (**GRENADE: FRAG / STICKY / MOLOTOV**):
   detonate it (radius 12, damage 230). **While a charge is armed you cannot
   fire or switch weapons** — the HUD shows "C4 ARMED / [key] DETONATE".
   Dying drops your charge.
+- **FLASH** — blinds anyone with line of sight to the burst (up to 3.2 s;
+  walls block it). Blinded bots can only see targets right next to them;
+  the player gets a white screen flash.
+- **SMOKE** — a 6.5-unit cloud for 9 s that blocks line of sight (bots
+  cannot see through it) and is drawn as soft billowing grey puffs.
+
+Bots know about all of them: they back away from an armed C4, a grenade
+about to blow or a fire, they plant C4 and detonate it when a target is
+inside the blast, and they throw flash and smoke too.
 
 A server can force one type for everyone: `grenade = any|frag|sticky|molotov`
 in the config or `grenade <type>` in the console.

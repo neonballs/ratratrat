@@ -175,7 +175,7 @@ func gameRows() []setRow {
 				return 0
 			},
 			setIdx: func(i int) { settings.CrosshairDynamic = i == 1 }},
-		{kind: rowButtons, label: "GRENADE", buttons: []string{"FRAG", "STICKY", "MOLOTOV", "C4"},
+		{kind: rowButtons, label: "GRENADE", buttons: []string{"FRAG", "STICKY", "MOLOTOV", "C4", "FLASH", "SMOKE"},
 			getIdx: func() int { return settings.GrenadeType },
 			setIdx: func(i int) { settings.GrenadeType = i }},
 		{kind: rowSlider, slider: &sliderDef{

@@ -5,6 +5,10 @@ import "math"
 // botCanSee reports whether b has line of sight to t (range + facing cone + LOS).
 func (g *Game) botCanSee(b, t *Actor) bool {
 	sk := Skills[g.Difficulty]
+	// flash-blinded: can only make out something right next to them
+	if b.Blind > 0.25 && b.Pos.Dist(t.Pos) > 4 {
+		return false
+	}
 	o := b.eyePos()
 	tp := t.eyePos()
 	d := tp.Sub(o)
@@ -43,6 +47,10 @@ func (g *Game) botCanSee(b, t *Actor) bool {
 	if hit && tw < dist-0.15 {
 		return false
 	}
+	// smoke blocks sight
+	if g.smokeBlocks(o, tp) {
+		return false
+	}
 	return true
 }
 
@@ -58,6 +66,44 @@ func (g *Game) botValidTarget(b, a *Actor) bool {
 		return a.Team != b.Team
 	}
 	return true // deathmatch: everyone is fair game
+}
+
+// botThreat returns the position of a nearby hazard the bot should back away
+// from (armed C4, a live grenade about to blow, or fire), or ok=false.
+func (g *Game) botThreat(b *Actor) (Vec3, bool) {
+	best := Vec3{}
+	found := false
+	bestD := 1e9
+	for _, gr := range g.Grenades {
+		var r float64
+		var danger bool
+		switch {
+		case gr.C4 && gr.Armed:
+			r = gr.Radius
+			danger = true
+		case gr.Fuse > 0 && gr.Fuse < 1.4 && (gr.Kind == WK_FRAG || gr.Kind == WK_STICKY):
+			r = gr.Radius
+			danger = true
+		}
+		if !danger {
+			continue
+		}
+		d := b.Pos.Dist(gr.Pos)
+		if d < r+2.5 && d < bestD {
+			bestD = d
+			best = gr.Pos
+			found = true
+		}
+	}
+	for _, f := range g.Fires {
+		d := b.Pos.Dist(f.Pos)
+		if d < f.Radius+2.0 && d < bestD {
+			bestD = d
+			best = f.Pos
+			found = true
+		}
+	}
+	return best, found
 }
 
 func (g *Game) updateBot(b *Actor, dt float64) {
@@ -303,6 +349,14 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	// --- movement abilities: jump, dash, orb, grenade ---
 	b.AI.JumpTimer -= dt
 	jump := false
+	// run away from a live hazard (armed C4, about-to-blow grenade, fire)
+	if tp, ok := g.botThreat(b); ok {
+		away := b.Pos.Sub(tp)
+		if away.Len() > 0.01 {
+			wish = away.Norm()
+			jump = true // hop out of the blast if on the ground
+		}
+	}
 	if b.AI.JumpTimer <= 0 {
 		// engaged bots hop around far more often than idle ones
 		if sees {
@@ -386,12 +440,38 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 					Pos: pos, Vel: vel, Fuse: 1.6, Owner: b,
 					Kind: WK_MOLOTOV, Damage: int(GREN_MOLOTOV_DAMAGE), Radius: GREN_MOLOTOV_RADIUS,
 				})
-			default: // frag (bots also use C4 as a plain timed frag)
+			case GREN_C4:
+				// planted charge: the bot detonates it when the target is close
+				b.C4Weapon = b.Weapon
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 1e9, Owner: b,
+					Kind: WK_STICKY, Damage: int(GREN_C4_DAMAGE), Radius: GREN_C4_RADIUS, C4: true,
+				})
+			case GREN_FLASH:
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 1.5, Owner: b,
+					Kind: WK_FLASH, Damage: 0, Radius: GREN_FLASH_RADIUS,
+				})
+			case GREN_SMOKE:
+				g.Grenades = append(g.Grenades, &Grenade{
+					Pos: pos, Vel: vel, Fuse: 1.3, Owner: b,
+					Kind: WK_SMOKE, Damage: 0, Radius: GREN_SMOKE_RADIUS,
+				})
+			default: // frag
 				g.Grenades = append(g.Grenades, &Grenade{
 					Pos: pos, Vel: vel, Fuse: 2.1, Owner: b,
 					Kind: WK_FRAG, Damage: int(GREN_DAMAGE), Radius: GREN_RADIUS,
 				})
 			}
+		}
+	}
+
+	// C4: blow it when a target is inside the blast (and we are safely outside)
+	if armed := g.armedC4(b); armed != nil && tgt != nil {
+		dt2 := tgt.Pos.Dist(armed.Pos)
+		db := b.Pos.Dist(armed.Pos)
+		if dt2 < armed.Radius*0.85 && db > armed.Radius*0.8 {
+			armed.Detonate = true
 		}
 	}
 

@@ -792,6 +792,16 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			playSFX("score", 0.9)
 		case "throw":
 			playSFX("throw", vol*0.5)
+		case "flash":
+			playSFX("flash", vol)
+			if p != nil {
+				d := p.Pos.Dist(e.Pos)
+				if d < 26 {
+					addViewShake(clamp(1-d/26, 0, 1) * 0.5)
+				}
+			}
+		case "smoke":
+			playSFX("smoke", vol*0.8)
 		case "explode":
 			playSFX("explode", vol)
 			// explosions shake you based on how close they are, not globally
@@ -1200,6 +1210,22 @@ func renderGame(g *Game) {
 	}
 	// molotov fire: a ring of animated flame blobs + a bright core so it is
 	// obvious where the fire is
+	// smoke clouds: big grey blobs that fade in and out
+	for _, s := range g.Smokes {
+		life := s.Life / s.Max
+		age := 1 - life
+		// quick billow-in, slow fade-out
+		inten := clamp(age/0.06, 0, 1) * clamp(life/0.3, 0, 1)
+		if inten <= 0.01 {
+			continue
+		}
+		c := [3]byte{172, 172, 180}
+		drawSmoke(cam, s.Pos.Add(V3(0, 0, 1.4)), s.Radius*2.2, c, 0.9*inten)
+		drawSmoke(cam, s.Pos.Add(V3(s.Radius*0.4, 0, 0.9)), s.Radius*1.5, c, 0.85*inten)
+		drawSmoke(cam, s.Pos.Add(V3(-s.Radius*0.35, s.Radius*0.25, 1.7)), s.Radius*1.4, c, 0.8*inten)
+		drawSmoke(cam, s.Pos.Add(V3(0, -s.Radius*0.35, 0.8)), s.Radius*1.5, c, 0.75*inten)
+		drawSmoke(cam, s.Pos.Add(V3(s.Radius*0.15, s.Radius*0.4, 2.2)), s.Radius*1.3, c, 0.7*inten)
+	}
 	for _, f := range g.Fires {
 		life := f.Life / f.Max
 		inten := clamp(life*3, 0, 1)

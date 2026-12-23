@@ -145,6 +145,7 @@ type Game struct {
 	GrenadeType   int    // forced grenade type, -1 = free choice
 	CustomLoadout []int  // non-empty: overrides the standard loadout
 	Fires         []*FireArea
+	Smokes        []*SmokeArea
 	NoSim         bool // client view: skip bot AI / world simulation
 }
 
@@ -623,6 +624,7 @@ func (g *Game) spawnAt(a *Actor, p Vec3) {
 	a.OrbCD = 0
 	a.DashCD = 0
 	a.GrenadeCD = 0
+	a.Blind = 0
 	a.C4Weapon = a.Weapon
 	a.Respawn = 0
 	a.HoldRespawn = false
@@ -1250,6 +1252,16 @@ func (g *Game) fireGrenade(a *Actor) {
 			Pos: pos, Vel: vel, Fuse: 1.6, Owner: a,
 			Kind: WK_MOLOTOV, Damage: int(GREN_MOLOTOV_DAMAGE), Radius: GREN_MOLOTOV_RADIUS,
 		})
+	case GREN_FLASH:
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 1.5, Owner: a,
+			Kind: WK_FLASH, Damage: 0, Radius: GREN_FLASH_RADIUS,
+		})
+	case GREN_SMOKE:
+		g.Grenades = append(g.Grenades, &Grenade{
+			Pos: pos, Vel: vel, Fuse: 1.3, Owner: a,
+			Kind: WK_SMOKE, Damage: 0, Radius: GREN_SMOKE_RADIUS,
+		})
 	case GREN_C4:
 		// sticks where it lands; no fuse — detonated by its owner
 		a.C4Weapon = a.Weapon
@@ -1380,6 +1392,14 @@ func (g *Game) updateGrenades(dt float64) {
 			continue
 		}
 		if gr.Fuse <= 0 {
+			if gr.Kind == WK_FLASH {
+				g.flashAt(gr.Pos, gr.Owner, gr.Radius)
+				continue
+			}
+			if gr.Kind == WK_SMOKE {
+				g.smokeAt(gr.Pos, gr.Radius)
+				continue
+			}
 			g.projectileExpire(gr)
 			continue
 		}
@@ -1517,6 +1537,12 @@ func (g *Game) Update(dt float64) {
 		if a.HurtFlash > 0 {
 			a.HurtFlash -= dt
 		}
+		if a.Blind > 0 {
+			a.Blind -= dt
+			if a.Blind < 0 {
+				a.Blind = 0
+			}
+		}
 		// health regeneration: wait a pause after the last hit, then tick up
 		if a.Alive {
 			a.SinceHurt += dt
@@ -1575,6 +1601,7 @@ func (g *Game) Update(dt float64) {
 		g.updateOrbs(dt)
 		g.updateGrenades(dt)
 		g.updateFires(dt)
+		g.updateSmokes(dt)
 		nl := g.Lights[:0]
 		for _, L := range g.Lights {
 			L.Life -= dt

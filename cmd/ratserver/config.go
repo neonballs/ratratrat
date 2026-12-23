@@ -158,7 +158,7 @@ func loadConfig(path string) (Config, error) {
 			}
 		case "grenade":
 			g := strings.ToLower(v)
-			if g == "frag" || g == "sticky" || g == "molotov" || g == "c4" || g == "any" {
+			if g == "frag" || g == "sticky" || g == "molotov" || g == "c4" || g == "flash" || g == "smoke" || g == "any" {
 				cfg.Grenade = g
 			}
 		case "loadout":
@@ -334,6 +334,10 @@ func grenadeTypeFor(s string) int {
 		return 2
 	case "c4":
 		return 3
+	case "flash":
+		return 4
+	case "smoke":
+		return 5
 	}
 	return -1
 }

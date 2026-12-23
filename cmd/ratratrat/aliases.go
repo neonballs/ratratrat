@@ -34,19 +34,20 @@ const (
 	MODE_WAVES = rr.MODE_WAVES
 	MODE_TDM   = rr.MODE_TDM
 
-	W_KNIFE     = rr.W_KNIFE
-	W_RAIL      = rr.W_RAIL
-	W_DBLBARREL = rr.W_DBLBARREL
-	W_ROCKET    = rr.W_ROCKET
-	W_BOW       = rr.W_BOW
-	W_AR        = rr.W_AR
-	W_KNIVES    = rr.W_KNIVES
-	W_STICKY    = rr.W_STICKY
-	W_MOLOTOV   = rr.W_MOLOTOV
-	W_SHOTGUN   = rr.W_SHOTGUN
-	W_MGUN      = rr.W_MGUN
-	NUMW        = rr.NUMW
-	NUM_GREN    = rr.NUM_GREN
+	W_KNIFE          = rr.W_KNIFE
+	W_RAIL           = rr.W_RAIL
+	W_DBLBARREL      = rr.W_DBLBARREL
+	W_ROCKET         = rr.W_ROCKET
+	W_BOW            = rr.W_BOW
+	W_AR             = rr.W_AR
+	W_KNIVES         = rr.W_KNIVES
+	W_STICKY         = rr.W_STICKY
+	W_MOLOTOV        = rr.W_MOLOTOV
+	W_SHOTGUN        = rr.W_SHOTGUN
+	W_MGUN           = rr.W_MGUN
+	NUMW             = rr.NUMW
+	NUM_GREN         = rr.NUM_GREN
+	GREN_FLASH_BLIND = rr.GREN_FLASH_BLIND
 )
 
 var (

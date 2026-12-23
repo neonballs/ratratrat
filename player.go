@@ -110,6 +110,7 @@ type Actor struct {
 	Coyote             float64 // seconds of jump grace left after leaving the ground
 	JumpBuf            float64 // seconds a jump press stays buffered
 	JumpPress          bool    // jump was pressed this tick (fresh press, for wall jump)
+	Blind              float64 // seconds of flash-blindness left
 	SinceHurt          float64 // seconds since last damage (drives regen)
 	RegenAcc           float64 // fractional health accumulator for regen
 	MustPick           bool    // class mode: must pick a class before spawning
