@@ -224,6 +224,14 @@ func videoRows() []setRow {
 					settings.WindowSize = "720"
 				}
 			}},
+		{kind: rowButtons, label: "FULLSCREEN", buttons: []string{"OFF", "ON"},
+			getIdx: func() int {
+				if settings.Fullscreen {
+					return 1
+				}
+				return 0
+			},
+			setIdx: func(i int) { settings.Fullscreen = i == 1 }},
 		{kind: rowButtons, label: "TEXTURES", buttons: []string{"SHARP", "BLURRY"},
 			getIdx: func() int {
 				if settings.SmoothTextures {
@@ -546,7 +554,7 @@ func handleSettingsMouse() {
 				settingsResetArm = 0
 				settingsDirty = true
 				saveSettings()
-				applyResolution()
+				applyDisplaySettings()
 			} else {
 				settingsResetArm = 3.0
 			}
@@ -586,6 +594,7 @@ func handleSettingsMouse() {
 					if hit(mx, my, bx, y+7, bw, btnH) {
 						r.setIdx(j)
 						settingsDirty = true
+						applyDisplaySettings()
 					}
 				}
 			}
@@ -631,8 +640,11 @@ func drawSettings(screen *ebiten.Image) {
 			bd = color.RGBA{130, 130, 170, 255}
 			tc = color.RGBA{220, 220, 235, 255}
 		}
-		fillRect(screen, tx, tabY, tabW, tabH, bg)
-		strokeRect(screen, tx, tabY, tabW, tabH, 2, bd)
+		if active {
+			fillRoundRect(screen, tx-4, tabY-4, tabW+8, tabH+8, 14, color.RGBA{colAccent.R, colAccent.G, colAccent.B, 36})
+		}
+		fillRoundRect(screen, tx, tabY, tabW, tabH, 10, bg)
+		strokeRoundRect(screen, tx, tabY, tabW, tabH, 10, 2, bd)
 		drawTextCentered(screen, name, tx+tabW/2, tabY+14, 1.8, tc)
 	}
 	// reset defaults (click twice to confirm)
@@ -651,8 +663,8 @@ func drawSettings(screen *ebiten.Image) {
 			bd = color.RGBA{200, 110, 110, 255}
 			tc = color.RGBA{255, 220, 220, 255}
 		}
-		fillRect(screen, resetBtnX, tabY, resetBtnW, tabH, bg)
-		strokeRect(screen, resetBtnX, tabY, resetBtnW, tabH, 2, bd)
+		fillRoundRect(screen, resetBtnX, tabY, resetBtnW, tabH, 10, bg)
+		strokeRoundRect(screen, resetBtnX, tabY, resetBtnW, tabH, 10, 2, bd)
 		label := "RESET DEFAULTS"
 		if armed {
 			label = "CLICK AGAIN!"
@@ -661,8 +673,8 @@ func drawSettings(screen *ebiten.Image) {
 	}
 
 	// panel
-	fillRect(screen, panelX, panelY, panelW, panelH, color.RGBA{14, 14, 24, 235})
-	strokeRect(screen, panelX, panelY, panelW, panelH, 2, color.RGBA{70, 70, 96, 255})
+	card(screen, panelX, panelY, panelW, panelH, 16, color.RGBA{14, 14, 24, 235})
+	strokeRoundRect(screen, panelX, panelY, panelW, panelH, 16, 2, color.RGBA{70, 70, 96, 255})
 
 	rows := settingsRows()
 	clampScroll()
@@ -682,15 +694,15 @@ func drawSettings(screen *ebiten.Image) {
 			frac := clamp((s.get()-s.lo)/(s.hi-s.lo), 0, 1)
 			trackH := 14
 			ty := y + 18
-			fillRect(screen, sliderX, ty, sliderW, trackH, color.RGBA{30, 30, 44, 240})
-			fillRect(screen, sliderX, ty, int(float64(sliderW)*frac), trackH, color.RGBA{255, 120, 60, 220})
+			fillRoundRect(screen, sliderX, ty, sliderW, trackH, 7, color.RGBA{30, 30, 44, 240})
+			fillRoundRect(screen, sliderX, ty, int(float64(sliderW)*frac), trackH, 7, color.RGBA{255, 120, 60, 220})
 			bd := color.RGBA{90, 90, 120, 255}
 			if dragSlider == i {
 				bd = colAccent
 			}
-			strokeRect(screen, sliderX, ty, sliderW, trackH, 1, bd)
+			strokeRoundRect(screen, sliderX, ty, sliderW, trackH, 7, 1, bd)
 			kx := sliderX + int(float64(sliderW)*frac)
-			fillRect(screen, kx-3, ty-4, 6, trackH+8, color.RGBA{250, 240, 230, 255})
+			fillRoundRect(screen, kx-4, ty-5, 8, trackH+10, 4, color.RGBA{250, 240, 230, 255})
 			drawText(screen, s.disp(s.get()), sliderX+sliderW+16, y+12, 1.5, color.RGBA{170, 220, 255, 255})
 			// collar swatch on the last collar row
 			if settingsTab == tabGame && s.label == "COLLAR BLUE" {
@@ -723,8 +735,8 @@ func drawSettings(screen *ebiten.Image) {
 					bd = color.RGBA{130, 130, 170, 255}
 					tc = color.RGBA{220, 220, 235, 255}
 				}
-				fillRect(screen, bx, by, bw, btnH, bg)
-				strokeRect(screen, bx, by, bw, btnH, 2, bd)
+				fillRoundRect(screen, bx, by, bw, btnH, 8, bg)
+				strokeRoundRect(screen, bx, by, bw, btnH, 8, 2, bd)
 				if settingsTab == tabVideo && len(r.buttons) > 2 {
 					w, h := resDims(b)
 					drawTextCentered(screen, b, bx+bw/2, by+4, 1.2, tc)
@@ -750,8 +762,8 @@ func drawSettings(screen *ebiten.Image) {
 			} else if hover {
 				bd = color.RGBA{130, 130, 170, 255}
 			}
-			fillRect(screen, kx, ky, keyW, keyH, bg)
-			strokeRect(screen, kx, ky, keyW, keyH, 2, bd)
+			fillRoundRect(screen, kx, ky, keyW, keyH, 8, bg)
+			strokeRoundRect(screen, kx, ky, keyW, keyH, 8, 2, bd)
 			drawTextCentered(screen, txt, kx+keyW/2, ky+8, 1.6, tc)
 		}
 	}

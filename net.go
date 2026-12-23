@@ -10,6 +10,9 @@ type Input struct {
 	Grenade      bool
 	Flashlight   bool // toggle request
 	Zoom         bool // zoom held (client-side view effect)
+	Use          bool // USE held (bomb defuse: plant / defuse)
+	Drop         bool // drop the bomb (defuse)
+	Build        bool // builder: place a wall
 	ClassHold    bool // hold respawn while the class picker is open
 	Slide        bool // slide request (crouch-dash)
 	GrenadeType  int  // -1 = leave as is, else GREN_*
@@ -48,6 +51,10 @@ type ActorState struct {
 	MaxHealth    int
 	Loadout      []int
 	IsBot        bool
+	// Cool is the per-weapon cooldown. The server owns it: the client's
+	// predicted cooldown is overwritten every snapshot so the two agree on
+	// when the next shot is actually allowed.
+	Cool [NUMW]float64
 }
 
 type OrbState struct {
@@ -116,6 +123,7 @@ type Snapshot struct {
 	ScoreTeam  int
 	Fires      []FireState
 	Smokes     []SmokeState
+	Defuse     DefuseSnap
 }
 
 type FireState struct {
@@ -125,9 +133,28 @@ type FireState struct {
 	Max    float64
 }
 
-// MakeSnapshot captures the current world state.
+// MakeSnapshot captures the current world state into a freshly allocated
+// Snapshot. Convenience wrapper around MakeSnapshotInto for callers that
+// keep the result (tests, offline clients).
 func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
-	s := Snapshot{
+	var s Snapshot
+	g.MakeSnapshotInto(&s, tick, events)
+	return s
+}
+
+// MakeSnapshotInto fills *s with the current world state, reusing the
+// snapshot's existing slice capacity. The server calls this every broadcast
+// on one persistent Snapshot so the tick loop allocates no garbage.
+// The returned slices are only valid until the next call with the same *s.
+func (g *Game) MakeSnapshotInto(s *Snapshot, tick uint64, events []Event) {
+	// keep the existing slice capacity across calls
+	actors := s.Actors[:0]
+	orbs := s.Orbs[:0]
+	gren := s.Gren[:0]
+	smokes := s.Smokes[:0]
+	fires := s.Fires[:0]
+	lights := s.Lights[:0]
+	*s = Snapshot{
 		Tick:       tick,
 		Mode:       g.Mode,
 		Time:       g.Time,
@@ -149,59 +176,74 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 		NoRegen:    g.NoRegen,
 		ScoreFlash: g.ScoreFlash,
 		ScoreTeam:  g.ScoreTeam,
+		Defuse:     g.defuseSnap(),
 	}
 	for _, a := range g.Actors {
-		s.Actors = append(s.Actors, ActorState{
-			ID:         a.ID,
-			Pos:        [3]float64{a.Pos.X, a.Pos.Y, a.Pos.Z},
-			Vel:        [3]float64{a.Vel.X, a.Vel.Y, a.Vel.Z},
-			Yaw:        a.Yaw,
-			Pitch:      a.Pitch,
-			Health:     a.Health,
-			Alive:      a.Alive,
-			Weapon:     a.Weapon,
-			Team:       a.Team,
-			Frags:      a.Frags,
-			Deaths:     a.Deaths,
-			Carrying:   a.Carrying,
-			HurtFlash:  a.HurtFlash,
-			Name:       a.Name,
-			Color:      a.Color,
-			Collar:     a.Collar,
-			Flashlight: a.Flashlight,
-			Class:      a.Class,
-			MustPick:   a.MustPick,
-			Sliding:    a.Sliding,
-			MaxHealth:  a.MaxHealth,
-			Loadout:    a.Loadout,
-			IsBot:      a.IsBot,
+		actors = append(actors, ActorState{
+			ID:           a.ID,
+			Pos:          [3]float64{a.Pos.X, a.Pos.Y, a.Pos.Z},
+			Vel:          [3]float64{a.Vel.X, a.Vel.Y, a.Vel.Z},
+			Yaw:          a.Yaw,
+			Pitch:        a.Pitch,
+			Health:       a.Health,
+			Alive:        a.Alive,
+			Weapon:       a.Weapon,
+			Team:         a.Team,
+			Frags:        a.Frags,
+			Deaths:       a.Deaths,
+			Carrying:     a.Carrying,
+			HurtFlash:    a.HurtFlash,
+			Name:         a.Name,
+			Color:        a.Color,
+			Collar:       a.Collar,
+			Flashlight:   a.Flashlight,
+			Class:        a.Class,
+			MustPick:     a.MustPick,
+			Sliding:      a.Sliding,
+			Blind:        a.Blind,
+			GrenadeAmmo:  a.GrenadeAmmo,
+			GrenadeRegen: a.GrenadeRegen,
+			RailStreak:   a.RailStreak,
+			RailFree:     a.RailFree,
+			WallRun:      a.WallRun,
+			WallRoll:     a.WallRoll,
+			MaxHealth:    a.MaxHealth,
+			Loadout:      a.Loadout,
+			IsBot:        a.IsBot,
+			Cool:         a.Cool,
 		})
 	}
+	s.Actors = actors
 	for _, o := range g.Orbs {
-		s.Orbs = append(s.Orbs, OrbState{Pos: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z}})
+		orbs = append(orbs, OrbState{Pos: [3]float64{o.Pos.X, o.Pos.Y, o.Pos.Z}})
 	}
+	s.Orbs = orbs
 	for _, gr := range g.Grenades {
-		s.Gren = append(s.Gren, GrenadeState{
+		gren = append(gren, GrenadeState{
 			Pos: [3]float64{gr.Pos.X, gr.Pos.Y, gr.Pos.Z}, Fuse: gr.Fuse,
 			Kind: gr.Kind, Armed: gr.Armed, Stuck: gr.Stuck, Radius: gr.Radius,
 		})
 	}
+	s.Gren = gren
 	for _, s2 := range g.Smokes {
-		s.Smokes = append(s.Smokes, SmokeState{
+		smokes = append(smokes, SmokeState{
 			Pos: [3]float64{s2.Pos.X, s2.Pos.Y, s2.Pos.Z}, Radius: s2.Radius, Life: s2.Life, Max: s2.Max,
 		})
 	}
+	s.Smokes = smokes
 	for _, f := range g.Fires {
-		s.Fires = append(s.Fires, FireState{
+		fires = append(fires, FireState{
 			Pos: [3]float64{f.Pos.X, f.Pos.Y, f.Pos.Z}, Radius: f.Radius, Life: f.Life, Max: f.Max,
 		})
 	}
+	s.Fires = fires
 	for _, L := range g.Lights {
-		s.Lights = append(s.Lights, LightState{
+		lights = append(lights, LightState{
 			Pos: [3]float64{L.Pos.X, L.Pos.Y, L.Pos.Z}, Life: L.Life, Max: L.Max,
 			Radius: L.Radius, Strength: L.Strength, Col: L.Col,
 		})
 	}
+	s.Lights = lights
 	for i := 0; i < 2; i++ {
 		f := g.Flags[i]
 		if f == nil {
@@ -218,11 +260,19 @@ func (g *Game) MakeSnapshot(tick uint64, events []Event) Snapshot {
 			Team:    f.Team,
 		}
 	}
-	return s
 }
 
 // ApplySnapshot folds a server snapshot into the local view.
 // The actor with localID keeps its predicted position (softly corrected).
+// siteListFromSnap converts the snapshot's site list to world positions.
+func siteListFromSnap(in [][3]float64) []Vec3 {
+	out := make([]Vec3, len(in))
+	for i, s := range in {
+		out[i] = V3(s[0], s[1], s[2])
+	}
+	return out
+}
+
 func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.Mode = s.Mode
 	g.Time = s.Time
@@ -242,6 +292,18 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 	g.NoRegen = s.NoRegen
 	g.ScoreFlash = s.ScoreFlash
 	g.ScoreTeam = s.ScoreTeam
+	g.Def = DefuseState{
+		Phase: s.Defuse.Phase, Round: s.Defuse.Round,
+		PhaseT: s.Defuse.PhaseT, RoundT: s.Defuse.RoundT,
+		RoundWin: s.Defuse.RoundWin, SiteR: s.Defuse.SiteR,
+		Sites: siteListFromSnap(s.Defuse.Sites),
+		Bomb: BombState{
+			Pos:  V3(s.Defuse.BombPos[0], s.Defuse.BombPos[1], s.Defuse.BombPos[2]),
+			Site: s.Defuse.BombSite, State: s.Defuse.BombState,
+			Fuse: s.Defuse.Fuse, Arm: s.Defuse.Arm, Defuse: s.Defuse.Defuse,
+			Carrier: s.Defuse.Carrier, Defuser: s.Defuse.Defuser,
+		},
+	}
 
 	seen := map[int]bool{}
 	for _, as := range s.Actors {
@@ -281,6 +343,26 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.MaxHealth = as.MaxHealth
 		a.Loadout = as.Loadout
 		a.IsBot = as.IsBot
+		if as.ID == localID {
+			// The local player predicts its own shots, so it owns its
+			// cooldown: a snapshot taken before the server processed our
+			// shot still says Cool=0 and would reset it, letting the client
+			// fire a second time (double-predicted shot -> double recoil, and
+			// the server ends up firing with the recoiled aim). Only let the
+			// server raise the cooldown, and take it verbatim when dead so a
+			// respawn resets it.
+			if !as.Alive {
+				a.Cool = as.Cool
+			} else {
+				for i := range a.Cool {
+					if as.Cool[i] > a.Cool[i] {
+						a.Cool[i] = as.Cool[i]
+					}
+				}
+			}
+		} else {
+			a.Cool = as.Cool
+		}
 		a.Team = as.Team
 		a.Health = as.Health
 		a.Alive = as.Alive
@@ -289,15 +371,25 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		a.Deaths = as.Deaths
 		a.Carrying = as.Carrying
 		a.HurtFlash = as.HurtFlash
-		a.Yaw = as.Yaw
-		a.Pitch = as.Pitch
+		// The local player owns its view angles: the server's copy is a
+		// round trip behind, and overwriting them every snapshot cancelled
+		// the mouse delta before it could accumulate (you couldn't turn).
+		if as.ID != localID {
+			a.Yaw = as.Yaw
+			a.Pitch = as.Pitch
+		}
 		target := V3(as.Pos[0], as.Pos[1], as.Pos[2])
 		if as.ID == localID {
-			if !a.Alive || a.Pos.Dist(target) > 1.5 {
+			// The client predicts its own movement; the server's copy is
+			// always one round trip behind. Only correct real divergence —
+			// dragging toward a stale position every snapshot is what makes
+			// movement feel laggy.
+			err := a.Pos.Dist(target)
+			if !a.Alive || err > 2.0 {
 				a.Pos = target
 				a.Vel = V3(as.Vel[0], as.Vel[1], as.Vel[2])
-			} else {
-				a.Pos = a.Pos.Add(target.Sub(a.Pos).Mul(0.25))
+			} else if err > 0.15 {
+				a.Pos = a.Pos.Add(target.Sub(a.Pos).Mul(0.12))
 			}
 			a.NetPrev = a.Pos
 			a.NetTarget = a.Pos
@@ -361,6 +453,39 @@ func (g *Game) ApplySnapshot(s Snapshot, localID int) {
 		f.Carrier = nil
 		if s.Flags[i].Carrier != 0 {
 			f.Carrier = g.ActorByID(s.Flags[i].Carrier)
+		}
+	}
+}
+
+// InterpActorsFrom blends remote actors between two explicit position sets
+// (keyed by actor id), at t in 0..1. The net client feeds it the two
+// snapshots that bracket its render time, which is what absorbs arrival
+// jitter: the pair stays put while a late packet is in flight instead of
+// freezing on the newest position.
+func (g *Game) InterpActorsFrom(prev, cur map[int][3]float64, t float64, localID int) {
+	if t < 0 {
+		t = 0
+	}
+	if t > 1 {
+		t = 1
+	}
+	for _, a := range g.Actors {
+		if a.ID == localID {
+			continue
+		}
+		p1, ok1 := prev[a.ID]
+		p2, ok2 := cur[a.ID]
+		switch {
+		case ok1 && ok2:
+			a.Pos = V3(
+				lerp(p1[0], p2[0], t),
+				lerp(p1[1], p2[1], t),
+				lerp(p1[2], p2[2], t),
+			)
+		case ok2:
+			a.Pos = V3(p2[0], p2[1], p2[2])
+		case ok1:
+			a.Pos = V3(p1[0], p1[1], p1[2])
 		}
 	}
 }

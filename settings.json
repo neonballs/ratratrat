@@ -3,13 +3,13 @@
   "sensitivity": 0.9988235294117647,
   "collar": [
     255,
-    108,
-    255
+    255,
+    0
   ],
   "resolution": "native",
   "threads": 16,
   "brightness": 1.5,
-  "contrast": 1.1,
+  "contrast": 1.0176470588235293,
   "saturation": 0.6294117647058823,
   "bloom": 0,
   "vignette": 0.4647058823529412,
@@ -20,7 +20,7 @@
   "sharpness": 1,
   "crisp_pixels": true,
   "smooth_textures": false,
-  "grenade_type": 5,
+  "grenade_type": 3,
   "crosshair_style": 2,
   "crosshair_size": 5,
   "crosshair_gap": 3,
@@ -35,6 +35,7 @@
   "aa": 0,
   "gpu_post": true,
   "window": "1080",
+  "fullscreen": true,
   "nametags": true,
   "death_color_on": true,
   "death_color": [
@@ -47,9 +48,14 @@
   "zoom_speed": 29.270588235294117,
   "zoom_sens": 0.55,
   "move_fov": 5.294117647058823,
+  "server_addr": "127.0.0.1:27656",
+  "player_name": "tammiemie",
+  "menu_team": 1,
   "controls": {
     "back": "S",
+    "build": "G",
     "dash": "Shift",
+    "drop": "Q",
     "flashlight": "T",
     "forward": "W",
     "grenade": "Q",
@@ -57,7 +63,8 @@
     "left": "A",
     "orb": "F",
     "right": "D",
-    "slide": "C"
+    "slide": "C",
+    "use": "E"
   },
   "presets": {
     "ctf": {
@@ -69,23 +76,27 @@
       "darkness": 0.6,
       "fog": 0.55,
       "classmode": false,
+      "orb": false,
+      "lives": 0,
       "redbots": 4,
       "bluebots": 3,
-      "mapidx": 0,
+      "mapidx": 3,
       "noregen": false
     },
     "dm": {
-      "bots": 5,
-      "difficulty": 1,
-      "fraglim": 15,
+      "bots": 0,
+      "difficulty": 0,
+      "fraglim": 5,
       "team": 0,
       "flashlight": false,
       "darkness": 0,
       "fog": 0,
       "classmode": false,
-      "redbots": 4,
-      "bluebots": 3,
-      "mapidx": 0,
+      "orb": false,
+      "lives": 0,
+      "redbots": 7,
+      "bluebots": 8,
+      "mapidx": 2,
       "noregen": false
     },
     "waves": {
@@ -97,9 +108,11 @@
       "darkness": 0,
       "fog": 0,
       "classmode": false,
-      "redbots": 0,
-      "bluebots": 5,
-      "mapidx": 3,
+      "orb": false,
+      "lives": 0,
+      "redbots": 2,
+      "bluebots": 3,
+      "mapidx": 0,
       "noregen": false
     }
   }

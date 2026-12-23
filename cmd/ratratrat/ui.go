@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -131,6 +132,97 @@ func strokeRect(dst *ebiten.Image, x, y, w, h, t int, c color.RGBA) {
 	fillRect(dst, x+w-t, y, t, h, c)
 }
 
+// ---------- rounded rectangles (pixel-accurate, batched via fillRect) ----------
+
+// roundRectInset returns the horizontal inset of a rounded corner row:
+// dy is the row index from the corner edge, r the corner radius.
+func roundRectInset(r, dy int) int {
+	cy := float64(r) - (float64(dy) + 0.5)
+	if cy < 0 {
+		cy = 0
+	}
+	return int(math.Round(float64(r) - math.Sqrt(math.Max(0, float64(r*r)-cy*cy))))
+}
+
+// fillRoundRect queues a filled rectangle with rounded corners.
+func fillRoundRect(dst *ebiten.Image, x, y, w, h, r int, c color.RGBA) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	if r > w/2 {
+		r = w / 2
+	}
+	if r > h/2 {
+		r = h / 2
+	}
+	if r <= 0 {
+		fillRect(dst, x, y, w, h, c)
+		return
+	}
+	fillRect(dst, x+r, y, w-2*r, h, c)
+	fillRect(dst, x, y+r, r, h-2*r, c)
+	fillRect(dst, x+w-r, y+r, r, h-2*r, c)
+	for dy := 0; dy < r; dy++ {
+		in := roundRectInset(r, dy)
+		bw := r - in
+		if bw < 1 {
+			bw = 1
+		}
+		fillRect(dst, x+in, y+dy, bw, 1, c)
+		fillRect(dst, x+w-in-bw, y+dy, bw, 1, c)
+		fillRect(dst, x+in, y+h-1-dy, bw, 1, c)
+		fillRect(dst, x+w-in-bw, y+h-1-dy, bw, 1, c)
+	}
+}
+
+// strokeRoundRect queues a rounded-corner outline of thickness t.
+func strokeRoundRect(dst *ebiten.Image, x, y, w, h, r, t int, c color.RGBA) {
+	if w <= 0 || h <= 0 || t <= 0 {
+		return
+	}
+	if r > w/2 {
+		r = w / 2
+	}
+	if r > h/2 {
+		r = h / 2
+	}
+	if r <= 0 {
+		strokeRect(dst, x, y, w, h, t, c)
+		return
+	}
+	if t > r {
+		t = r
+	}
+	fillRect(dst, x+r, y, w-2*r, t, c)
+	fillRect(dst, x+r, y+h-t, w-2*r, t, c)
+	fillRect(dst, x, y+r, t, h-2*r, c)
+	fillRect(dst, x+w-t, y+r, t, h-2*r, c)
+	for dy := 0; dy < r; dy++ {
+		o := roundRectInset(r, dy)
+		cy := float64(r) - (float64(dy) + 0.5)
+		ri := float64(r - t)
+		in := float64(r)
+		if math.Abs(cy) <= ri {
+			in = float64(r) - math.Sqrt(math.Max(0, ri*ri-cy*cy))
+		}
+		ii := int(math.Round(in))
+		bw := ii - o
+		if bw < 1 {
+			bw = 1
+		}
+		fillRect(dst, x+o, y+dy, bw, 1, c)
+		fillRect(dst, x+w-o-bw, y+dy, bw, 1, c)
+		fillRect(dst, x+o, y+h-1-dy, bw, 1, c)
+		fillRect(dst, x+w-o-bw, y+h-1-dy, bw, 1, c)
+	}
+}
+
+// card draws a rounded panel with a soft drop shadow.
+func card(dst *ebiten.Image, x, y, w, h, r int, bg color.RGBA) {
+	fillRoundRect(dst, x, y+5, w, h, r, color.RGBA{0, 0, 0, 90})
+	fillRoundRect(dst, x, y, w, h, r, bg)
+}
+
 func textImg(s string) *ebiten.Image {
 	if im, ok := textCache[s]; ok {
 		return im
@@ -196,6 +288,8 @@ func modeAccent(m int) color.RGBA {
 		return color.RGBA{120, 230, 120, 255}
 	case MODE_TDM:
 		return color.RGBA{255, 200, 90, 255}
+	case MODE_DEFUSE:
+		return color.RGBA{255, 90, 110, 255}
 	}
 	return color.RGBA{255, 120, 60, 255}
 }
@@ -203,13 +297,52 @@ func modeAccent(m int) color.RGBA {
 func modeName(m int) string {
 	switch m {
 	case MODE_CTF:
-		return "CAPTURE THE FLAG"
+		return "CHEESE HEIST"
 	case MODE_WAVES:
-		return "WAVES"
+		return "SWARMS"
 	case MODE_TDM:
-		return "TEAM DEATHMATCH"
+		return "PACK BRAWL"
+	case MODE_DEFUSE:
+		return "BOMB DEFUSE"
 	}
-	return "DEATHMATCH"
+	return "RAT BRAWL"
+}
+
+// fmtSecs formats a short countdown as "2.4s".
+func fmtSecs(sec float64) string {
+	if sec < 0 {
+		sec = 0
+	}
+	return fmtOne(sec) + "s"
+}
+
+// fmtOne is a one-decimal number without a dependency on strconv.
+func fmtOne(v float64) string {
+	whole := int(v)
+	frac := int((v - float64(whole)) * 10)
+	if frac < 0 {
+		frac = 0
+	}
+	if frac > 9 {
+		frac = 9
+	}
+	return itoa(whole) + "." + itoa(frac)
+}
+
+// fmtClock formats seconds as M:SS for the round/fuse clock.
+func fmtClock(sec float64) string {
+	if sec < 0 {
+		sec = 0
+	}
+	total := int(sec + 0.999)
+	return itoa(total/60) + ":" + fmtTwo(total%60)
+}
+
+func fmtTwo(v int) string {
+	if v < 10 {
+		return "0" + itoa(v)
+	}
+	return itoa(v)
 }
 
 func bar(dst *ebiten.Image, x, y, w, h int, frac float64, fg color.RGBA) {
@@ -224,6 +357,453 @@ func bar(dst *ebiten.Image, x, y, w, h int, frac float64, fg color.RGBA) {
 	strokeRect(dst, x, y, w, h, 1, color.RGBA{70, 70, 96, 255})
 }
 
+// ---------- world-space objective markers ----------
+//
+// CTF bases/flags and defuse bomb sites get a floating marker projected
+// from the 3D world into screen space, plus a clamped edge arrow when the
+// target is off screen or behind you. Markers draw through walls (they are
+// objectives, not entities) and fade with distance.
+
+// markerPos projects a world point and, when it is off screen or behind the
+// camera, clamps it to the screen edge in the direction you need to turn.
+func markerPos(cam *Camera, world Vec3) (float64, float64, bool) {
+	if cam == nil {
+		return 0, 0, false
+	}
+	const pad = 46.0
+	const padBottom = 118.0 // keep the bottom strip clear for the objective line
+	cc := cam.ToCam(world)
+	if cc.Z > 0.15 {
+		sx, sy, ok := projectPoint(cam, world)
+		if ok {
+			sx *= float64(SCRW) / float64(SW)
+			sy *= float64(SCRH) / float64(SH)
+			if sx > pad && sx < float64(SCRW)-pad && sy > pad && sy < float64(SCRH)-padBottom {
+				return sx, sy, true
+			}
+			if sx < pad {
+				sx = pad
+			}
+			if sx > float64(SCRW)-pad {
+				sx = float64(SCRW) - pad
+			}
+			if sy < pad {
+				sy = pad
+			}
+			if sy > float64(SCRH)-padBottom {
+				sy = float64(SCRH) - padBottom
+			}
+			return sx, sy, false
+		}
+	}
+	// behind: pin to the edge in the direction the target is off to
+	ang := math.Atan2(cc.X, cc.Z)
+	dx := math.Sin(ang)
+	dy := 0.0
+	if math.Abs(cc.X) < 1e-6 {
+		dy = 1
+	} else {
+		dy = -0.25
+	}
+	n := math.Hypot(dx, dy)
+	if n < 1e-6 {
+		dx, dy, n = 0, -1, 1
+	}
+	dx, dy = dx/n, dy/n
+	cx, cy := float64(SCRW)/2, float64(SCRH)/2
+	rx, ry := float64(SCRW)/2-pad, float64(SCRH)/2-pad
+	t := math.Min(rx/math.Max(math.Abs(dx), 1e-9), ry/math.Max(math.Abs(dy), 1e-9))
+	return cx + dx*t, cy + dy*t, false
+}
+
+// drawMarker draws one objective tag: a rounded box with a letter, an
+// optional caption and a distance in metres.
+func drawMarker(screen *ebiten.Image, sx, sy float64, letter, label string, col color.RGBA, dist float64, onScreen bool) {
+	x, y := int(sx), int(sy)
+	w, h := 34, 34
+	a := float64(col.A)
+	if !onScreen {
+		a *= 0.75
+	}
+	if dist > 0 {
+		f := clamp(1-(dist-40)/140, 0.4, 1)
+		a *= f
+	}
+	cc := color.RGBA{col.R, col.G, col.B, byte(a)}
+	fillRoundRect(screen, x-w/2, y-h/2, w, h, 6, color.RGBA{8, 8, 16, byte(a * 0.7)})
+	strokeRoundRect(screen, x-w/2, y-h/2, w, h, 6, 2, cc)
+	drawTextCenteredShadow(screen, letter, x, y-11, 2.0, cc)
+	if label != "" {
+		drawTextCenteredShadow(screen, label, x, y+h/2+5, 1.1, cc)
+	}
+	if dist > 0 {
+		drawTextCenteredShadow(screen, itoa(int(dist+0.5))+"m", x, y-h/2-15, 1.0, color.RGBA{220, 220, 235, byte(a * 0.9)})
+	}
+}
+
+// drawObjectiveMarkers draws CTF base/flag markers or defuse bomb-site
+// markers. Called before the HUD panels so the panels stay on top.
+func drawObjectiveMarkers(g *Game, screen *ebiten.Image) {
+	if hudCam == nil || g.Player == nil {
+		return
+	}
+	p := g.Player
+	// markers already placed this frame, so a second one never sits on top
+	// of the first (CTF: base + flag at the same spot)
+	// the top-left status panel covers this rect; a marker under it is hidden
+	panelH := 84.0
+	switch g.Mode {
+	case MODE_CTF:
+		panelH = 164
+	case MODE_TDM:
+		panelH = 128
+	case MODE_DEFUSE:
+		panelH = 168
+	}
+	underPanel := func(sx, sy float64) bool {
+		return sx < 330 && sy < 20+panelH+10
+	}
+	var placed [][2]float64
+	put := func(sx, sy float64) (float64, float64) {
+		for _, q := range placed {
+			if math.Abs(q[0]-sx) < 46 && math.Abs(q[1]-sy) < 46 {
+				sy = q[1] + 46
+			}
+		}
+		placed = append(placed, [2]float64{sx, sy})
+		return sx, sy
+	}
+	switch g.Mode {
+	case MODE_CTF:
+		// the two bases: where a flag is taken from and returned to
+		for i, base := range []Vec3{g.World.RedBase, g.World.BluBase} {
+			col := colRed
+			letter, label := "R", "RED NEST"
+			if i == 1 {
+				col, letter, label = colBlue, "B", "BLUE NEST"
+			}
+			// your own base is dimmed: it only matters when you carry a flag
+			if p.Team == i && p.Carrying == 0 {
+				col = color.RGBA{col.R, col.G, col.B, 120}
+			}
+			sx, sy, on := markerPos(hudCam, V3(base.X, base.Y, base.Z+4.6))
+			sx, sy = put(sx, sy)
+			if underPanel(sx, sy) {
+				continue
+			}
+			drawMarker(screen, sx, sy, letter, label, col, p.Pos.Dist(base), on)
+		}
+		// the flags themselves, coloured by state
+		for i := 0; i < 2; i++ {
+			f := g.Flags[i]
+			if f == nil {
+				continue
+			}
+			// a flag sitting at home needs no marker: the base marker
+			// already marks that spot, and the panel says HOME
+			if f.AtBase && f.Carrier == nil {
+				continue
+			}
+			col := colRed
+			if i == 1 {
+				col = colBlue
+			}
+			label := ""
+			zOff := 1.6
+			switch {
+			case f.Carrier != nil && f.Carrier == p:
+				col, label = colGood, "YOU HAVE IT"
+				zOff = 3.0
+			case f.Carrier != nil:
+				col, label = colWarn, "TAKEN"
+				zOff = 3.0
+			default:
+				col, label = colCyan, "DROPPED"
+			}
+			sx, sy, on := markerPos(hudCam, V3(f.Pos.X, f.Pos.Y, f.Pos.Z+zOff))
+			sx, sy = put(sx, sy)
+			if underPanel(sx, sy) {
+				continue
+			}
+			drawMarker(screen, sx, sy, "F", label, col, p.Pos.Dist(f.Pos), on)
+		}
+	case MODE_DEFUSE:
+		// the bomb sites (A, B, C, ...)
+		for i := range g.Def.Sites {
+			site := g.Def.Sites[i]
+			letter := string(rune('A' + i))
+			col := color.RGBA{255, 235, 180, 235}
+			label := "SITE " + letter
+			plantedHere := g.Def.Bomb.State == BOMB_PLANTED && g.Def.Bomb.Site == i
+			if plantedHere {
+				// pulse the live site
+				pulse := 0.5 + 0.5*math.Sin(uiTime*7)
+				col = color.RGBA{255, byte(70 + 60*pulse), 70, 255}
+				label = "BOMB"
+			}
+			sx, sy, on := markerPos(hudCam, V3(site.X, site.Y, site.Z+3.2))
+			sx, sy = put(sx, sy)
+			if underPanel(sx, sy) {
+				continue
+			}
+			drawMarker(screen, sx, sy, letter, label, col, p.Pos.Dist(site), on)
+		}
+		// the bomb itself once it is out of someone's hands
+		if g.Def.Bomb.State == BOMB_DROPPED || g.Def.Bomb.State == BOMB_PLANTED {
+			b := g.Def.Bomb.Pos
+			col := colCyan
+			label := "BOMB"
+			if g.Def.Bomb.State == BOMB_PLANTED {
+				col = colWarn
+				label = "BOMB " + fmtClock(g.Def.Bomb.Fuse)
+			}
+			sx, sy, on := markerPos(hudCam, V3(b.X, b.Y, b.Z+1.6))
+			sx, sy = put(sx, sy)
+			if !underPanel(sx, sy) {
+				drawMarker(screen, sx, sy, "!", label, col, p.Pos.Dist(b), on)
+			}
+		}
+	}
+}
+
+// howToSeconds is how long the opening how-to card stays up.
+const howToSeconds = 7.0
+
+// drawObjectiveHelp draws the plain-English objective line and, in the
+// opening seconds of a match, a short how-to card so every mode explains
+// itself without a manual.
+func drawObjectiveHelp(g *Game, screen *ebiten.Image, p *Actor) {
+	// panels slide down while zoomed, the same offset drawHUD uses
+	botOff := int(clamp(zoomAmount, 0, 1) * 130)
+	// one-line objective, bottom centre
+	line := ""
+	col := color.RGBA{230, 230, 245, 235}
+	switch g.Mode {
+	case MODE_DEFUSE:
+		d := &g.Def
+		switch {
+		case d.Phase == DEF_FREEZE:
+			line = "GET READY"
+			col = colDim
+		case d.Bomb.State == BOMB_CARRIED && d.Bomb.Carrier == p.ID:
+			line = "HOLD " + useKeyName() + " INSIDE A SITE TO PLANT   (" + dropKeyName() + " DROPS)"
+			col = colGood
+		case d.Bomb.State == BOMB_CARRIED:
+			line = "ESCORT THE BOMB TO A SITE"
+		case d.Bomb.State == BOMB_DROPPED && p.Team == DEF_ATK:
+			line = "PICK UP THE DROPPED BOMB"
+			col = colCyan
+		case d.Bomb.State == BOMB_DROPPED:
+			line = "THE BOMB IS DOWN — HOLD IT"
+		case d.Bomb.State == BOMB_PLANTED && p.Team == DEF_DEF:
+			if _, in := g.InBombSite(p.Pos); in {
+				line = "HOLD " + useKeyName() + " TO DEFUSE"
+				col = colCyan
+			} else {
+				line = "GET TO THE BOMB AND HOLD " + useKeyName() + " TO DEFUSE"
+				col = colWarn
+			}
+		case d.Bomb.State == BOMB_PLANTED:
+			line = "DEFEND THE BOMB UNTIL IT DETONATES"
+		}
+	case MODE_CTF:
+		switch {
+		case p.Carrying == 1 && p.Team == 0:
+			line = "CARRY THE BLUE CHEESE TO THE RED NEST"
+			col = colGood
+		case p.Carrying == 0 && p.Team == 1:
+			line = "CARRY THE RED CHEESE TO THE BLUE NEST"
+			col = colGood
+		case p.Carrying >= 0:
+			line = "GRAB THE ENEMY CHEESE AND RUN IT HOME"
+		}
+	case MODE_WAVES:
+		alive := 0
+		for _, a := range g.Actors {
+			if a.IsBot && a.Alive {
+				alive++
+			}
+		}
+		if alive == 0 {
+			line = "SWARM " + itoa(g.Wave) + " CLEARED"
+			col = colGood
+		} else {
+			line = "CLEAR THE SWARM — " + itoa(alive) + " RATS LEFT"
+			col = colText
+		}
+	case MODE_DM:
+		if p.Frags >= g.FragLim-1 && g.FragLim > 0 {
+			line = "ONE MORE BITE WINS IT"
+			col = colGood
+		}
+	case MODE_TDM:
+		if g.Scores[p.Team] >= g.FragLim-1 && g.FragLim > 0 {
+			line = "ONE MORE BITE FOR THE PACK"
+			col = colGood
+		}
+	}
+	if line != "" {
+		// just above the bottom panel row (health / weapon / abilities)
+		drawTextCenteredShadow(screen, line, SCRW/2, SCRH-152+botOff, 1.6, col)
+	}
+
+	// opening how-to card
+	if g.Time > howToSeconds || g.Over {
+		return
+	}
+	if g.Mode == MODE_DEFUSE && g.Def.Round > 1 {
+		return
+	}
+	a := byte(255 * clamp((howToSeconds-g.Time)/1.0, 0, 1))
+	if a < 8 {
+		return
+	}
+	var title string
+	var lines []string
+	switch g.Mode {
+	case MODE_DEFUSE:
+		title = "BOMB DEFUSE"
+		lines = []string{
+			"ATTACKERS: CARRY THE BOMB INTO A SITE (A, B OR C),",
+			"THEN HOLD " + useKeyName() + " TO PLANT IT",
+			"DEFENDERS: STOP THE PLANT, OR HOLD " + useKeyName() + " ON THE BOMB TO DEFUSE",
+			"ONE LIFE PER ROUND — SQUASHED RATS WATCH A TEAMMATE",
+			dropKeyName() + " DROPS THE BOMB (ANYONE CAN PICK IT UP)",
+		}
+	case MODE_CTF:
+		title = "CHEESE HEIST"
+		lines = []string{
+			"GRAB THE ENEMY CHEESE AND CARRY IT TO YOUR NEST",
+			"YOU CAN ONLY SCORE WHILE YOUR OWN CHEESE IS HOME",
+			"FIRST TO " + itoa(g.CtzWinScore()) + " CHEESES WINS",
+		}
+	case MODE_WAVES:
+		title = "SWARMS"
+		lines = []string{
+			"RATS COME IN SWARMS — CLEAR EACH SWARM TO SURVIVE",
+			"EVERY SWARM IS BIGGER THAN THE LAST",
+			"YOU RESPAWN BETWEEN SWARMS — USE THE TIME TO HEAL",
+		}
+	case MODE_TDM:
+		title = "PACK BRAWL"
+		lines = []string{
+			"RED VS BLUE — EVERY KILL SCORES FOR YOUR TEAM",
+			"FIRST PACK TO " + itoa(g.FragLim) + " BITES WINS",
+		}
+	case MODE_DM:
+		title = "RAT BRAWL"
+		lines = []string{
+			"EVERY RAT FOR ITSELF — NO ALLIES",
+			"FIRST TO " + itoa(g.FragLim) + " BITES WINS",
+		}
+	}
+	if title == "" {
+		return
+	}
+	w, h := 560, 62+len(lines)*22
+	// sit above the objective line (which is just above the bottom panels)
+	x, y := SCRW/2-w/2, SCRH-440+botOff
+	fillRoundRect(screen, x, y, w, h, 8, color.RGBA{8, 8, 16, byte(float64(a) * 0.82)})
+	strokeRoundRect(screen, x, y, w, h, 8, 2, color.RGBA{255, 90, 110, a})
+	drawTextCenteredShadow(screen, title, SCRW/2, y+12, 2.0, color.RGBA{255, 120, 140, a})
+	for i, l := range lines {
+		drawTextCenteredShadow(screen, l, SCRW/2, y+50+i*22, 1.15, color.RGBA{235, 235, 245, a})
+	}
+}
+
+// dropKeyName is the bound key for the bomb-drop prompt.
+func dropKeyName() string {
+	if k, ok := settings.Controls["drop"]; ok && k != "" {
+		return strings.ToUpper(k)
+	}
+	return "Q"
+}
+
+// useKeyName is the bound USE key, for prompts.
+func useKeyName() string {
+	if k, ok := settings.Controls["use"]; ok && k != "" {
+		return strings.ToUpper(k)
+	}
+	return "E"
+}
+
+// scoreRow is one line of the scoreboard.
+type scoreRow struct {
+	name string
+	val  int
+	team int // -1 = no team
+	you  bool
+}
+
+// drawScoreboard draws the top-right scoreboard for the current mode and
+// returns its height (0 when the mode has none). It slides out of the way
+// while zoomed, the same as the mode panel.
+func drawScoreboard(g *Game, screen *ebiten.Image, p *Actor, z float64) int {
+	if g.Mode == MODE_WAVES {
+		return 0 // the mode panel already carries the wave state
+	}
+	rows := make([]scoreRow, 0, len(g.Actors))
+	for _, a := range g.Actors {
+		if a.Dead {
+			continue
+		}
+		rows = append(rows, scoreRow{a.Name, a.Frags, a.Team, a == p})
+	}
+	// highest score first (stable enough: ties keep actor order)
+	for i := 0; i < len(rows); i++ {
+		for j := i + 1; j < len(rows); j++ {
+			if rows[j].val > rows[i].val {
+				rows[i], rows[j] = rows[j], rows[i]
+			}
+		}
+	}
+	// in team modes group by team, red above blue
+	teamMode := g.Mode == MODE_TDM || g.Mode == MODE_CTF
+	if teamMode {
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].team < rows[j].team })
+	}
+
+	pw := 230
+	line := 18
+	header := 26
+	ph := header + len(rows)*line + 10
+	px := SCRW - pw - 20
+	sy := 20 - int(z*float64(ph+24))
+	fillRect(screen, px, sy, pw, ph, colPanel)
+	strokeRect(screen, px, sy, pw, ph, 2, modeAccent(g.Mode))
+
+	title := "SCORE"
+	switch g.Mode {
+	case MODE_TDM:
+		title = "PACK BRAWL"
+	case MODE_CTF:
+		title = "CHEESE HEIST"
+	}
+	drawText(screen, title, px+12, sy+8, 1.2, colDim)
+
+	y := sy + header
+
+	for i, r := range rows {
+		yy := y + i*line
+		c := colText
+		if teamMode {
+			if r.team == 0 {
+				c = color.RGBA{255, 120, 120, 255}
+			} else {
+				c = color.RGBA{130, 170, 255, 255}
+			}
+		}
+		if r.you {
+			c = colGood
+			// a small arrow marks your own row
+			drawText(screen, ">", px+4, yy, 1.2, colGood)
+		}
+		drawText(screen, r.name, px+16, yy, 1.2, c)
+		drawText(screen, itoa(r.val), px+pw-30, yy, 1.2, c)
+	}
+	return ph
+}
+
 func drawHUD(g *Game, screen *ebiten.Image) {
 	p := g.Player
 	if p == nil {
@@ -234,7 +814,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 	acc := modeAccent(g.Mode)
 	// CTF: the HUD accent is your own team colour
-	if (g.Mode == MODE_CTF || g.Mode == MODE_TDM) && p != nil {
+	if (g.Mode == MODE_CTF || g.Mode == MODE_TDM || g.Mode == MODE_DEFUSE) && p != nil {
 		if p.Team == 1 {
 			acc = colBlue
 		} else {
@@ -256,6 +836,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	drawViewModel(g, screen)
 	// name tags above the other players
 	drawNameTags(g, screen)
+	// objective markers: CTF bases/flags, defuse bomb sites
+	drawObjectiveMarkers(g, screen)
 
 	// --- flash grenade: white screen flash ---
 	if p.Blind > 0 {
@@ -419,8 +1001,8 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawText(screen, short, sx+22, sy+2, 1, cc)
 	}
 	// class label (class mode): right-aligned in the panel header
-	if g.ClassMode && p.Class >= 0 && p.Class < len(Classes) {
-		name := Classes[p.Class].Name
+	if g.ClassMode && p.Class >= 0 && g.ClassDefAt(p.Class).Name != "" {
+		name := g.ClassDefAt(p.Class).Name
 		tw := int(float64(6*len(name)) * 1.4)
 		drawText(screen, name, wx+420-14-tw, wy+10, 1.4, acc)
 	}
@@ -432,8 +1014,14 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	drawText(screen, "ABILITIES", dx+14, dy+6, 1.4, colDim)
 	drawText(screen, "DASH", dx+14, dy+24, 1.3, colText)
 	bar(screen, dx+104, dy+26, 180, 12, 1-clamp(p.DashCD/0.75, 0, 1), colCyan)
-	drawText(screen, "ORB", dx+14, dy+48, 1.3, colText)
-	bar(screen, dx+104, dy+50, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
+	if g.Orb {
+		drawText(screen, "ORB", dx+14, dy+48, 1.3, colText)
+		bar(screen, dx+104, dy+50, 180, 12, 1-clamp(p.OrbCD/0.55, 0, 1), colAccent)
+	} else {
+		// orb disabled for this match: show the row greyed out
+		drawText(screen, "ORB", dx+14, dy+48, 1.3, color.RGBA{90, 90, 110, 255})
+		drawText(screen, "OFF", dx+104, dy+48, 1.2, color.RGBA{90, 90, 110, 255})
+	}
 	if g.C4Locked(p) {
 		// C4 planted: the detonator is the only thing that works
 		blink := int(uiTime*6)%2 == 0
@@ -481,16 +1069,27 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	ty := 20 - topOff
 	panelH := 84
 	if g.Mode == MODE_CTF {
-		panelH = 150
+		panelH = 164
 	} else if g.Mode == MODE_TDM {
 		panelH = 128
+	} else if g.Mode == MODE_DEFUSE {
+		panelH = 168
 	}
 	fillRect(screen, 20, ty, 300, panelH, colPanel)
 	strokeRect(screen, 20, ty, 300, panelH, 2, acc)
 	drawText(screen, modeName(g.Mode), 34, ty+12, 1.5, acc)
 	switch g.Mode {
 	case MODE_DM:
-		drawTextShadow(screen, "FRAGS "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, ty+40, 2, colText)
+		drawTextShadow(screen, "BITES "+itoa(p.Frags)+" / "+itoa(g.FragLim), 34, ty+40, 2, colText)
+		if g.Lives > 0 {
+			// limited lives: how many respawns are left, and how many rats remain
+			lc := colText
+			if p.LivesLeft <= 1 {
+				lc = colWarn
+			}
+			drawText(screen, "LIVES "+itoa(p.LivesLeft), 34, ty+66, 1.3, lc)
+			drawText(screen, "RATS LEFT "+itoa(g.AliveWithLives(-1)), 150, ty+68, 1.1, colDim)
+		}
 	case MODE_CTF:
 		// which team am I on
 		myCol := colRed
@@ -529,14 +1128,15 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 			drawText(screen, label, 34, y, 1.2, colText)
 			drawText(screen, state, 150, y, 1.2, sc)
 		}
-		flagLine(0, "RED FLAG", ty+84)
-		flagLine(1, "BLUE FLAG", ty+102)
+		flagLine(0, "RED CHEESE", ty+84)
+		flagLine(1, "BLUE CHEESE", ty+102)
+		drawText(screen, "FIRST TO "+itoa(g.CtzWinScore())+" CHEESES", 34, ty+144, 1.1, colDim)
 		if p.Carrying == 2 {
-			drawText(screen, "RUN IT TO THE RED BASE", 34, ty+126, 1, colGood)
+			drawText(screen, "RUN IT TO THE RED NEST", 34, ty+126, 1, colGood)
 		} else if p.Carrying == 1 {
-			drawText(screen, "RUN IT TO THE BLUE BASE", 34, ty+126, 1, colGood)
+			drawText(screen, "RUN IT TO THE BLUE NEST", 34, ty+126, 1, colGood)
 		} else {
-			drawText(screen, "GRAB "+enemyName+" FLAG", 34, ty+126, 1, colDim)
+			drawText(screen, "GRAB "+enemyName+" CHEESE", 34, ty+126, 1, colDim)
 		}
 	case MODE_TDM:
 		myCol := colRed
@@ -551,29 +1151,125 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawTextShadow(screen, "RED "+itoa(g.Scores[0]), 34, ty+56, 2, color.RGBA{255, 100, 100, 255})
 		drawTextShadow(screen, "BLUE "+itoa(g.Scores[1]), 170, ty+56, 2, color.RGBA{110, 150, 255, 255})
 		drawText(screen, "FIRST TO "+itoa(g.FragLim), 34, ty+86, 1.2, colDim)
-		drawText(screen, "YOUR FRAGS "+itoa(p.Frags), 34, ty+104, 1.2, colText)
+		drawText(screen, "YOUR BITES "+itoa(p.Frags), 34, ty+104, 1.2, colText)
+		if g.Lives > 0 {
+			lc := colText
+			if p.LivesLeft <= 1 {
+				lc = colWarn
+			}
+			drawText(screen, "LIVES "+itoa(p.LivesLeft), 190, ty+104, 1.2, lc)
+		}
 	case MODE_WAVES:
-		drawTextShadow(screen, "WAVE "+itoa(g.Wave)+"   KILLS "+itoa(p.Frags), 34, ty+40, 2, colText)
-		alive := 0
+		drawTextShadow(screen, "SWARM "+itoa(g.Wave)+"   BITES "+itoa(p.Frags), 34, ty+40, 2, colText)
+		alive, total := 0, 0
 		for _, a := range g.Actors {
-			if a.IsBot && a.Alive {
-				alive++
+			if a.IsBot {
+				total++
+				if a.Alive {
+					alive++
+				}
 			}
 		}
 		drawText(screen, "RATS ALIVE "+itoa(alive), 34, ty+66, 1, colDim)
+		if total > 0 {
+			// wave progress: how much of the horde is left to clear
+			bar(screen, 34, ty+86, 250, 10, 1-float64(alive)/float64(total), colGood)
+		}
+		if alive == 0 && g.WaveT > 0 {
+			drawText(screen, "NEXT SWARM IN "+fmtSecs(g.WaveT), 34, ty+104, 1.1, colCyan)
+		} else if alive > 0 {
+			drawText(screen, "CLEAR THE SWARM", 34, ty+104, 1.0, colDim)
+		}
+	case MODE_DEFUSE:
+		myCol := colRed
+		myRole := "ATTACKER"
+		if p.Team == DEF_DEF {
+			myCol = colBlue
+			myRole = "DEFENDER"
+		}
+		fillRect(screen, 20, ty, 300, 4, myCol)
+		drawTextShadow(screen, "YOU ARE "+myRole, 34, ty+24, 1.5, myCol)
+		if c := g.ClassDefAt(p.Class); p.Class >= 0 && c.Name != "" {
+			drawText(screen, c.Name, 210, ty+26, 1.2, colText)
+		}
+		// round wins, attackers left / defenders right
+		drawTextShadow(screen, "ATK "+itoa(g.Scores[DEF_ATK]), 34, ty+52, 2, color.RGBA{255, 100, 100, 255})
+		drawTextShadow(screen, "DEF "+itoa(g.Scores[DEF_DEF]), 150, ty+52, 2, color.RGBA{110, 150, 255, 255})
+		drawText(screen, "ROUND "+itoa(g.Def.Round), 250, ty+56, 1.1, colDim)
+		// clock: round timer before the plant, fuse after it
+		clock := g.Def.RoundT
+		clockCol := colText
+		if g.Def.Bomb.State == BOMB_PLANTED {
+			clock = g.Def.Bomb.Fuse
+			clockCol = colWarn
+			if int(clock*4)%2 == 0 {
+				clockCol = color.RGBA{255, 60, 60, 255}
+			}
+		}
+		drawTextShadow(screen, fmtClock(clock), 34, ty+84, 2.4, clockCol)
+		// bomb status line
+		bs := "BOMB: CARRIED"
+		bc := colDim
+		switch g.Def.Bomb.State {
+		case BOMB_CARRIED:
+			if g.Def.Bomb.Carrier == p.ID {
+				bs = "YOU HAVE THE BOMB"
+				bc = colGood
+			} else if c := g.ActorByID(g.Def.Bomb.Carrier); c != nil {
+				if c.Team == DEF_DEF {
+					bs = "DEFENDER HOLDS THE BOMB: " + c.Name
+					bc = colWarn
+				} else {
+					bs = "CARRIER: " + c.Name
+				}
+			}
+		case BOMB_DROPPED:
+			bs = "BOMB DROPPED"
+			bc = colCyan
+		case BOMB_PLANTED:
+			site := string(rune('A' + g.Def.Bomb.Site))
+			bs = "PLANTED AT SITE " + site
+			bc = colWarn
+		case BOMB_DEFUSED:
+			bs = "DEFUSED"
+			bc = colGood
+		case BOMB_EXPLODED:
+			bs = "WENT OFF"
+			bc = colWarn
+		}
+		drawText(screen, bs, 34, ty+118, 1.2, bc)
+		// site prompt / progress
+		if g.Def.Phase == DEF_LIVE {
+			switch g.Def.Bomb.State {
+			case BOMB_CARRIED:
+				if g.Def.Bomb.Carrier == p.ID {
+					if _, in := g.InBombSite(p.Pos); in {
+						bar(screen, 34, ty+138, 260, 12, g.Def.PlantFrac(), colGood)
+						drawText(screen, "HOLD USE TO PLANT", 34, ty+154, 1, colGood)
+					} else {
+						drawText(screen, "GET TO A SITE", 34, ty+138, 1, colDim)
+					}
+				}
+			case BOMB_PLANTED:
+				if p.Team == DEF_DEF && Dist2(p.Pos, g.Def.Bomb.Pos) <= g.Def.SiteR*g.Def.SiteR {
+					bar(screen, 34, ty+138, 260, 12, g.Def.DefuseFrac(), colCyan)
+					drawText(screen, "HOLD USE TO DEFUSE", 34, ty+154, 1, colCyan)
+				}
+			}
+		}
 	}
 
 	// --- CTF score banner ---
 	if (g.Mode == MODE_CTF || g.Mode == MODE_TDM) && g.ScoreFlash > 0 {
 		a := byte(clamp(g.ScoreFlash/0.5, 0, 1) * 255)
 		tc := color.RGBA{255, 90, 90, a}
-		txt := "RED SCORES!"
+		txt := "RED RATS SCORE!"
 		if g.ScoreTeam == 1 {
 			tc = color.RGBA{110, 150, 255, a}
-			txt = "BLUE SCORES!"
+			txt = "BLUE RATS SCORE!"
 		}
 		if p.Team == g.ScoreTeam {
-			txt = "YOUR TEAM SCORES!"
+			txt = "YOUR PACK SCORES!"
 		}
 		// flash bar behind the text
 		fillRect(screen, 0, 158, SCRW, 80, color.RGBA{0, 0, 0, byte(clamp(g.ScoreFlash, 0, 1) * 140)})
@@ -581,49 +1277,14 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- top-right: scoreboard / kill feed ---
-	if g.Mode == MODE_DM {
-		// sorted copy
-		type row struct {
-			name string
-			frag int
-			you  bool
-		}
-		rows := make([]row, 0, len(g.Actors))
-		for _, a := range g.Actors {
-			rows = append(rows, row{a.Name, a.Frags, a == p})
-		}
-		for i := 0; i < len(rows); i++ {
-			for j := i + 1; j < len(rows); j++ {
-				if rows[j].frag > rows[i].frag {
-					rows[i], rows[j] = rows[j], rows[i]
-				}
-			}
-		}
-		pw := 220
-		ph := 52 + len(rows)*18
-		px := SCRW - pw - 20
-		// slide fully out of the way when zoomed: offset = its own height + margin
-		sy := 20 - int(z*float64(ph+24))
-		fillRect(screen, px, sy, pw, ph, colPanel)
-		strokeRect(screen, px, sy, pw, ph, 2, acc)
-		drawText(screen, "SCORE", px+12, sy+8, 1.2, colDim)
-		for i, r := range rows {
-			yy := sy + 26 + i*18
-			c := colText
-			if r.you {
-				c = colGood
-			}
-			drawText(screen, r.name, px+12, yy, 1.2, c)
-			drawText(screen, itoa(r.frag), px+pw-30, yy, 1.2, c)
-		}
-	}
+	sbH := drawScoreboard(g, screen, p, z)
 
 	// kill feed, below the scoreboard
 	feedY := 232 - topOff
-	if g.Mode == MODE_DM {
-		sh := 52 + len(g.Actors)*18
-		feedY = 20 - int(z*float64(sh+24)) + sh + 12
+	if sbH > 0 {
+		feedY = 20 - int(z*float64(sbH+24)) + sbH + 12
 	}
+	// kill feed, below the scoreboard
 	for _, f := range g.Feed {
 		a := byte(clamp(f.Life/1.0, 0, 1) * 230)
 		drawTextCentered(screen, f.Text, SCRW-160, feedY, 1.2, color.RGBA{240, 240, 250, a})
@@ -642,7 +1303,7 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	}
 
 	// --- center message ---
-	if g.MsgT > 0 && !((g.Mode == MODE_CTF || g.Mode == MODE_TDM) && g.ScoreFlash > 0) {
+	if g.MsgT > 0 && !((g.Mode == MODE_CTF || g.Mode == MODE_TDM || g.Mode == MODE_DEFUSE) && g.ScoreFlash > 0) {
 		a := byte(clamp(g.MsgT/0.5, 0, 1) * 255)
 		drawTextCenteredShadow(screen, g.Msg, SCRW/2, 170, 3, color.RGBA{255, 255, 255, a})
 	}
@@ -650,8 +1311,33 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 	// --- death / game over overlay ---
 	if !p.Alive {
 		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{10, 0, 0, 120})
-		drawTextCenteredShadow(screen, "YOU DIED", SCRW/2, SCRH/2-40, 4, colWarn)
-		drawTextCentered(screen, "RESPAWNING...", SCRW/2, SCRH/2+20, 1.5, colDim)
+		drawTextCenteredShadow(screen, "SQUASHED", SCRW/2, SCRH/2-40, 4, colWarn)
+		out := p.Out
+		if g.Mode == MODE_DEFUSE || out {
+			// no respawn: say so, and show who we are riding
+			if spectateName != "" {
+				drawTextCentered(screen, "WATCHING "+spectateName, SCRW/2, SCRH/2+20, 1.8, colCyan)
+				drawTextCentered(screen, "[CLICK] NEXT RAT", SCRW/2, SCRH/2+52, 1.2, colDim)
+			} else if g.Mode == MODE_DEFUSE {
+				drawTextCentered(screen, "WAITING FOR THE ROUND TO END", SCRW/2, SCRH/2+20, 1.5, colDim)
+			} else {
+				drawTextCentered(screen, "OUT OF LIVES — NOBODY LEFT TO WATCH", SCRW/2, SCRH/2+20, 1.5, colDim)
+			}
+			if out {
+				drawTextCentered(screen, "ELIMINATED", SCRW/2, SCRH/2-86, 2.2, colWarn)
+			}
+		} else {
+			rs := p.Respawn
+			if rs < 0 {
+				rs = 0
+			}
+			drawTextCentered(screen, "SCURRYING BACK IN "+fmtSecs(rs), SCRW/2, SCRH/2+20, 1.5, colDim)
+			// a thin bar that fills as the timer runs out
+			if rs > 0 {
+				frac := clamp(1-rs/3.0, 0, 1)
+				bar(screen, SCRW/2-150, SCRH/2+48, 300, 8, frac, colAccent)
+			}
+		}
 	}
 	if g.Over {
 		fillRect(screen, 0, 0, SCRW, SCRH, color.RGBA{0, 0, 0, 150})
@@ -659,12 +1345,14 @@ func drawHUD(g *Game, screen *ebiten.Image) {
 		drawTextCentered(screen, "[R] RESTART      [M] MENU", SCRW/2, SCRH/2+30, 2, colText)
 	}
 
+	// objective line + first-round how-to card
+	drawObjectiveHelp(g, screen, p)
 }
 
 // drawOverlays applies vignette + scanlines after the HUD.
 func drawOverlays(screen *ebiten.Image) {
 	flushRects()
-	flushRects()
+
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(clamp(settings.Vignette, 0, 1)))
 	screen.DrawImage(vignette, op)
@@ -688,14 +1376,42 @@ var (
 	menuHover         = -1
 	menuConnectHover  = false
 	menuSettingsHover = false
+	menuSelectAll     = false // text field contents are "selected" (typing replaces)
 )
+
+// multiplayer panel + text field geometry, shared by drawMenu and the input code
+const (
+	menuPanelX = 100
+	menuPanelY = 430
+	menuPanelW = 1080
+	menuPanelH = 160
+	menuFieldX = menuPanelX + 420
+	menuFieldW = 380
+	menuFieldH = 30
+)
+
+// menuFieldY returns the top y of field `which` (1 name, 2 server, 3 team).
+func menuFieldY(which int) int {
+	return menuPanelY + 16 + (which-1)*36
+}
+
+// menuFieldAt returns the field index under the cursor, or 0.
+func menuFieldAt(mx, my int) int {
+	for i := 1; i <= 3; i++ {
+		if hit(mx, my, menuFieldX, menuFieldY(i), menuFieldW, menuFieldH) {
+			return i
+		}
+	}
+	return 0
+}
 
 func menuCards() []menuCard {
 	return []menuCard{
-		{100, 232, 250, 160, MODE_DM, "1", "DEATHMATCH", []string{"FREE-FOR-ALL", "FIRST TO 15 FRAGS"}, color.RGBA{255, 120, 60, 255}},
-		{362, 232, 250, 160, MODE_CTF, "2", "CAPTURE THE FLAG", []string{"RED VS BLUE", "5 CAPS TO WIN"}, color.RGBA{90, 140, 255, 255}},
-		{624, 232, 250, 160, MODE_WAVES, "3", "WAVES", []string{"SURVIVE THE HORDE", "MORE RATS EACH WAVE"}, color.RGBA{120, 230, 120, 255}},
-		{886, 232, 250, 160, MODE_TDM, "6", "TEAM DEATHMATCH", []string{"RED VS BLUE", "BIG ARENA"}, color.RGBA{255, 200, 90, 255}},
+		{34, 232, 228, 160, MODE_DM, "1", "RAT BRAWL", []string{"EVERY RAT FOR ITSELF", "FIRST TO 15 BITES"}, color.RGBA{255, 120, 60, 255}},
+		{280, 232, 228, 160, MODE_CTF, "2", "CHEESE HEIST", []string{"RED VS BLUE", "5 CHEESES TO WIN"}, color.RGBA{90, 140, 255, 255}},
+		{526, 232, 228, 160, MODE_WAVES, "3", "SWARMS", []string{"SURVIVE THE SWARM", "MORE RATS EACH SWARM"}, color.RGBA{120, 230, 120, 255}},
+		{772, 232, 228, 160, MODE_TDM, "6", "PACK BRAWL", []string{"RED VS BLUE", "BIG ARENA"}, color.RGBA{255, 200, 90, 255}},
+		{1018, 232, 228, 160, MODE_DEFUSE, "7", "BOMB DEFUSE", []string{"PLANT / DEFUSE", "ROUND BASED"}, color.RGBA{255, 90, 110, 255}},
 	}
 }
 
@@ -720,12 +1436,21 @@ func drawMenu(screen *ebiten.Image) {
 		b := byte(lerp(40, 18, t))
 		fillRect(screen, 0, i*SCRH/bands, SCRW, SCRH/bands+1, color.RGBA{r, g, b, 255})
 	}
+	// faint grid for depth
+	for gx := 0; gx < SCRW; gx += 64 {
+		fillRect(screen, gx, 0, 1, SCRH, color.RGBA{255, 255, 255, 7})
+	}
+	for gy := 0; gy < SCRH; gy += 64 {
+		fillRect(screen, 0, gy, SCRW, 1, color.RGBA{255, 255, 255, 7})
+	}
 	scanY := int(math.Mod(uiTime*90, SCRH))
 	fillRect(screen, 0, scanY, SCRW, 3, color.RGBA{255, 120, 60, 22})
 
-	// title
+	// title with a soft accent glow
+	drawTextCentered(screen, "RATRATRAT", SCRW/2-2, 52, 6.5, color.RGBA{255, 120, 60, 46})
+	drawTextCentered(screen, "RATRATRAT", SCRW/2+2, 52, 6.5, color.RGBA{255, 120, 60, 46})
 	drawTextCenteredShadow(screen, "RATRATRAT", SCRW/2, 50, 6.5, color.RGBA{250, 240, 230, 255})
-	fillRect(screen, SCRW/2-260, 158, 520, 4, color.RGBA{255, 120, 60, 255})
+	fillRoundRect(screen, SCRW/2-260, 156, 520, 5, 3, color.RGBA{255, 120, 60, 255})
 	drawTextCentered(screen, "LOW-POLY RAT ARENA SHOOTER", SCRW/2, 172, 2, color.RGBA{190, 190, 210, 255})
 
 	mx, my := ebiten.CursorPosition()
@@ -738,88 +1463,112 @@ func drawMenu(screen *ebiten.Image) {
 	}
 	for i, c := range cards {
 		hover := i == menuHover
-		bg := color.RGBA{16, 16, 28, 220}
+		cy := c.y
 		if hover {
-			bg = color.RGBA{30, 30, 48, 235}
-			strokeRect(screen, c.x-4, c.y-4, c.w+8, c.h+8, 2, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 110})
+			cy -= 5
+			fillRoundRect(screen, c.x-5, cy-5, c.w+10, c.h+10, 21, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 40})
 		}
-		fillRect(screen, c.x, c.y, c.w, c.h, bg)
-		strokeRect(screen, c.x, c.y, c.w, c.h, 3, c.accent)
-		fillRect(screen, c.x, c.y, c.w, 5, c.accent)
-		drawTextShadow(screen, c.num, c.x+14, c.y+14, 3, c.accent)
-		drawTextShadow(screen, c.name, c.x+14, c.y+66, 1.5, color.RGBA{240, 240, 250, 255})
+		card(screen, c.x, cy, c.w, c.h, 16, color.RGBA{16, 16, 28, 228})
+		if hover {
+			fillRoundRect(screen, c.x, cy, c.w, c.h, 16, color.RGBA{32, 32, 52, 235})
+			strokeRoundRect(screen, c.x, cy, c.w, c.h, 16, 2, c.accent)
+		} else {
+			strokeRoundRect(screen, c.x, cy, c.w, c.h, 16, 2, color.RGBA{58, 58, 84, 255})
+		}
+		// accent badge with the hotkey number
+		fillRoundRect(screen, c.x+16, cy+18, 44, 44, 12, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 44})
+		strokeRoundRect(screen, c.x+16, cy+18, 44, 44, 12, 2, c.accent)
+		drawTextCenteredShadow(screen, c.num, c.x+38, cy+28, 2.6, c.accent)
+		drawTextShadow(screen, c.name, c.x+72, cy+32, 1.4, color.RGBA{240, 240, 250, 255})
 		for j, d := range c.desc {
-			drawText(screen, d, c.x+14, c.y+100+j*18, 1.05, color.RGBA{170, 170, 190, 255})
+			drawText(screen, d, c.x+18, cy+84+j*19, 1.05, color.RGBA{170, 170, 190, 255})
 		}
-		drawText(screen, "PRESS "+c.num, c.x+14, c.y+134, 1.05, color.RGBA{120, 120, 140, 255})
+		// "press" pill
+		fillRoundRect(screen, c.x+16, cy+124, 92, 24, 8, color.RGBA{24, 24, 40, 240})
+		strokeRoundRect(screen, c.x+16, cy+124, 92, 24, 8, 1, color.RGBA{c.accent.R, c.accent.G, c.accent.B, 150})
+		drawText(screen, "PRESS "+c.num, c.x+26, cy+129, 1.05, color.RGBA{210, 210, 230, 255})
 	}
 
 	// ---- multiplayer panel ----
-	py := 430
-	px, pw, ph := 100, 1080, 150
-	fillRect(screen, px, py, pw, ph, color.RGBA{14, 14, 26, 225})
-	strokeRect(screen, px, py, pw, ph, 3, color.RGBA{120, 220, 200, 255})
-	fillRect(screen, px, py, pw, 5, color.RGBA{120, 220, 200, 255})
-	drawTextShadow(screen, "MULTIPLAYER", px+18, py+16, 2, color.RGBA{120, 220, 200, 255})
-	drawText(screen, "PLAY ON A RATSERVER (UDP)", px+18, py+44, 1.3, color.RGBA{150, 160, 180, 255})
+	px, py, pw, ph := menuPanelX, menuPanelY, menuPanelW, menuPanelH
+	card(screen, px, py, pw, ph, 18, color.RGBA{14, 14, 26, 230})
+	strokeRoundRect(screen, px, py, pw, ph, 18, 2, color.RGBA{120, 220, 200, 255})
+	fillRoundRect(screen, px+20, py+14, 4, 30, 2, color.RGBA{120, 220, 200, 255})
+	drawTextShadow(screen, "MULTIPLAYER", px+34, py+16, 2, color.RGBA{120, 220, 200, 255})
+	drawText(screen, "PLAY ON A RATSERVER (UDP)", px+34, py+44, 1.3, color.RGBA{150, 160, 180, 255})
 
-	field := func(label, val string, fy int, editing bool) {
-		drawText(screen, label, px+300, fy, 1.4, color.RGBA{150, 150, 170, 255})
-		fx, fw := px+420, 380
-		fillRect(screen, fx, fy-4, fw, 22, color.RGBA{26, 26, 40, 240})
-		border := color.RGBA{70, 70, 96, 255}
+	field := func(label, val string, which int, editing bool) {
+		fy := menuFieldY(which)
+		drawText(screen, label, menuFieldX-130, fy+8, 1.4, color.RGBA{150, 150, 170, 255})
+		bg := color.RGBA{20, 20, 34, 240}
+		bd := color.RGBA{60, 60, 86, 255}
+		bt := 1
 		if editing {
-			border = color.RGBA{255, 200, 80, 255}
+			bg = color.RGBA{26, 28, 48, 245}
+			bd = color.RGBA{255, 200, 80, 255}
+			bt = 2
+			fillRoundRect(screen, menuFieldX-3, fy-3, menuFieldW+6, menuFieldH+6, 13, color.RGBA{255, 200, 80, 36})
 		}
-		strokeRect(screen, fx, fy-4, fw, 22, 1, border)
+		fillRoundRect(screen, menuFieldX, fy, menuFieldW, menuFieldH, 10, bg)
+		strokeRoundRect(screen, menuFieldX, fy, menuFieldW, menuFieldH, 10, bt, bd)
 		txt := val
-		if editing && int(uiTime*3)%2 == 0 {
+		if editing && menuSelectAll && txt != "" {
+			tw := textW(txt, 1.4)
+			if tw > menuFieldW-20 {
+				tw = menuFieldW - 20
+			}
+			fillRoundRect(screen, menuFieldX+8, fy+5, tw+6, 20, 6, color.RGBA{255, 200, 80, 110})
+		}
+		if editing && !menuSelectAll && int(uiTime*3)%2 == 0 {
 			txt += "_"
 		}
-		drawText(screen, txt, fx+8, fy, 1.4, color.RGBA{230, 230, 245, 255})
+		drawText(screen, txt, menuFieldX+10, fy+8, 1.4, color.RGBA{232, 232, 246, 255})
 	}
-	field("NAME  [N]", menuName, py+18, menuEdit == 1)
-	field("SERVER [A]", menuAddr, py+46, menuEdit == 2)
-	field("TEAM  [T]", teamLabel(menuTeam), py+74, false)
+	field("NAME  [N]", menuName, 1, menuEdit == 1)
+	field("SERVER [A]", menuAddr, 2, menuEdit == 2)
+	field("TEAM  [T]", teamLabel(menuTeam), 3, false)
 
 	// connect button
-	bx, by, bw, bh := px+830, py+40, 220, 60
+	bx, by, bw, bh := px+830, py+36, 220, 60
 	menuConnectHover = mx >= bx && mx < bx+bw && my >= by && my < by+bh
-	cbg := color.RGBA{18, 60, 54, 230}
-	cborder := color.RGBA{120, 220, 200, 255}
 	if menuConnectHover {
-		cbg = color.RGBA{26, 90, 80, 240}
-		strokeRect(screen, bx-4, by-4, bw+8, bh+8, 2, color.RGBA{120, 220, 200, 110})
+		fillRoundRect(screen, bx-5, by-5, bw+10, bh+10, 21, color.RGBA{120, 220, 200, 44})
 	}
-	fillRect(screen, bx, by, bw, bh, cbg)
-	strokeRect(screen, bx, by, bw, bh, 3, cborder)
-	drawTextShadow(screen, "[4] CONNECT", bx+22, by+20, 2, color.RGBA{235, 255, 250, 255})
+	cbg := color.RGBA{18, 60, 54, 235}
+	if menuConnectHover {
+		cbg = color.RGBA{28, 96, 86, 245}
+	}
+	card(screen, bx, by, bw, bh, 16, cbg)
+	strokeRoundRect(screen, bx, by, bw, bh, 16, 2, color.RGBA{120, 220, 200, 255})
+	drawTextCenteredShadow(screen, "[4] CONNECT", bx+bw/2, by+20, 1.8, color.RGBA{235, 255, 250, 255})
 
 	// settings button (top right)
 	sbx, sby, sbw, sbh := 1030, 60, 170, 56
 	menuSettingsHover = mx >= sbx && mx < sbx+sbw && my >= sby && my < sby+sbh
-	sbg := color.RGBA{24, 22, 40, 230}
-	sbd := color.RGBA{150, 140, 220, 255}
 	if menuSettingsHover {
-		sbg = color.RGBA{40, 36, 66, 240}
-		strokeRect(screen, sbx-4, sby-4, sbw+8, sbh+8, 2, color.RGBA{150, 140, 220, 110})
+		fillRoundRect(screen, sbx-5, sby-5, sbw+10, sbh+10, 19, color.RGBA{150, 140, 220, 44})
 	}
-	fillRect(screen, sbx, sby, sbw, sbh, sbg)
-	strokeRect(screen, sbx, sby, sbw, sbh, 3, sbd)
-	drawTextShadow(screen, "[5] SETTINGS", sbx+14, sby+19, 1.6, color.RGBA{235, 230, 255, 255})
+	sbg := color.RGBA{24, 22, 40, 235}
+	if menuSettingsHover {
+		sbg = color.RGBA{42, 38, 70, 245}
+	}
+	card(screen, sbx, sby, sbw, sbh, 14, sbg)
+	strokeRoundRect(screen, sbx, sby, sbw, sbh, 14, 2, color.RGBA{150, 140, 220, 255})
+	drawTextCenteredShadow(screen, "[5] SETTINGS", sbx+sbw/2, sby+19, 1.6, color.RGBA{235, 230, 255, 255})
 
-	// status line
+	// hint + status line
+	drawText(screen, "CLICK A FIELD TO EDIT  ·  CTRL+C COPY  ·  CTRL+V PASTE  ·  CTRL+A SELECT ALL", px+300, py+124, 1.05, color.RGBA{120, 130, 150, 255})
 	if menuStatusT > 0 && menuStatus != "" {
-		drawText(screen, menuStatus, px+18, py+ph-26, 1.4, color.RGBA{255, 170, 110, 255})
+		drawText(screen, menuStatus, px+34, py+ph-24, 1.4, color.RGBA{255, 170, 110, 255})
 	}
 
 	// footer
-	fy := 600
+	fy := 592
 	fillRect(screen, 100, fy, 1080, 1, color.RGBA{70, 70, 96, 255})
-	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   C SLIDE   LMB FIRE   RMB ZOOM   F ORB   G GRENADE   T TORCH", SCRW/2, fy+14, 1.35, color.RGBA{200, 200, 220, 255})
-	drawTextCentered(screen, "1-4 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT", SCRW/2, fy+40, 1.4, color.RGBA{140, 140, 160, 255})
-	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+70, 1.35, color.RGBA{120, 200, 190, 255})
-	drawTextCentered(screen, "RATRATRAT  v1.0", SCRW/2, fy+108, 1.2, color.RGBA{90, 90, 110, 255})
+	drawTextCentered(screen, "WASD MOVE   SPACE JUMP   SHIFT DASH   C SLIDE   LMB FIRE   RMB ZOOM   F ORB   G GRENADE   T TORCH", SCRW/2, fy+16, 1.35, color.RGBA{200, 200, 220, 255})
+	drawTextCentered(screen, "1-4 WEAPONS    M MENU    ESC RELEASE MOUSE / QUIT    F11 FULLSCREEN", SCRW/2, fy+42, 1.4, color.RGBA{140, 140, 160, 255})
+	drawTextCentered(screen, "SINGLE PLAYER: KEYS 1-3     MULTIPLAYER: KEY 4     SETTINGS: KEY 5", SCRW/2, fy+72, 1.35, color.RGBA{120, 200, 190, 255})
+	drawTextCentered(screen, "RATRATRAT  v1.0", SCRW/2, fy+98, 1.2, color.RGBA{110, 110, 130, 255})
 
 	flushRects()
 	op := &ebiten.DrawImageOptions{}
@@ -887,8 +1636,10 @@ func drawNameTags(g *Game, screen *ebiten.Image) {
 		}
 		col := color.RGBA{235, 240, 255, byte(alpha)}
 		label := a.Name
-		if g.ClassMode && a.Class >= 0 && a.Class < len(Classes) {
-			label = a.Name + " · " + Classes[a.Class].Name
+		if g.ClassMode {
+			if c := g.ClassDefAt(a.Class); c.Name != "" {
+				label = a.Name + " · " + c.Name
+			}
 		}
 		drawTextCenteredShadow(screen, label, int(sx), int(sy), 1.2, col)
 	}

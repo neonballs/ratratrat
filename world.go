@@ -19,11 +19,25 @@ const (
 	TEX_FLAG
 )
 
+// StairInfo describes one staircase in the world.
+type StairInfo struct {
+	X, Y  float64 // foot of the stairs
+	Dir   int     // 0=+X 1=-X 2=+Y 3=-Y
+	Steps int
+	Width float64
+	Run   float64
+	Rise  float64
+	Land  float64
+	Top   float64 // height of the landing
+}
+
 type Box struct {
 	Min, Max Vec3
 	Tex      int
 	NoClip   bool // decorative (flags etc) — not solid
 	NoShadow bool // not a light blocker (ceiling cage: keeps the sun)
+	Wall     bool // dynamic builder barricade (managed by Game.Walls)
+	Stair    bool // a step/landing of a walkable staircase
 
 	// Baked light grids, one per face: (LNX+1) x (LNY+1) samples of the
 	// light level (0..1), combining ambient, sun shadowing and hemisphere
@@ -71,7 +85,7 @@ func (w *World) rayWorldExcept(o, d Vec3, maxT float64, skip int) (float64, bool
 		if i == skip || w.Boxes[i].NoClip || w.Boxes[i].NoShadow {
 			continue
 		}
-		t, _, ok := rayBox(o, d, w.Boxes[i], best)
+		t, _, ok := rayBox(o, d, &w.Boxes[i], best)
 		if ok && t < best {
 			best = t
 			hit = true
@@ -211,7 +225,15 @@ type World struct {
 	Spawns  []Vec3 // spawn points (feet)
 	RedBase Vec3
 	BluBase Vec3
-	MinZ    float64
+	// Bomb defuse sites (A, B, C, ...) and their capture radius.
+	BombSites []Vec3
+
+	// Stairs records every staircase built into the map: the foot position,
+	// the climb direction (0=+X 1=-X 2=+Y 3=-Y), the step count and the
+	// landing height. Used by tests and by the HUD minimap.
+	Stairs []StairInfo
+	SiteR  float64
+	MinZ   float64 // lowest floor in the map (void threshold)
 }
 
 func bx(x0, y0, z0, x1, y1, z1 float64, tex int) Box {
@@ -248,7 +270,7 @@ func (w *World) stairs(x, y, z float64, n int, stepH, stepD, width float64, tex 
 }
 
 // rayBox returns nearest t in [0,maxT], hit point and normal.
-func rayBox(o, d Vec3, b Box, maxT float64) (float64, Vec3, bool) {
+func rayBox(o, d Vec3, b *Box, maxT float64) (float64, Vec3, bool) {
 	tmin := 0.0
 	tmax := maxT
 	nrm := Vec3{}
@@ -311,7 +333,7 @@ func (w *World) rayWorld(o, d Vec3, maxT float64) (float64, Vec3, bool) {
 		if b.NoClip {
 			continue
 		}
-		t, n, ok := rayBox(o, d, *b, best)
+		t, n, ok := rayBox(o, d, b, best)
 		if ok && t < best {
 			best = t
 			bn = n

@@ -10,6 +10,19 @@ import (
 	rr "ratratrat"
 )
 
+// defusePhaseName names a defuse round phase for the console.
+func defusePhaseName(p int) string {
+	switch p {
+	case rr.DEF_FREEZE:
+		return "freeze"
+	case rr.DEF_LIVE:
+		return "live"
+	case rr.DEF_OVER:
+		return "over"
+	}
+	return "?"
+}
+
 func (s *Server) handleConsole(line string) bool {
 	fields := strings.Fields(line)
 	if len(fields) == 0 {
@@ -23,7 +36,7 @@ func (s *Server) handleConsole(line string) bool {
 		fmt.Print(`commands:
   status                       show server + game state
   players                      list connected players
-  mode <dm|ctf|waves|tdm>          change game mode (restarts the round)
+  mode <dm|ctf|waves|tdm|defuse>   change game mode (restarts the round)
   bots add <n> [easy|normal|hard]   add bots (optionally set difficulty)
   bots del <n>                 remove <n> bots
   bots clear                   remove all bots
@@ -41,6 +54,8 @@ func (s *Server) handleConsole(line string) bool {
   teambots <red> <blue>        set bot counts per team (team modes; restarts round)
   loadout show                 list weapon ids and the current loadout
   classmode <on|off>           class mode modifier (restarts round)
+  orb <on|off>                 jump orb ability (off by default)
+  lives <n>                    limited lives in DM/TDM (0 = unlimited)
   flashlight <on|off>          flashlight mode for everyone
   darkness <0..1>              how dark the map lighting is
   fog <0..1>                   fog density
@@ -73,11 +88,40 @@ func (s *Server) handleConsole(line string) bool {
 		fmt.Printf("fraglimit  : %d\n", s.game.FragLim)
 		fmt.Printf("players    : %d human, %d bots\n", humans, bots)
 		fmt.Printf("tick       : %d (%.1f Hz)\n", s.tick, float64(s.cfg.TickRate))
+		if p50, p99, mx := s.tickPercentiles(); p50 > 0 || p99 > 0 {
+			budget := 1000.0 / float64(s.cfg.TickRate)
+			fmt.Printf("tick cost  : p50 %.2f ms  p99 %.2f ms  max %.2f ms  (budget %.2f ms)\n", p50, p99, mx, budget)
+		}
+		bin, leg := 0, 0
+		for _, c := range s.clients {
+			if c.binary {
+				bin++
+			} else {
+				leg++
+			}
+		}
+		fmt.Printf("wire       : %d binary, %d legacy JSON\n", bin, leg)
+		fmt.Printf("packets    : %d received, %d dropped (queue full)\n", s.rxPkts.Load(), s.dropped.Load())
 		if s.game.Mode == rr.MODE_CTF {
 			fmt.Printf("score      : red %d - blue %d\n", s.game.Scores[0], s.game.Scores[1])
 		}
 		if s.game.Mode == rr.MODE_WAVES {
 			fmt.Printf("wave       : %d\n", s.game.Wave)
+		}
+		if s.game.Mode == rr.MODE_DEFUSE {
+			d := &s.game.Def
+			fmt.Printf("round      : %d  phase %s  (round wins: attack %d - defend %d)\n",
+				d.Round, defusePhaseName(d.Phase), s.game.Scores[0], s.game.Scores[1])
+			bs := []string{"carried", "dropped", "PLANTED", "defused", "exploded"}
+			st := "?"
+			if d.Bomb.State >= 0 && d.Bomb.State < len(bs) {
+				st = bs[d.Bomb.State]
+			}
+			if d.Bomb.State == rr.BOMB_PLANTED {
+				fmt.Printf("bomb       : %s at site %c, fuse %.1fs\n", st, 'A'+rune(d.Bomb.Site), d.Bomb.Fuse)
+			} else {
+				fmt.Printf("bomb       : %s, %.0fs on the round clock\n", st, d.RoundT)
+			}
 		}
 
 	case "players", "list":
@@ -99,15 +143,31 @@ func (s *Server) handleConsole(line string) bool {
 
 	case "mode":
 		if len(args) == 0 {
-			fmt.Printf("mode is %s (use: mode dm|ctf|waves)\n", modeToString(s.game.Mode))
+			fmt.Printf("mode is %s (use: mode dm|ctf|waves|tdm|defuse)\n", modeToString(s.game.Mode))
 			return false
 		}
 		m := strings.ToLower(args[0])
-		if m != "dm" && m != "ctf" && m != "waves" && m != "tdm" {
-			fmt.Println("usage: mode <dm|ctf|waves|tdm>")
+		if m != "dm" && m != "ctf" && m != "waves" && m != "tdm" && m != "defuse" {
+			fmt.Println("usage: mode <dm|ctf|waves|tdm|defuse>")
 			return false
 		}
 		s.cfg.Mode = m
+		// each mode's win target means something different: swap the DM
+		// default for the mode's own when the admin has not set one
+		switch m {
+		case "defuse":
+			if s.cfg.FragLimit == 15 {
+				s.cfg.FragLimit = 8
+			}
+		case "ctf":
+			if s.cfg.FragLimit == 15 {
+				s.cfg.FragLimit = 5
+			}
+		default:
+			if s.cfg.FragLimit == 8 || s.cfg.FragLimit == 5 {
+				s.cfg.FragLimit = 15
+			}
+		}
 		s.rebuild()
 		fmt.Printf("mode changed to %s — round restarted\n", m)
 		s.game.Say("MODE: " + strings.ToUpper(m))
@@ -259,8 +319,10 @@ func (s *Server) handleConsole(line string) bool {
 				mode = rr.MODE_WAVES
 			case "tdm":
 				mode = rr.MODE_TDM
+			case "defuse":
+				mode = rr.MODE_DEFUSE
 			default:
-				fmt.Println("usage: maps [dm|ctf|waves|tdm]")
+				fmt.Println("usage: maps [dm|ctf|waves|tdm|defuse]")
 				return false
 			}
 		}
@@ -296,6 +358,31 @@ func (s *Server) handleConsole(line string) bool {
 		s.cfg.ClassMode = on
 		s.rebuild()
 		fmt.Printf("class mode %s — round restarted\n", map[bool]string{true: "on", false: "off"}[on])
+
+	case "lives":
+		if len(args) < 1 {
+			fmt.Printf("lives is %d (0 = unlimited)\n", s.cfg.Lives)
+			return false
+		}
+		n, err := strconv.Atoi(args[0])
+		if err != nil || n < 0 || n > 50 {
+			fmt.Println("usage: lives <0-50> (0 = unlimited)")
+			return false
+		}
+		s.cfg.Lives = n
+		s.rebuild()
+		fmt.Printf("lives set to %d — round restarted\n", n)
+
+	case "orb":
+		if len(args) < 1 {
+			fmt.Printf("orb is %v\n", s.cfg.Orb)
+			return false
+		}
+		v := strings.ToLower(args[0])
+		on := v == "on" || v == "1" || v == "true"
+		s.cfg.Orb = on
+		s.rebuild()
+		fmt.Printf("orb %s — round restarted\n", map[bool]string{true: "on", false: "off"}[on])
 
 	case "flashlight":
 		if len(args) < 1 {
@@ -393,7 +480,7 @@ func (s *Server) handleConsole(line string) bool {
 		}
 		fmt.Printf("port       = %d\nmode       = %s\nbots       = %d\ndifficulty = %s\nfraglimit  = %d\ntickrate   = %d\nsnaprate   = %d\nhostname   = %s\n",
 			s.cfg.Port, s.cfg.Mode, s.cfg.Bots, s.cfg.Difficulty, s.cfg.FragLimit, s.cfg.TickRate, s.cfg.SnapRate, s.cfg.Hostname)
-		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\nregen      = %v\nmap        = %s (now: %s)\ngrenade    = %s\nloadout    = %v\nredbots    = %d\nbluebots   = %d\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Regen, s.cfg.Map, s.game.MapName, s.cfg.Grenade, s.cfg.Loadout, s.cfg.RedBots, s.cfg.BlueBots)
+		fmt.Printf("flashlight = %v\ndarkness   = %.2f\nfog        = %.2f\nnametags   = %v\nclassmode  = %v\norb        = %v\nlives      = %d\nregen      = %v\nmap        = %s (now: %s)\ngrenade    = %s\nloadout    = %v\nredbots    = %d\nbluebots   = %d\n", s.cfg.Flashlight, s.cfg.Darkness, s.cfg.Fog, s.cfg.Nametags, s.cfg.ClassMode, s.cfg.Orb, s.cfg.Lives, s.cfg.Regen, s.cfg.Map, s.game.MapName, s.cfg.Grenade, s.cfg.Loadout, s.cfg.RedBots, s.cfg.BlueBots)
 		fmt.Printf("name       = %s (%s)\n", s.cfgName, s.cfgPath)
 
 	case "savecfg":

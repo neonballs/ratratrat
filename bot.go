@@ -16,6 +16,10 @@ func (g *Game) botCanSee(b, t *Actor) bool {
 	// visibility range: fog and darkness cut it down, a lit flashlight
 	// makes the target stand out and extends it
 	sight := sk.SightRange
+	// the sniper class sees further than anyone else
+	if g.Mode == MODE_DEFUSE && g.abilityOf(b) == ABIL_SPOT {
+		sight = math.Max(sight, SniperSpotRange)
+	}
 	if g.Fog > 0 {
 		sight *= 1 - 0.72*g.Fog
 	}
@@ -62,7 +66,7 @@ func (g *Game) botValidTarget(b, a *Actor) bool {
 	switch g.Mode {
 	case MODE_WAVES:
 		return !a.IsBot // rats hunt humans only
-	case MODE_CTF, MODE_TDM:
+	case MODE_CTF, MODE_TDM, MODE_DEFUSE:
 		return a.Team != b.Team
 	}
 	return true // deathmatch: everyone is fair game
@@ -169,6 +173,14 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			}
 			// harder bots are braver: they retreat less
 			chance *= 1.0 - 0.25*float64(g.Difficulty)
+			// defuse bots are far more willing to break contact
+			if g.Mode == MODE_DEFUSE {
+				chance *= 2.0
+				if hp < 0.5 && b.AI.Alert > 0 {
+					// hurt with an enemy still nearby: break contact now
+					chance = 1
+				}
+			}
 			if chance > 0 && g.Rng.Float64() < chance*sk.ThinkMin*4 {
 				b.AI.Retreat = 1.4 + g.Rng.Float64()*1.8
 			}
@@ -212,6 +224,11 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 			}
 		}
 
+		// --- DEFUSE objective ---
+		if g.Mode == MODE_DEFUSE {
+			g.defuseBotThink(b)
+		}
+
 		// --- wander: pick a new waypoint when idle ---
 		b.AI.WanderTime -= 0.2
 		if b.AI.WanderTime <= 0 {
@@ -251,6 +268,7 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 
 	// decide where to move / look
 	var to Vec3
+	var driveOverride Vec3
 	dist := 0.0
 	chasing := false
 	goalChase := false
@@ -268,9 +286,29 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 		dist = math.Hypot(away.X, away.Y)
 		chasing = true
 	} else if b.AI.HasGoal {
-		to = b.AI.Goal.Sub(b.Pos)
-		dist = math.Hypot(to.X, to.Y)
-		chasing = true
+		if g.Mode == MODE_DEFUSE {
+			// follow the nav path around the street blocks
+			if wp, has := g.botNextWaypoint(b, dt); has {
+				to = wp.Sub(b.Pos)
+			} else {
+				to = b.AI.Goal.Sub(b.Pos)
+			}
+			dist = math.Hypot(b.AI.Goal.X-b.Pos.X, b.AI.Goal.Y-b.Pos.Y)
+			chasing = true
+			// walk toward the waypoint, not toward whatever we are looking at
+			if to.Len() > 0.01 {
+				driveOverride = to
+			}
+			if b.AI.Camp && dist < 3.0 && (!sees || dist < 1.2) {
+				// holding a corner: stop and watch the approach
+				chasing = false
+				to = b.AI.Goal.Sub(b.Pos)
+			}
+		} else {
+			to = b.AI.Goal.Sub(b.Pos)
+			dist = math.Hypot(to.X, to.Y)
+			chasing = true
+		}
 		goalChase = true
 	} else if sees && tgt != nil {
 		to = tgt.Pos.Sub(b.Pos)
@@ -297,6 +335,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	look := to
 	if sees && tgt != nil {
 		look = tgt.Pos.Sub(b.Pos)
+	} else if g.Mode == MODE_DEFUSE && b.AI.Camp {
+		// holding an angle: watch the way they will come
+		look = V3(math.Cos(b.AI.CampYaw), math.Sin(b.AI.CampYaw), 0)
 	}
 	if math.Hypot(look.X, look.Y) < 1e-3 {
 		look = to
@@ -317,34 +358,56 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	b.Pitch += clamp(aimPitch-b.Pitch, -sk.TurnSpeed*dt, sk.TurnSpeed*dt)
 
 	fwd := V3(math.Cos(b.Yaw), math.Sin(b.Yaw), 0)
+	// defuse bots steer by the nav waypoint even while their head is turned
+	// toward an enemy; everything else walks where it looks.
+	drive := fwd
+	if driveOverride.Len() > 0.01 {
+		drive = driveOverride.Norm()
+	}
 	right := V3(math.Sin(b.Yaw), -math.Cos(b.Yaw), 0)
 	// preferred fighting distance from the class (default 14)
 	pref := 14.0
-	if g.ClassMode && b.Class >= 0 && b.Class < len(Classes) {
-		pref = Classes[b.Class].PreferredRange
+	if g.ClassMode {
+		if c := g.classForActor(b); c != nil {
+			pref = c.PreferredRange
+		}
 	}
 	if b.AI.Retreat > 0 {
 		b.AI.Retreat -= dt
 	}
 	var wish Vec3
 	if chasing {
-		wish = fwd.Mul(1)
-		if b.AI.Retreat > 0 {
+		wish = drive.Mul(1)
+		if g.Mode == MODE_DEFUSE && sees && tgt != nil && edist <= g.defuseEngageRange(b) {
+			// very conservative: back off to the class's fighting distance,
+			// slide sideways so the squad covers different angles, and never
+			// push into a fight we did not pick
+			// the planter and a defuser on the bomb must still get there:
+			// they hold ground only when the enemy is right on top of them
+			push := b.AI.Role == DEFROLE_PLANTER ||
+				(g.Def.Bomb.State == BOMB_PLANTED && b.Team == DEF_DEF) ||
+				(g.Def.Bomb.State == BOMB_CARRIED && b.Team == DEF_ATK &&
+					g.Def.Bomb.Carrier != b.ID && g.Def.AtkStage >= 1)
+			wish = g.defuseEngageWish(b, tgt, edist, pref, right, drive, push)
+		} else if b.AI.Retreat > 0 {
 			// flee: keep sprinting away and weave, no stopping to duel
-			wish = fwd.Mul(1).Add(right.Mul(b.AI.StrafeDir * 0.5))
+			wish = drive.Mul(1).Add(right.Mul(b.AI.StrafeDir * 0.5))
 		} else if sees && tgt != nil && edist < pref {
 			if goalChase {
 				// keep running for the objective, weave a little while shooting
-				wish = fwd.Mul(0.85).Add(right.Mul(b.AI.StrafeDir * 0.5))
+				wish = drive.Mul(0.85).Add(right.Mul(b.AI.StrafeDir * 0.5))
 			} else if edist > pref*0.6 {
-				wish = fwd.Mul(0.1).Add(right.Mul(b.AI.StrafeDir))
+				wish = drive.Mul(0.1).Add(right.Mul(b.AI.StrafeDir))
 			} else {
-				wish = fwd.Mul(-0.5).Add(right.Mul(b.AI.StrafeDir))
+				wish = drive.Mul(-0.5).Add(right.Mul(b.AI.StrafeDir))
 			}
 		}
 	}
 	if wish.Len() > 0.01 {
 		wish = wish.Norm()
+	}
+	if g.Mode == MODE_DEFUSE {
+		g.defuseBotUse(b, sees)
 	}
 	// --- movement abilities: jump, dash, orb, grenade ---
 	b.AI.JumpTimer -= dt
@@ -375,10 +438,17 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	// fresh press for wall jumps (the engine needs a rising edge)
 	b.JumpPress = jump && !b.AI.PrevJump
 	b.AI.PrevJump = jump
+	if g.Mode == MODE_DEFUSE && b.Use {
+		// planting / defusing: stay put, no hopping
+		jump = false
+		wish = Vec3{}
+	}
 	StepActor(b, g.World, wish, jump, dt)
 
+	// planting / defusing: no dash, no slide — stay planted on the spot
+	holding := g.Mode == MODE_DEFUSE && b.Use
 	// slide: bots occasionally slide when moving fast and engaged
-	if !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && edist < 20 && g.Rng.Float64() < sk.DashProb*3 {
+	if !holding && !b.Sliding && b.SlideCD <= 0 && b.OnGround && sees && edist < 20 && g.Rng.Float64() < sk.DashProb*3 {
 		b.startSlide(wish)
 	}
 	// bots hold a slide for a bit, then let go (hold-to-slide is player-driven)
@@ -387,9 +457,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// dash: burst toward the target when engaged, or to close distance
-	if b.DashCD <= 0 && ((sees && edist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
+	if !holding && b.DashCD <= 0 && ((sees && edist > 8 && g.Rng.Float64() < sk.DashProb*4) ||
 		(!sees && chasing && g.Rng.Float64() < sk.DashProb)) {
-		b.Vel = b.Vel.Add(fwd.Mul(17))
+		b.Vel = b.Vel.Add(drive.Mul(17))
 		if b.Vel.Z < 1.0 {
 			b.Vel.Z = 1.0
 		}
@@ -398,7 +468,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// jump orb: lobbed at the target at mid range (also knocks the bot around)
-	if sees && tgt != nil && b.OrbCD <= 0 && edist > 5 && edist < 26 && g.Rng.Float64() < sk.OrbProb {
+	// the roll is always consumed so the RNG stream does not shift when the
+	// orb is disabled
+	if sees && tgt != nil && b.OrbCD <= 0 && edist > 5 && edist < 26 && g.Rng.Float64() < sk.OrbProb && g.Orb {
 		// aim the orb at where the target is, slightly up so it arcs
 		aimAt := tgt.Pos.Add(V3(0, 0, 0.9)).Sub(b.eyePos())
 		al := aimAt.Len()
@@ -477,7 +549,9 @@ func (g *Game) updateBot(b *Actor, dt float64) {
 	}
 
 	// shoot only when we actually see the target, have reacted, and are roughly aimed
-	if sees && tgt != nil && b.AI.React <= 0 && (b.AI.Retreat <= 0 || g.Rng.Float64() < 0.35) {
+	// defuse: only take a shot inside the class's engagement range
+	inRange := g.Mode != MODE_DEFUSE || tgt == nil || edist <= g.defuseEngageRange(b)
+	if sees && tgt != nil && inRange && b.AI.React <= 0 && (b.AI.Retreat <= 0 || g.Rng.Float64() < 0.35) {
 		aim := b.aimDir()
 		o := b.eyePos()
 		tp := tgt.eyePos()
@@ -518,7 +592,7 @@ func (g *Game) updateFlags(dt float64) {
 			ownHome := ownFlag == nil || (ownFlag.AtBase && ownFlag.Carrier == nil)
 			if ownFlag != nil && !ownHome && f.Carrier.Pos.Dist(home) < CaptureRadius {
 				if f.Carrier == g.Player {
-					g.setMsg("YOUR FLAG IS NOT HOME!")
+					g.setMsg("YOUR CHEESE IS NOT HOME!")
 				}
 			}
 			if f.Carrier.Pos.Dist(home) < CaptureRadius && ownHome {
@@ -539,7 +613,7 @@ func (g *Game) updateFlags(dt float64) {
 				g.ScoreFlash = 2.6
 				g.ScoreTeam = scoringTeam
 				g.emit("score", home, scoringTeam)
-				if g.Scores[0] >= 5 || g.Scores[1] >= 5 {
+				if g.Scores[0] >= g.ctfWinScore() || g.Scores[1] >= g.ctfWinScore() {
 					g.Over = true
 					if g.Scores[0] >= g.Scores[1] {
 						g.Winner = "RED WINS"
@@ -562,7 +636,7 @@ func (g *Game) updateFlags(dt float64) {
 					f.Pos = g.flagHome(i)
 					g.emit("pickup", a.Pos, a.ID)
 					if a == g.Player {
-						g.setMsg("FLAG RETURNED")
+						g.setMsg("CHEESE RETURNED")
 					}
 					break
 				}
@@ -588,7 +662,7 @@ func (g *Game) updateFlags(dt float64) {
 				}
 				g.emit("pickup", a.Pos, a.ID)
 				if a == g.Player {
-					g.setMsg("FLAG TAKEN")
+					g.setMsg("CHEESE STOLEN")
 				}
 				break
 			}
@@ -616,6 +690,24 @@ func (g *Game) dropFlag(a *Actor) {
 	a.Carrying = 0
 }
 
+// returnFlag sends the flag an actor carries straight back to its base.
+// Used when the carrier falls into the void, where a dropped flag would be
+// out of reach for the rest of the round.
+func (g *Game) returnFlag(a *Actor) {
+	if a.Carrying == 0 {
+		return
+	}
+	idx := a.Carrying - 1
+	f := g.Flags[idx]
+	if f != nil {
+		f.Carrier = nil
+		f.AtBase = true
+		f.Pos = g.flagHome(idx)
+		g.emit("pickup", f.Pos, -1)
+	}
+	a.Carrying = 0
+}
+
 func (g *Game) updateWaves(dt float64) {
 	if g.Mode != MODE_WAVES {
 		return
@@ -634,8 +726,15 @@ func (g *Game) updateWaves(dt float64) {
 		return
 	}
 	if alive == 0 {
+		if !g.WaveCleared {
+			g.WaveCleared = true
+			if g.Wave > 0 {
+				g.setMsg("SWARM " + Itoa(g.Wave) + " CLEARED")
+			}
+		}
 		g.WaveT -= dt
 		if g.WaveT <= 0 {
+			g.WaveCleared = false
 			g.Wave++
 			n := 2 + g.Wave*2
 			if n > 14 {
@@ -647,7 +746,7 @@ func (g *Game) updateWaves(dt float64) {
 				b.Pos = s
 				b.Weapon = g.Rng.Intn(NUMW)
 			}
-			g.setMsg("WAVE " + Itoa(g.Wave))
+			g.setMsg("SWARM " + Itoa(g.Wave))
 			g.emit("wave", Vec3{}, 0)
 			g.WaveT = 3.0
 		}

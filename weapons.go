@@ -73,19 +73,64 @@ type ClassDef struct {
 	Desc   string
 	// PreferredRange is the distance a bot of this class likes to fight at.
 	PreferredRange float64
+	// Team restricts the class to a side in team modes (-1 = any).
+	Team int
+	// Ability is a special action this class can use (see ABIL_*).
+	Ability int
 }
 
+// Class abilities.
+const (
+	ABIL_NONE   = iota
+	ABIL_WALL   // retired: kept so old saves stay readable
+	ABIL_SPOT   // sniper: long-range eyes, calls out what it sees
+	ABIL_PLANT  // attacker support: plant faster, heal nearby teammates
+	ABIL_DEFUSE // defender support: defuse faster, heal nearby teammates
+)
+
 var Classes = []ClassDef{
-	{"RUNNER", W_SHOTGUN, 0.75, 1.25, "FAST, FRAGILE SHOTGUNNER", 9},
-	{"HEAVY", W_MGUN, 1.80, 0.75, "TANKY, SLOW MACHINE GUNNER", 18},
-	{"SNIPER", W_RAIL, 0.90, 1.00, "ONE-SHOT RAIL, FRAGILE", 30},
-	{"ROCKETEER", W_ROCKET, 1.00, 1.00, "SPLASH DAMAGE, SELF-RISK", 18},
-	{"ARCHER", W_BOW, 0.85, 1.15, "FAST, SILENT ARROWS", 22},
-	{"ASSAULT", W_AR, 1.25, 1.00, "ALL-ROUND RIFLEMAN", 16},
-	{"KNIFER", W_KNIVES, 0.80, 1.30, "VERY FAST, THROWS KNIVES", 12},
-	{"DEMO", W_STICKY, 1.10, 1.00, "STICKY BOMBS", 15},
-	{"PYRO", W_MOLOTOV, 1.10, 1.10, "BURNING MOLOTOVS", 14},
-	{"GUNNER", W_DBLBARREL, 0.95, 1.10, "CLOSE-RANGE DOUBLE BARREL", 8},
+	{Name: "RUNNER", Weapon: W_SHOTGUN, Health: 0.75, Speed: 1.25, Desc: "FAST, FRAGILE SHOTGUNNER", PreferredRange: 9, Team: -1},
+	{Name: "HEAVY", Weapon: W_MGUN, Health: 1.80, Speed: 0.75, Desc: "TANKY, SLOW MACHINE GUNNER", PreferredRange: 18, Team: -1},
+	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.90, Speed: 1.00, Desc: "ONE-SHOT RAIL, FRAGILE", PreferredRange: 30, Team: -1},
+	{Name: "ROCKETEER", Weapon: W_ROCKET, Health: 1.00, Speed: 1.00, Desc: "SPLASH DAMAGE, SELF-RISK", PreferredRange: 18, Team: -1},
+	{Name: "ARCHER", Weapon: W_BOW, Health: 0.85, Speed: 1.15, Desc: "FAST, SILENT ARROWS", PreferredRange: 22, Team: -1},
+	{Name: "ASSAULT", Weapon: W_AR, Health: 1.25, Speed: 1.00, Desc: "ALL-ROUND RIFLEMAN", PreferredRange: 16, Team: -1},
+	{Name: "KNIFER", Weapon: W_KNIVES, Health: 0.80, Speed: 1.30, Desc: "VERY FAST, THROWS KNIVES", PreferredRange: 12, Team: -1},
+	{Name: "DEMO", Weapon: W_STICKY, Health: 1.10, Speed: 1.00, Desc: "STICKY BOMBS", PreferredRange: 15, Team: -1},
+	{Name: "PYRO", Weapon: W_MOLOTOV, Health: 1.10, Speed: 1.10, Desc: "BURNING MOLOTOVS", PreferredRange: 14, Team: -1},
+	{Name: "GUNNER", Weapon: W_DBLBARREL, Health: 0.95, Speed: 1.10, Desc: "CLOSE-RANGE DOUBLE BARREL", PreferredRange: 8, Team: -1},
+}
+
+// DefuseClasses are the forced classes for BOMB DEFUSE. The first three are
+// the attackers' picks, the last three the defenders': same three roles, but
+// each side gets its own loadout and ability.
+var DefuseClasses = []ClassDef{
+	// --- attackers ---
+	{Name: "SCOUT", Weapon: W_AR, Health: 0.85, Speed: 1.25,
+		Desc: "FAST RUSHER — LIGHT RIFLE", PreferredRange: 14, Team: 0, Ability: ABIL_NONE},
+	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.90, Speed: 1.00,
+		Desc: "ONE-SHOT RAIL — WATCHES THE LANE", PreferredRange: 30, Team: 0, Ability: ABIL_SPOT},
+	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.00, Speed: 1.00,
+		Desc: "PLANTS FAST, HEALS TEAMMATES", PreferredRange: 16, Team: 0, Ability: ABIL_PLANT},
+	// --- defenders ---
+	{Name: "SCOUT", Weapon: W_AR, Health: 0.85, Speed: 1.25,
+		Desc: "ROTATES BETWEEN SITES FAST", PreferredRange: 14, Team: 1, Ability: ABIL_NONE},
+	{Name: "SNIPER", Weapon: W_RAIL, Health: 0.90, Speed: 1.00,
+		Desc: "ONE-SHOT RAIL — HOLDS THE LONG LANE", PreferredRange: 30, Team: 1, Ability: ABIL_SPOT},
+	{Name: "SUPPORT", Weapon: W_MGUN, Health: 1.00, Speed: 1.00,
+		Desc: "DEFUSES FAST, HEALS TEAMMATES", PreferredRange: 16, Team: 1, Ability: ABIL_DEFUSE},
+}
+
+// DefuseClassSlots is how many classes each side picks from.
+const DefuseClassSlots = 3
+
+// DefuseClassFor returns the DefuseClasses index for a team and a slot
+// (0 = scout, 1 = sniper, 2 = support).
+func DefuseClassFor(team, slot int) int {
+	if slot < 0 || slot >= DefuseClassSlots {
+		return 0
+	}
+	return team*DefuseClassSlots + slot
 }
 
 // Health regeneration: after RegenDelay seconds without damage, health
@@ -171,7 +216,7 @@ func (g *Game) rayActor(shooter *Actor, o, dir Vec3, maxT float64) *Actor {
 		mn, mx := a.aabb()
 		mn = mn.Sub(V3(0.12, 0.12, 0))
 		mx = mx.Add(V3(0.12, 0.12, 0))
-		t, _, ok := rayBox(o, dir, Box{Min: mn, Max: mx}, best)
+		t, _, ok := rayBox(o, dir, &Box{Min: mn, Max: mx}, best)
 		if ok && t < best {
 			best = t
 			victim = a

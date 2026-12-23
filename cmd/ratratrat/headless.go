@@ -6,18 +6,37 @@ import (
 	"math"
 	"math/rand"
 	"os"
+
+	rr "ratratrat"
 )
 
 // headlessShot renders one frame of the game to a PNG without opening a window.
 func headlessShot(path string, mode int, frames int) {
+	headlessShotOn(path, mode, "", frames)
+}
+
+// headlessShotOn renders one frame of a game on a specific map ("" = the
+// mode's default map). Defuse maps get a street-level camera.
+func headlessShotOn(path string, mode int, mapName string, frames int) {
 	initFog()
 	buildTextures()
 	rng := rand.New(rand.NewSource(7))
-	g := newGame(mode, rng)
+	var g *Game
+	if mapName != "" {
+		g = rr.NewSoloGame(rr.Config{Mode: mode, Map: mapName, Bots: 6, Difficulty: rr.DIFF_NORMAL, FragLim: 8, Team: 0}, rng)
+	} else {
+		g = newGame(mode, rng)
+	}
 	// place player somewhere interesting
 	g.Player.Pos = V3(-10, -14, 0.2)
 	g.Player.Yaw = 0.6
 	g.Player.Pitch = -0.05
+	if mode == MODE_DEFUSE {
+		// stand on the main street looking down it at the plaza
+		g.Player.Pos = V3(-60, 0, 0.2)
+		g.Player.Yaw = 0.0
+		g.Player.Pitch = -0.02
+	}
 	for i := 0; i < frames; i++ {
 		g.Update(1.0 / 60.0)
 	}
@@ -25,7 +44,12 @@ func headlessShot(path string, mode int, frames int) {
 	g.Player.Yaw = 0.6
 	g.Player.Pitch = -0.05
 	g.Player.Pos = V3(-10, -14, 0.2)
-	if len(g.Actors) > 1 {
+	if mode == MODE_DEFUSE {
+		g.Player.Pos = V3(-60, 0, 0.2)
+		g.Player.Yaw = 0.0
+		g.Player.Pitch = -0.02
+	}
+	if mode != MODE_DEFUSE && len(g.Actors) > 1 {
 		// debug: frame the first rat up close
 		b := g.Actors[1]
 		g.Player.Pos = b.Pos.Add(V3(-4, -1, 0.2))

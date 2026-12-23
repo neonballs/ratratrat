@@ -46,8 +46,10 @@ func TestSlideSquashesAndSlides(t *testing.T) {
 	if p.BodyH != PH || p.BodyR != PR {
 		t.Errorf("body not restored: h=%v r=%v", p.BodyH, p.BodyR)
 	}
-	if p.SlideCD != 0 {
-		t.Errorf("slide cooldown should not exist any more: %v", p.SlideCD)
+	// the cooldown starts when the slide begins and keeps running after
+	// release, so slide spam can't stack boosts
+	if p.SlideCD <= 0 {
+		t.Errorf("slide cooldown not set: %v", p.SlideCD)
 	}
 }
 
@@ -69,7 +71,7 @@ func TestSlideHitboxShrinks(t *testing.T) {
 	o := V3(p.Pos.X-6, p.Pos.Y, p.Pos.Z+1.5)
 	dir := V3(1, 0, 0)
 	mn, mx3 := p.aabb()
-	if _, _, hit := rayBox(o, dir, Box{Min: mn, Max: mx3}, 10); hit {
+	if _, _, hit := rayBox(o, dir, &Box{Min: mn, Max: mx3}, 10); hit {
 		t.Error("standing-height shot still hit the flattened hitbox")
 	}
 }
@@ -88,13 +90,14 @@ func TestSlideNeedsGround(t *testing.T) {
 	if !p.startSlide(V3(1, 0, 0)) {
 		t.Error("could not slide on the ground")
 	}
-	// no cooldown: release and slide again immediately
+	// slide spam is limited: an immediate re-slide is blocked by the cooldown
 	p.ReleaseSlide(g.World)
-	if !p.startSlide(V3(1, 0, 0)) {
-		t.Error("cooldown blocked an immediate re-slide")
+	if p.startSlide(V3(1, 0, 0)) {
+		t.Error("cooldown did not block an immediate re-slide")
 	}
-	// and sliding from a standstill still squashes you (just no speed boost)
-	p.ReleaseSlide(g.World)
+	// once the cooldown has run out, sliding from a standstill squashes you
+	// (just no speed boost)
+	p.SlideCD = 0
 	p.Vel = V3(0, 0, 0)
 	if !p.startSlide(V3(1, 0, 0)) {
 		t.Error("could not slide from a standstill")

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -41,6 +43,7 @@ type Settings struct {
 	AA                 int     `json:"aa"`                  // 0 off, 1 light, 2 strong
 	GPUPost            bool    `json:"gpu_post"`            // post-processing on the GPU (Kage shader)
 	WindowSize         string  `json:"window"`              // "720" or "1080"
+	Fullscreen         bool    `json:"fullscreen"`          // borderless fullscreen
 
 	Nametags bool `json:"nametags"` // show name tags above other players
 
@@ -53,6 +56,11 @@ type Settings struct {
 	ZoomSpeed float64 `json:"zoom_speed"` // zoom in/out transition speed (per second)
 	ZoomSens  float64 `json:"zoom_sens"`  // mouse sensitivity multiplier while zoomed
 	MoveFOV   float64 `json:"move_fov"`   // extra FOV at full sprint speed (degrees)
+
+	// multiplayer menu prefs (remembered between sessions)
+	ServerAddr string `json:"server_addr"` // last server address typed in the menu
+	PlayerName string `json:"player_name"` // last player name
+	MenuTeam   int    `json:"menu_team"`   // -1 auto, 0 red, 1 blue
 
 	Controls map[string]string `json:"controls"` // action -> key name
 
@@ -69,6 +77,8 @@ type SoloPreset struct {
 	Darkness   float64 `json:"darkness"`
 	Fog        float64 `json:"fog"`
 	ClassMode  bool    `json:"classmode"`
+	Orb        bool    `json:"orb"`   // jump orb ability (off by default)
+	Lives      int     `json:"lives"` // limited lives in DM/TDM (0 = unlimited)
 	RedBots    int     `json:"redbots"`
 	BlueBots   int     `json:"bluebots"`
 	MapIdx     int     `json:"mapidx"`
@@ -117,6 +127,7 @@ func defaultSettings() Settings {
 		AA:                 1,
 		GPUPost:            true,
 		WindowSize:         "720",
+		Fullscreen:         runtime.GOOS == "windows",
 		Nametags:           true,
 		DeathColorOn:       true,
 		DeathColor:         [3]int{80, 255, 120},
@@ -127,6 +138,9 @@ func defaultSettings() Settings {
 		MoveFOV:            6,
 		Controls:           defaultControls(),
 		Presets:            map[string]SoloPreset{},
+		ServerAddr:         "127.0.0.1:27656",
+		PlayerName:         "PLAYER",
+		MenuTeam:           -1,
 	}
 }
 
@@ -142,11 +156,14 @@ func defaultControls() map[string]string {
 		"orb":        "F",
 		"flashlight": "T",
 		"slide":      "C",
+		"use":        "E",
+		"drop":       "Q",
+		"build":      "G",
 	}
 }
 
 // action order for the controls tab
-var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "slide", "grenade", "orb", "flashlight"}
+var controlActions = []string{"forward", "back", "left", "right", "jump", "dash", "slide", "grenade", "orb", "flashlight", "use", "drop", "build"}
 
 func controlLabel(a string) string {
 	switch a {
@@ -170,6 +187,12 @@ func controlLabel(a string) string {
 		return "JUMP ORB"
 	case "flashlight":
 		return "FLASHLIGHT"
+	case "use":
+		return "USE (PLANT / DEFUSE)"
+	case "drop":
+		return "DROP BOMB"
+	case "build":
+		return "TRAP (RETIRED)"
 	}
 	return a
 }
@@ -227,6 +250,11 @@ func resDims(name string) (int, int) {
 		return 854, 480
 	case "native":
 		// native = 1:1 with the window, so there is no upscale blur
+		if settings.Fullscreen {
+			if w, h := ebiten.ScreenSizeInFullscreen(); w > 0 && h > 0 {
+				return w, h
+			}
+		}
 		if settings.WindowSize == "1080" {
 			return 1920, 1080
 		}
@@ -304,11 +332,15 @@ func sanitizeSettings(s *Settings, def Settings) bool {
 	fix(s.ShakeScale < 0 || s.ShakeScale > 2, func() { s.ShakeScale = def.ShakeScale })
 	fix(s.Sharpness < 0 || s.Sharpness > 1, func() { s.Sharpness = def.Sharpness })
 	fix(s.WindowSize != "720" && s.WindowSize != "1080", func() { s.WindowSize = def.WindowSize })
+	// fullscreen is valid as-is (no repair needed)
 	fix(s.DeathColorStrength < 0.05 || s.DeathColorStrength > 2, func() { s.DeathColorStrength = def.DeathColorStrength })
 	fix(s.ZoomFOV < 15 || s.ZoomFOV > 90, func() { s.ZoomFOV = def.ZoomFOV })
 	fix(s.ZoomSpeed < 2 || s.ZoomSpeed > 40, func() { s.ZoomSpeed = def.ZoomSpeed })
 	fix(s.ZoomSens < 0.1 || s.ZoomSens > 1.5, func() { s.ZoomSens = def.ZoomSens })
 	fix(s.MoveFOV < 0 || s.MoveFOV > 20, func() { s.MoveFOV = def.MoveFOV })
+	fix(strings.TrimSpace(s.ServerAddr) == "", func() { s.ServerAddr = def.ServerAddr })
+	fix(strings.TrimSpace(s.PlayerName) == "", func() { s.PlayerName = def.PlayerName })
+	fix(s.MenuTeam < -1 || s.MenuTeam > 1, func() { s.MenuTeam = def.MenuTeam })
 
 	// controls: every action must exist and name a real key
 	defC := defaultControls()
@@ -524,6 +556,10 @@ func loadSettings() {
 		s.WindowSize = d.WindowSize
 		changed = true
 	}
+	if !decodeField(raw, "fullscreen", &s.Fullscreen) {
+		s.Fullscreen = d.Fullscreen
+		changed = true
+	}
 	if !decodeField(raw, "nametags", &s.Nametags) {
 		s.Nametags = d.Nametags
 		changed = true
@@ -548,6 +584,27 @@ func loadSettings() {
 	}
 	if !decodeField(raw, "presets", &s.Presets) {
 		s.Presets = map[string]SoloPreset{}
+		changed = true
+	}
+
+	if !decodeField(raw, "server_addr", &s.ServerAddr) || strings.TrimSpace(s.ServerAddr) == "" {
+		s.ServerAddr = d.ServerAddr
+		changed = true
+	}
+	if len(s.ServerAddr) > 40 {
+		s.ServerAddr = s.ServerAddr[:40]
+		changed = true
+	}
+	if !decodeField(raw, "player_name", &s.PlayerName) || strings.TrimSpace(s.PlayerName) == "" {
+		s.PlayerName = d.PlayerName
+		changed = true
+	}
+	if len(s.PlayerName) > 14 {
+		s.PlayerName = s.PlayerName[:14]
+		changed = true
+	}
+	if !decodeField(raw, "menu_team", &s.MenuTeam) || s.MenuTeam < -1 || s.MenuTeam > 1 {
+		s.MenuTeam = d.MenuTeam
 		changed = true
 	}
 

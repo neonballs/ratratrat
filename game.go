@@ -76,10 +76,22 @@ const (
 	MODE_CTF
 	MODE_WAVES
 	MODE_TDM
+	MODE_DEFUSE
 )
 
+// CtzWinScore is the exported form of ctfWinScore (HUD use).
+func (g *Game) CtzWinScore() int { return g.ctfWinScore() }
+
+// ctfWinScore is how many captures win a CTF match (FragLim, or 5).
+func (g *Game) ctfWinScore() int {
+	if g.FragLim > 0 {
+		return g.FragLim
+	}
+	return 5
+}
+
 // IsTeamMode reports whether a mode uses red/blue teams.
-func IsTeamMode(mode int) bool { return mode == MODE_CTF || mode == MODE_TDM }
+func IsTeamMode(mode int) bool { return mode == MODE_CTF || mode == MODE_TDM || mode == MODE_DEFUSE }
 
 const (
 	DIFF_EASY = iota
@@ -99,6 +111,8 @@ type Config struct {
 	Darkness      float64 // 0..1, darkens the baked lighting
 	Fog           float64 // 0..1, fog density
 	ClassMode     bool    // class mode modifier
+	Orb           bool    // jump orb ability enabled (off by default)
+	Lives         int     // respawns per player before elimination (0 = unlimited)
 	NoNametags    bool    // server-side: hide name tags for everyone
 	NoRegen       bool    // disable health regeneration
 	GrenadeType   int     // -1 = players choose, else forced GREN_*
@@ -117,9 +131,13 @@ type Game struct {
 	Beams         []*Beam
 	Parts         []*Particle
 	Flags         [2]*Flag
+	Def           DefuseState
+	nav           *NavGrid
+	navWorld      *World
 	Time          float64
 	Wave          int
 	WaveT         float64
+	WaveCleared   bool // the cleared banner has fired for this wave
 	FragLim       int
 	Winner        string
 	Over          bool
@@ -142,6 +160,8 @@ type Game struct {
 	Darkness      float64
 	Fog           float64
 	ClassMode     bool
+	Orb           bool // jump orb ability enabled (off by default)
+	Lives         int  // respawns per player before elimination (0 = unlimited)
 	Nametags      bool
 	NoRegen       bool
 	MapName       string // map id
@@ -180,6 +200,11 @@ func newBaseGameMap(mode int, mapName string, rng *rand.Rand) *Game {
 	g := &Game{Mode: mode, Rng: rng, FragLim: 15, Difficulty: DIFF_NORMAL, NextID: 1, Nametags: true}
 	g.World = BuildMap(mapName, mode)
 	g.MapName = g.World.Name
+	if mode == MODE_DEFUSE {
+		g.Def = newDefuseState(g.World)
+		g.FragLim = 8      // round wins needed for the match
+		g.ClassMode = true // defuse always uses the defuse class set
+	}
 	if mode == MODE_CTF {
 		g.Flags[0] = &Flag{Pos: g.World.RedBase, AtBase: true, Team: 0}
 		g.Flags[1] = &Flag{Pos: g.World.BluBase, AtBase: true, Team: 1}
@@ -203,9 +228,11 @@ func NewSoloGame(cfg Config, rng *rand.Rand) *Game {
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
-	g.ClassMode = cfg.ClassMode
+	g.ClassMode = cfg.ClassMode || cfg.Mode == MODE_DEFUSE
 	g.Nametags = !cfg.NoNametags
 	g.NoRegen = cfg.NoRegen
+	g.Orb = cfg.Orb
+	g.Lives = cfg.Lives
 	// offline play: the player picks their grenade in settings (the client
 	// sends it with every input); only the server can force a type
 	g.GrenadeType = -1
@@ -273,8 +300,10 @@ func NewGameWith(cfg Config, rng *rand.Rand) *Game {
 	g.Flashlight = cfg.Flashlight
 	g.Darkness = cfg.Darkness
 	g.Fog = cfg.Fog
-	g.ClassMode = cfg.ClassMode
+	g.ClassMode = cfg.ClassMode || cfg.Mode == MODE_DEFUSE
 	g.NoRegen = cfg.NoRegen
+	g.Orb = cfg.Orb
+	g.Lives = cfg.Lives
 	g.Nametags = !cfg.NoNametags
 	g.GrenadeType = cfg.GrenadeType
 	g.CustomLoadout = cfg.CustomLoadout
@@ -346,6 +375,8 @@ func (g *Game) AddPlayerID(id int, name string, team int) *Actor {
 		Flashlight: g.Flashlight,
 		Class:      -1,
 	}
+	// limited lives: every actor starts with the match allowance
+	a.LivesLeft = g.Lives
 	g.Actors = append(g.Actors, a)
 	if g.ClassMode {
 		// class mode: start dead and wait for the player to pick a class
@@ -480,6 +511,7 @@ func (g *Game) addBot(team int) *Actor {
 	if g.ClassMode {
 		b.Class = g.Rng.Intn(len(Classes))
 	}
+	b.LivesLeft = g.Lives
 	g.NextID++
 	g.Actors = append(g.Actors, b)
 	g.spawnAt(b, g.pickSpawn(b))
@@ -505,13 +537,27 @@ func (g *Game) SetTeam(id, team int) bool {
 	if a == nil {
 		return false
 	}
-	if g.Mode != MODE_CTF {
+	if !IsTeamMode(g.Mode) {
+		return false
+	}
+	if team < 0 || team > 1 {
 		return false
 	}
 	if a.Carrying != 0 {
 		g.dropFlag(a)
 	}
+	// a bomb carrier who changes sides drops it where they stand
+	if g.Mode == MODE_DEFUSE && g.Def.Bomb.State == BOMB_CARRIED && g.Def.Bomb.Carrier == a.ID {
+		g.dropBomb(a)
+	}
 	a.Team = team
+	if g.Mode == MODE_DEFUSE && a.Class >= 0 && !g.ClassPickable(team, a.Class) {
+		// the old class belongs to the other side: reset to a legal one
+		if picks := g.pickableClasses(team); len(picks) > 0 {
+			a.Class = picks[0]
+		}
+		g.applyClass(a)
+	}
 	g.spawnAt(a, g.pickSpawn(a))
 	return true
 }
@@ -519,7 +565,7 @@ func (g *Game) SetTeam(id, team int) bool {
 // SkinColor is the body colour: team colour in CTF/WAVES, own colour in DM.
 func (g *Game) SkinColor(a *Actor) [3]byte {
 	switch g.Mode {
-	case MODE_CTF, MODE_TDM:
+	case MODE_CTF, MODE_TDM, MODE_DEFUSE:
 		if a.Team == 0 {
 			return [3]byte{220, 70, 70} // red
 		}
@@ -678,7 +724,8 @@ func (g *Game) respawn(a *Actor) {
 
 // applyClass sets health, speed and loadout from the actor's class.
 func (g *Game) applyClass(a *Actor) {
-	if !g.ClassMode || a.Class < 0 || a.Class >= len(Classes) {
+	cl := g.classList()
+	if !g.ClassMode || a.Class < 0 || a.Class >= len(cl) {
 		a.Class = -1
 		a.SpeedMult = 1
 		a.MaxHealth = 100
@@ -692,7 +739,7 @@ func (g *Game) applyClass(a *Actor) {
 		}
 		return
 	}
-	c := Classes[a.Class]
+	c := cl[a.Class]
 	a.SpeedMult = c.Speed
 	a.MaxHealth = int(float64(100)*c.Health + 0.5)
 	a.Loadout = []int{W_KNIFE, c.Weapon}
@@ -710,14 +757,29 @@ func (g *Game) hasWeapon(a *Actor, w int) bool {
 }
 
 // PickClass assigns a class to an actor and (if dead) queues a respawn.
+// In BOMB DEFUSE the class must be legal for the actor's team, and picking
+// releases the round-start hold.
 func (g *Game) PickClass(a *Actor, class int) {
-	if a == nil || class < 0 || class >= len(Classes) {
+	if a == nil || class < 0 || class >= len(g.classList()) {
+		return
+	}
+	if g.Mode == MODE_DEFUSE && !g.ClassPickable(a.Team, class) {
 		return
 	}
 	a.Class = class
 	g.applyClass(a)
 	a.MustPick = false
 	a.HoldRespawn = false
+	if g.Mode == MODE_DEFUSE {
+		// defuse has no respawn timer: the round-start pick revives you.
+		// A dead player does NOT come back mid-round — they spectate.
+		if !a.Alive && a.MustPick {
+			g.spawnAt(a, a.Pos)
+		} else if a.Alive {
+			a.Health = a.MaxHealth
+		}
+		return
+	}
 	if !a.Alive {
 		a.Respawn = 0
 	} else {
@@ -726,7 +788,22 @@ func (g *Game) PickClass(a *Actor, class int) {
 	}
 }
 
+// friendlyFire reports whether damage from by to t must be ignored: in a
+// team mode you cannot hurt your own side.
+func (g *Game) friendlyFire(by, t *Actor) bool {
+	if by == nil || t == nil || by == t {
+		return false
+	}
+	if !IsTeamMode(g.Mode) {
+		return false
+	}
+	return by.Team == t.Team
+}
+
 func (g *Game) damage(t *Actor, dmg int, by *Actor) {
+	if g.friendlyFire(by, t) {
+		return
+	}
 	if !t.Alive {
 		return
 	}
@@ -735,8 +812,17 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 	t.SinceHurt = 0
 	t.RegenAcc = 0
 	g.emit("hurt", t.Pos, t.ID)
+	// The client's local prediction (NoSim) must not show a hit marker: only
+	// the server decides whether the hit registered, so an unconfirmed
+	// predicted hit can never look like a real one.
+	if by != nil && by != t && !g.NoSim {
+		if g.Player == nil && !by.IsBot {
+			// server: tell the shooter's client the hit is confirmed
+			g.emit("hitmark", t.Pos, by.ID)
+		}
+	}
 	// the local player landing a hit: hit marker + combo counter (grenades too)
-	if g.Player != nil && by == g.Player && by != t {
+	if g.Player != nil && by == g.Player && by != t && !g.NoSim {
 		g.HitMark = 0.18
 		if g.HitComboT > 0 {
 			g.HitCombo++
@@ -751,6 +837,7 @@ func (g *Game) damage(t *Actor, dmg int, by *Actor) {
 		t.Alive = false
 		t.Deaths++
 		t.Respawn = 2.0
+		g.onDeath(t)
 		if by != nil && by != t {
 			by.Frags++
 			g.Feed = append(g.Feed, FeedMsg{Text: by.Name + "  >>  " + t.Name, Life: 4.0})
@@ -831,7 +918,7 @@ func (g *Game) meleeSwing(a *Actor, dir Vec3, dmg int) bool {
 			mn, mx := v.aabb()
 			mn = mn.Sub(V3(0.12, 0.12, 0))
 			mx = mx.Add(V3(0.12, 0.12, 0))
-			if t, _, ok := rayBox(o, d, Box{Min: mn, Max: mx}, bestT); ok && t < bestT {
+			if t, _, ok := rayBox(o, d, &Box{Min: mn, Max: mx}, bestT); ok && t < bestT {
 				bestT = t
 				best = v
 			}
@@ -878,7 +965,7 @@ func (g *Game) hitscanRange(shooter *Actor, dir Vec3, dmg int, maxRange float64)
 		mn, mx := a.aabb()
 		mn = mn.Sub(V3(0.12, 0.12, 0))
 		mx = mx.Add(V3(0.12, 0.12, 0))
-		t, _, ok := rayBox(o, dir, Box{Min: mn, Max: mx}, bestT)
+		t, _, ok := rayBox(o, dir, &Box{Min: mn, Max: mx}, bestT)
 		if ok && t < bestT {
 			bestT = t
 			victim = a
@@ -1148,7 +1235,7 @@ func (g *Game) stepBurst(a *Actor, dt float64) {
 }
 
 func (g *Game) fireOrb(a *Actor) {
-	if a.OrbCD > 0 {
+	if !g.Orb || a.OrbCD > 0 {
 		return
 	}
 	a.OrbCD = 0.55
@@ -1222,6 +1309,27 @@ func (g *Game) updateOrbs(dt float64) {
 // actually happened this tick (used for view recoil).
 func (g *Game) StepPlayer(a *Actor, in Input, dt float64) bool {
 	if !a.Alive {
+		return false
+	}
+	a.Use = in.Use
+
+	if g.Mode == MODE_DEFUSE {
+		if a.MustPick {
+			// still choosing a class: frozen, no input accepted
+			a.Yaw = in.Yaw
+			a.Pitch = clamp(in.Pitch, -1.5, 1.5)
+			return false
+		}
+		// drop the bomb on the drop key
+		if in.Drop && g.Def.Bomb.State == BOMB_CARRIED && g.Def.Bomb.Carrier == a.ID {
+			g.dropBomb(a)
+		}
+
+	}
+	if g.Mode == MODE_DEFUSE && g.Def.Phase != DEF_LIVE {
+		// freeze / round over: look only, no movement or shooting
+		a.Yaw = in.Yaw
+		a.Pitch = clamp(in.Pitch, -1.5, 1.5)
 		return false
 	}
 	a.Yaw = in.Yaw
@@ -1425,7 +1533,7 @@ func (g *Game) explodeAt(p Vec3, owner *Actor, radius, damage float64) {
 		}
 		f := 1 - dist/radius
 		dmg := int(damage*f + 0.5)
-		if dmg > 0 {
+		if dmg > 0 && !g.friendlyFire(owner, a) {
 			by := owner
 			if g.Mode == MODE_WAVES && a.IsBot && owner != nil && owner.IsBot {
 				by = nil
@@ -1556,6 +1664,9 @@ func (g *Game) updateFires(dt float64) {
 				}
 				d := a.Pos.Sub(f.Pos)
 				if d.X*d.X+d.Y*d.Y < f.Radius*f.Radius && a.Pos.Z < f.Pos.Z+2.2 {
+					if g.friendlyFire(f.Owner, a) {
+						continue
+					}
 					by := f.Owner
 					if g.Mode == MODE_WAVES && a.IsBot && f.Owner != nil && f.Owner.IsBot {
 						by = nil
@@ -1667,13 +1778,17 @@ func (g *Game) Update(dt float64) {
 		if a.Muzzle > 0 {
 			a.Muzzle -= dt
 		}
-		if !a.Alive && !g.NoSim && !a.HoldRespawn {
+		if !a.Alive && !g.NoSim && !a.HoldRespawn && g.Mode != MODE_DEFUSE {
 			a.Respawn -= dt
 			if a.Respawn <= 0 {
-				if g.Mode == MODE_WAVES && a.IsBot {
+				switch {
+				case g.Mode == MODE_WAVES && a.IsBot:
 					// wave rats are gone for good once killed
 					a.Dead = true
-				} else {
+				case a.Out:
+					// limited lives: eliminated, no more respawns
+					a.Dead = true
+				default:
 					g.respawn(a)
 				}
 			}
@@ -1690,6 +1805,9 @@ func (g *Game) Update(dt float64) {
 		g.Actors = keep
 	}
 	if !g.NoSim {
+		for _, a := range g.Actors {
+			g.checkVoid(a)
+		}
 		for _, a := range g.Actors {
 			if a.IsBot && a.Alive {
 				g.updateBot(a, dt)
@@ -1709,6 +1827,12 @@ func (g *Game) Update(dt float64) {
 		g.Lights = nl
 		g.updateFlags(dt)
 		g.updateWaves(dt)
+		if g.Mode == MODE_DEFUSE {
+			g.updateDefuse(dt)
+		}
+		if g.Lives > 0 && (g.Mode == MODE_DM || g.Mode == MODE_TDM) {
+			g.checkLivesWin()
+		}
 	}
 	nb := g.Beams[:0]
 	for _, b := range g.Beams {
@@ -1728,6 +1852,148 @@ func (g *Game) Update(dt float64) {
 		}
 	}
 	g.Parts = np
+}
+
+// VoidDepth is how far below the map's lowest floor an actor must fall
+// before the void claims them.
+const VoidDepth = 10.0
+
+// checkVoid kills any actor that has fallen out of the arena.
+func (g *Game) checkVoid(a *Actor) {
+	if !a.Alive || a.Dead {
+		return
+	}
+	if a.Pos.Z > g.World.VoidZ() {
+		return
+	}
+	g.voidKill(a)
+}
+
+// onDeath spends one of the actor's lives. When the allowance runs out the
+// actor is out of the match: no more respawns, and in a limited-lives match
+// the elimination can decide the game.
+func (g *Game) onDeath(a *Actor) {
+	if a == nil || g.Lives <= 0 {
+		return
+	}
+	if a.LivesLeft > 0 {
+		a.LivesLeft--
+	}
+	if a.LivesLeft <= 0 {
+		a.Out = true
+		a.Respawn = 0
+	}
+}
+
+// checkLivesWin ends a limited-lives match when only one side is left.
+func (g *Game) checkLivesWin() {
+	if g.Over {
+		return
+	}
+	if g.Mode == MODE_TDM {
+		r, b := g.aliveWithLives(0), g.aliveWithLives(1)
+		switch {
+		case r == 0 && b == 0:
+			g.Over = true
+			g.Winner = "DRAW"
+		case r == 0:
+			g.Over = true
+			g.Winner = "BLUE WINS"
+		case b == 0:
+			g.Over = true
+			g.Winner = "RED WINS"
+		}
+		return
+	}
+	if g.Mode == MODE_DM {
+		var last *Actor
+		n := 0
+		for _, a := range g.Actors {
+			if a.Out || a.Dead {
+				continue
+			}
+			if a.Alive || a.LivesLeft > 0 {
+				n++
+				last = a
+			}
+		}
+		if n <= 1 {
+			g.Over = true
+			if last != nil {
+				g.Winner = last.Name + " WINS"
+			} else {
+				g.Winner = "DRAW"
+			}
+		}
+	}
+}
+
+// SpectateList returns the actors a dead player may watch: living teammates
+// in a team mode, any living actor in free-for-all.
+func (g *Game) SpectateList(p *Actor) []*Actor {
+	var out []*Actor
+	teamMode := IsTeamMode(g.Mode)
+	for _, a := range g.Actors {
+		if a == p || !a.Alive || a.Dead {
+			continue
+		}
+		if teamMode && a.Team != p.Team {
+			continue
+		}
+		out = append(out, a)
+	}
+	if len(out) == 0 && !teamMode {
+		for _, a := range g.Actors {
+			if a != p && !a.Dead && !a.Out {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+// AliveWithLives is the exported count of actors still in the match.
+func (g *Game) AliveWithLives(team int) int { return g.aliveWithLives(team) }
+
+// LivesMode reports whether the match is limited-lives (and elimination
+// can decide it).
+func (g *Game) LivesMode() bool { return g.Lives > 0 }
+
+// aliveWithLives counts actors still in the match (alive, or able to respawn).
+func (g *Game) aliveWithLives(team int) int {
+	n := 0
+	for _, a := range g.Actors {
+		if team >= 0 && a.Team != team {
+			continue
+		}
+		if a.Out || a.Dead {
+			continue
+		}
+		if a.Alive || a.LivesLeft > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// voidKill is a death with no killer: it counts as a death, awards no frags,
+// and a carried flag goes straight home instead of dropping into the void.
+func (g *Game) voidKill(a *Actor) {
+	carried := a.Carrying
+	a.Health = 0
+	a.Alive = false
+	a.Deaths++
+	a.Respawn = 2.0
+	g.onDeath(a)
+	g.dropC4(a)
+	if carried != 0 {
+		g.returnFlag(a)
+	}
+	g.Feed = append(g.Feed, FeedMsg{Text: a.Name + "  >>  THE VOID", Life: 4.0})
+	g.emit("death", a.Pos, a.ID)
+	if a == g.Player {
+		g.setMsg("YOU DIED")
+	}
 }
 
 // DrainEvents returns and clears the pending event queue.

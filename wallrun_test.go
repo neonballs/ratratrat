@@ -277,3 +277,40 @@ func TestWallRunNoReattachAfterFalling(t *testing.T) {
 		t.Error("could not attach after landing")
 	}
 }
+
+// A wall jump should launch you higher than a flat jump, and higher still
+// when you were running fast along the wall.
+func TestWallJumpBoost(t *testing.T) {
+	if WALLRUN_JUMPUP <= JUMPVEL {
+		t.Errorf("wall jump up %.2f must exceed a flat jump %.2f", WALLRUN_JUMPUP, JUMPVEL)
+	}
+	// run up to a wall and jump off it at a given speed
+	jumpOff := func(speed float64) float64 {
+		g := NewGameWith(Config{Mode: MODE_DM, Bots: 0}, rand.New(rand.NewSource(1)))
+		p := g.AddPlayerID(1, "P", -1)
+		p.Pos = V3(-98.45, -20, 4.0)
+		p.Yaw = math.Pi / 2
+		p.Vel = V3(0, speed, 0)
+		p.OnGround = false
+		dt := 1.0 / 60.0
+		wish := V3(0, 1, 0)
+		for i := 0; i < 6; i++ {
+			StepActor(p, g.World, wish, false, dt)
+		}
+		if !p.WallRun {
+			t.Fatalf("wall run did not start at speed %.1f", speed)
+		}
+		p.JumpPress = true
+		StepActor(p, g.World, wish, true, dt)
+		return p.Vel.Z
+	}
+	slow := jumpOff(5)
+	fast := jumpOff(12)
+	t.Logf("wall jump vz: slow %.2f fast %.2f (flat jump %.2f)", slow, fast, JUMPVEL)
+	if slow <= JUMPVEL {
+		t.Errorf("wall jump %.2f not higher than a flat jump %.2f", slow, JUMPVEL)
+	}
+	if fast <= slow {
+		t.Errorf("faster wall run did not jump higher: slow %.2f fast %.2f", slow, fast)
+	}
+}

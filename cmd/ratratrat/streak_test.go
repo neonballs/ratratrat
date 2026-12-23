@@ -20,7 +20,7 @@ func TestRomanNumerals(t *testing.T) {
 }
 
 func TestStreakMilestones(t *testing.T) {
-	want := map[int]string{3: "KILLING SPREE", 5: "RAMPAGE", 7: "UNSTOPPABLE", 10: "GODLIKE", 15: "LEGENDARY", 20: "RAT GOD"}
+	want := map[int]string{3: "BITING SPREE", 5: "RAMPAGE", 7: "UNSTOPPABLE", 10: "RAT GOD", 15: "LEGENDARY", 20: "RAT GOD"}
 	for n, w := range want {
 		got, ok := streakMilestone(n)
 		if !ok || got != w {
@@ -59,8 +59,8 @@ func TestKillStreakCountsAndResets(t *testing.T) {
 	if streak != 3 {
 		t.Errorf("streak = %d, want 3", streak)
 	}
-	if streakMsg != "KILLING SPREE" {
-		t.Errorf("streak message = %q, want KILLING SPREE", streakMsg)
+	if streakMsg != "BITING SPREE" {
+		t.Errorf("streak message = %q, want BITING SPREE", streakMsg)
 	}
 	if streakMsgT <= 0 {
 		t.Error("streak message timer not set")

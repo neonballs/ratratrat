@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"math/rand"
+	"sort"
 	"strings"
 	"time"
 
@@ -72,7 +73,9 @@ func startSoloWith(cfg rr.Config) {
 	netMode = false
 	modeMenu = false
 	setupOpen = false
-	if gameInst.ClassMode {
+	// defuse opens the class picker at the start of every round instead
+	// (the round is held frozen until the player picks)
+	if gameInst.ClassMode && gameInst.Mode != rr.MODE_DEFUSE {
 		paused = true
 		openClassPick(classPickStart)
 		return
@@ -86,8 +89,65 @@ func startOffline(mode int) {
 	startSoloWith(rr.Config{Mode: mode, Bots: 7, Difficulty: rr.DIFF_NORMAL, FragLim: 15})
 }
 
+// syncMenuFromSettings seeds the multiplayer menu fields from settings.json
+// so the last server address / display name / team come back on next launch.
+func syncMenuFromSettings() {
+	if a := strings.TrimSpace(settings.ServerAddr); a != "" {
+		menuAddr = a
+	}
+	if n := strings.TrimSpace(settings.PlayerName); n != "" {
+		menuName = n
+	}
+	menuTeam = settings.MenuTeam
+	if menuTeam < -1 || menuTeam > 1 {
+		menuTeam = -1
+	}
+}
+
+// persistMenuPrefs silently stores the menu's server address, display name
+// and team into settings.json. No status message, no UI noise.
+func persistMenuPrefs() {
+	def := defaultSettings()
+	addr := strings.TrimSpace(menuAddr)
+	if addr == "" {
+		addr = def.ServerAddr
+	}
+	if len(addr) > 40 {
+		addr = addr[:40]
+	}
+	name := strings.TrimSpace(menuName)
+	if name == "" {
+		name = def.PlayerName
+	}
+	if len(name) > 14 {
+		name = name[:14]
+	}
+	if settings.ServerAddr == addr && settings.PlayerName == name && settings.MenuTeam == menuTeam {
+		return
+	}
+	settings.ServerAddr = addr
+	settings.PlayerName = name
+	settings.MenuTeam = menuTeam
+	saveSettings()
+}
+
+// cycleMenuTeam advances AUTO -> RED -> BLUE -> AUTO and persists it.
+func cycleMenuTeam() {
+	menuTeam++
+	if menuTeam > 1 {
+		menuTeam = -1
+	}
+	persistMenuPrefs()
+}
+
 func startNet() {
-	nc, err := dialNet(menuAddr, menuName, menuTeam)
+	persistMenuPrefs()
+	addr := strings.TrimSpace(menuAddr)
+	name := strings.TrimSpace(menuName)
+	if name == "" {
+		name = defaultSettings().PlayerName
+	}
+	nc, err := dialNet(addr, name, menuTeam)
 	if err != nil {
 		menuSetStatus("CONNECT FAILED: " + err.Error())
 		return
@@ -123,35 +183,93 @@ func updateMenuInput(dt float64) {
 	if menuStatusT > 0 {
 		menuStatusT -= dt
 	}
+	mx, my := ebiten.CursorPosition()
+	ctrl := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyControlLeft) || ebiten.IsKeyPressed(ebiten.KeyControlRight)
+	mod := ctrl || ebiten.IsKeyPressed(ebiten.KeyMeta)
+
 	if menuEdit != 0 {
-		// text editing
-		chars := ebiten.AppendInputChars(nil)
-		for _, c := range chars {
-			if c >= 32 && c < 127 {
-				if menuEdit == 1 && len(menuName) < 14 {
-					menuName += string(c)
-				}
-				if menuEdit == 2 && len(menuAddr) < 40 {
-					menuAddr += string(c)
+		field := &menuName
+		maxLen := 14
+		if menuEdit == 2 {
+			field = &menuAddr
+			maxLen = 40
+		}
+
+		// clipboard: paste (Ctrl+V), copy (Ctrl+C), cut (Ctrl+X), select all (Ctrl+A)
+		if mod && inpututil.IsKeyJustPressed(ebiten.KeyV) {
+			pasted := clipboardRead()
+			if menuEdit == 1 {
+				*field = cleanPastedName(pasted)
+			} else {
+				*field = cleanPastedAddr(pasted)
+			}
+			menuSelectAll = false
+		}
+		if mod && inpututil.IsKeyJustPressed(ebiten.KeyC) {
+			if *field != "" {
+				clipboardWrite(*field)
+			}
+		}
+		if mod && inpututil.IsKeyJustPressed(ebiten.KeyX) {
+			if *field != "" {
+				clipboardWrite(*field)
+			}
+			*field = ""
+			menuSelectAll = false
+		}
+		if mod && inpututil.IsKeyJustPressed(ebiten.KeyA) {
+			menuSelectAll = true
+		}
+
+		// typing: a "selected" field is replaced by the first character
+		if !mod {
+			for _, c := range ebiten.AppendInputChars(nil) {
+				if c >= 32 && c < 127 {
+					if menuSelectAll {
+						*field = ""
+						menuSelectAll = false
+					}
+					if len(*field) < maxLen {
+						*field += string(c)
+					}
 				}
 			}
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyBackspace) {
-			if menuEdit == 1 && len(menuName) > 0 {
-				menuName = menuName[:len(menuName)-1]
-			}
-			if menuEdit == 2 && len(menuAddr) > 0 {
-				menuAddr = menuAddr[:len(menuAddr)-1]
+			if menuSelectAll {
+				*field = ""
+				menuSelectAll = false
+			} else if len(*field) > 0 {
+				*field = (*field)[:len(*field)-1]
 			}
 		}
-		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyDelete) {
+			*field = ""
+			menuSelectAll = false
+		}
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+			if w := menuFieldAt(mx, my); w == 1 || w == 2 {
+				menuEdit = w
+				menuSelectAll = true
+				return
+			}
 			menuEdit = 0
+			menuSelectAll = false
+			persistMenuPrefs()
+			return
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyTab) {
+			menuEdit = 0
+			menuSelectAll = false
+			persistMenuPrefs()
+			return
 		}
 		if menuEdit == 1 && strings.TrimSpace(menuName) == "" {
 			menuName = ""
 		}
 		return
 	}
+
 	if inpututil.IsKeyJustPressed(ebiten.Key1) {
 		openSetup(rr.MODE_DM)
 		return
@@ -168,11 +286,23 @@ func updateMenuInput(dt float64) {
 		openSetup(rr.MODE_TDM)
 		return
 	}
+	if inpututil.IsKeyJustPressed(ebiten.Key7) {
+		openSetup(rr.MODE_DEFUSE)
+		return
+	}
 	if inpututil.IsKeyJustPressed(ebiten.Key4) {
 		startNet()
 		return
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if w := menuFieldAt(mx, my); w == 1 || w == 2 {
+			menuEdit = w
+			menuSelectAll = true
+			return
+		} else if w == 3 {
+			cycleMenuTeam()
+			return
+		}
 		if menuSettingsHover {
 			settingsOpen = true
 			settingsTab = tabGame
@@ -183,8 +313,8 @@ func updateMenuInput(dt float64) {
 			startNet()
 			return
 		}
-		if menuHover >= 0 && menuHover < 4 {
-			openSetup([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES, rr.MODE_TDM}[menuHover])
+		if menuHover >= 0 && menuHover < 5 {
+			openSetup([]int{rr.MODE_DM, rr.MODE_CTF, rr.MODE_WAVES, rr.MODE_TDM, rr.MODE_DEFUSE}[menuHover])
 			return
 		}
 	}
@@ -196,23 +326,20 @@ func updateMenuInput(dt float64) {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
 		menuEdit = 1
-		if menuName == "PLAYER" {
-			menuName = ""
-		}
+		menuSelectAll = true
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyA) {
 		menuEdit = 2
+		menuSelectAll = true
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyT) {
-		menuTeam++
-		if menuTeam > 1 {
-			menuTeam = -1
-		}
+		cycleMenuTeam()
 		return
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		persistMenuPrefs()
 		ebiten.SetCursorMode(ebiten.CursorModeVisible)
 		saveSettings()
 		panic(ebiten.Termination)
@@ -236,8 +363,30 @@ func applyDisplaySettings() {
 			applyResolution()
 		}
 	}
+	if appliedFullscreen != settings.Fullscreen {
+		appliedFullscreen = settings.Fullscreen
+		ebiten.SetFullscreen(settings.Fullscreen)
+		if settings.Resolution == "native" {
+			applyResolution()
+		}
+	}
 	// crisp = nearest-neighbour screen scaling (no blur on the pixel art)
 	ebiten.SetScreenFilterEnabled(!settings.CrispPixels)
+}
+
+var appliedFullscreen bool
+
+// toggleFullscreen flips fullscreen at runtime (F11) and persists the choice.
+func toggleFullscreen() {
+	settings.Fullscreen = !settings.Fullscreen
+	appliedFullscreen = !settings.Fullscreen // force re-apply below
+	applyDisplaySettings()
+	saveSettings()
+	if settings.Fullscreen {
+		menuSetStatus("FULLSCREEN ON")
+	} else {
+		menuSetStatus("FULLSCREEN OFF")
+	}
 }
 
 // fpsLog, when set (via -fpslog), prints the actual FPS/TPS once a second.
@@ -245,6 +394,9 @@ var fpsLog bool
 var fpsLogTick int
 
 func (a *App) Update() error {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		toggleFullscreen()
+	}
 	if fpsLog {
 		fpsLogTick++
 		if fpsLogTick%int(ebiten.TPS()) == 0 {
@@ -254,6 +406,7 @@ func (a *App) Update() error {
 	applyDisplaySettings()
 	// window close button: save and quit
 	if ebiten.IsWindowBeingClosed() {
+		persistMenuPrefs()
 		saveSettings()
 		return ebiten.Termination
 	}
@@ -472,6 +625,9 @@ func readInput(p *Actor) rr.Input {
 	in.Fire = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	in.Orb = inpututil.IsKeyJustPressed(bindKey(&settings, "orb"))
 	in.Zoom = ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	in.Use = keyHeld(&settings, "use")
+	in.Drop = inpututil.IsKeyJustPressed(bindKey(&settings, "drop"))
+	in.Build = inpututil.IsKeyJustPressed(bindKey(&settings, "build"))
 	// weapon slots: 1 = knife, then the rest of the loadout
 	var lo []int
 	if p != nil && len(p.Loadout) > 0 {
@@ -628,9 +784,16 @@ func updateOffline(g *Game, dt float64) {
 	if p != nil && p.Alive {
 		classPickArmed = true
 	}
-	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
+	// dead and watching: click (or Q/E) cycles the actor we ride
+	updateSpectateInput(g, p)
+	if g.ClassMode && g.Mode != MODE_DEFUSE && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
 		classPickArmed = false
 		openClassPick(classPickDeath)
+	}
+	// defuse: pick a class at the start of every round, and only then —
+	// a dead player spectates instead of being asked again
+	if g.Mode == MODE_DEFUSE && p != nil && p.MustPick && p.Alive && !classPickOpen {
+		openClassPick(classPickStart)
 	}
 }
 
@@ -662,6 +825,9 @@ func updateNet(g *Game, dt float64) {
 		dashWas := p.DashCD
 		fired := g.StepPlayer(p, in, dt)
 		if fired {
+			// record the aim this shot was fired with, before the recoil kick
+			// below moves the view; the server fires with this angle
+			nc.NoteFire(in.Pitch, in.Yaw)
 			applyRecoil(p)
 		}
 		updateFOV(p, in.Zoom, dt)
@@ -676,11 +842,10 @@ func updateNet(g *Game, dt float64) {
 			playSFX("dash", 0.7)
 		}
 	}
-	// send input at 60 Hz even though the sim runs at 120 Hz
+	// send input every sim tick (120 Hz). Edge-triggered presses live for a
+	// single tick, so skipping sends used to drop half of them.
 	netSendTick++
-	if netSendTick%2 == 0 {
-		nc.SendInput(in)
-	}
+	nc.SendInput(in)
 	if s := nc.Latest(); s != nil && s != nc.applied {
 		if s.Mode != g.Mode || (s.MapName != "" && s.MapName != g.MapName) {
 			// server switched mode -> new map
@@ -701,9 +866,17 @@ func updateNet(g *Game, dt float64) {
 			playEvents(g, s.Events, p)
 		}
 	}
-	g.InterpActors(nc.Interp(), nc.ID())
+	// Jitter-buffered remote interpolation: blend between the two snapshots
+	// bracketing (now - 1.5 intervals). Falls back to the single-pair blend
+	// if the buffer has nothing yet.
+	if prev, cur, t, ok := nc.InterpPair(); ok {
+		g.InterpActorsFrom(prev, cur, t, nc.ID())
+	} else {
+		g.InterpActors(nc.Interp(), nc.ID())
+	}
 	g.Update(dt)
 	decayViewShake(dt)
+	updateSpectateInput(g, p)
 	if p != nil && p.MustPick {
 		// the server wants a fresh pick: forget the previous choice
 		netClassPick = -1
@@ -713,9 +886,12 @@ func updateNet(g *Game, dt float64) {
 	if p != nil && p.Alive {
 		classPickArmed = true
 	}
-	if g.ClassMode && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
+	if g.ClassMode && g.Mode != MODE_DEFUSE && p != nil && !p.Alive && !classPickOpen && !paused && classPickArmed {
 		classPickArmed = false
 		openClassPick(classPickOnline)
+	}
+	if g.Mode == MODE_DEFUSE && p != nil && p.MustPick && p.Alive && !classPickOpen {
+		openClassPick(classPickStart)
 	}
 }
 
@@ -803,6 +979,9 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 			}
 		case "hitmark":
 			if p != nil && e.Actor == p.ID {
+				// server-confirmed hit: light the crosshair marker here, not
+				// from the local prediction
+				g.HitMark = 0.18
 				if hitComboT > 0 {
 					hitCombo++
 				} else {
@@ -829,13 +1008,13 @@ func playEvents(g *Game, evs []Event, p *Actor) {
 				case killStreak >= 5:
 					killLabel = "RAMPAGE!"
 				case killStreak == 4:
-					killLabel = "QUAD KILL"
+					killLabel = "QUAD BITE"
 				case killStreak == 3:
-					killLabel = "TRIPLE KILL"
+					killLabel = "TRIPLE BITE"
 				case killStreak == 2:
-					killLabel = "DOUBLE KILL"
+					killLabel = "DOUBLE BITE"
 				default:
-					killLabel = "KILL"
+					killLabel = "BITE"
 				}
 				playSFX("kill", 0.7)
 				if !netMode {
@@ -973,8 +1152,8 @@ func drawPause(screen *ebiten.Image) {
 	ph := 24 + len(items)*48 + 16
 	px, pw := SCRW/2-220, 440
 	py := 320
-	fillRect(screen, px, py, pw, ph, color.RGBA{14, 14, 24, 240})
-	strokeRect(screen, px, py, pw, ph, 2, color.RGBA{90, 90, 120, 255})
+	card(screen, px, py, pw, ph, 18, color.RGBA{14, 14, 24, 240})
+	strokeRoundRect(screen, px, py, pw, ph, 18, 2, color.RGBA{90, 90, 120, 255})
 
 	mx, my := ebiten.CursorPosition()
 	hoverIdx := -1
@@ -992,10 +1171,13 @@ func drawPause(screen *ebiten.Image) {
 			bg = color.RGBA{40, 36, 60, 240}
 			bd = it.accent
 		}
-		fillRect(screen, px+20, iy, pw-40, 40, bg)
-		strokeRect(screen, px+20, iy, pw-40, 40, 2, bd)
-		fillRect(screen, px+30, iy+6, 64, 28, color.RGBA{10, 10, 18, 240})
-		strokeRect(screen, px+30, iy+6, 64, 28, 1, it.accent)
+		if i == hoverIdx {
+			fillRoundRect(screen, px+16, iy-4, pw-32, 48, 14, color.RGBA{it.accent.R, it.accent.G, it.accent.B, 36})
+		}
+		fillRoundRect(screen, px+20, iy, pw-40, 40, 10, bg)
+		strokeRoundRect(screen, px+20, iy, pw-40, 40, 10, 2, bd)
+		fillRoundRect(screen, px+30, iy+6, 64, 28, 7, color.RGBA{10, 10, 18, 240})
+		strokeRoundRect(screen, px+30, iy+6, 64, 28, 7, 1, it.accent)
 		drawTextCentered(screen, it.key, px+62, iy+12, 1.5, it.accent)
 		drawText(screen, it.label, px+112, iy+12, 1.8, color.RGBA{230, 230, 245, 255})
 	}
@@ -1055,6 +1237,70 @@ func pauseClick() {
 }
 
 // renderGame draws the world into the software framebuffer.
+// spectateName is the actor the dead camera is riding ("" = none).
+var spectateName string
+
+// spectateIdx is which living actor we are watching; the cycle key moves it.
+var spectateIdx int
+
+// spectateTarget picks the actor the dead camera should watch: whichever
+// living actor spectateIdx points at. In defuse the list is ordered by
+// distance to the bomb, so index 0 is the most interesting seat (the
+// teammate closest to the action) and cycling walks outward from there.
+func spectateTarget(g *Game, p *Actor) *Actor {
+	list := g.SpectateList(p)
+	if len(list) == 0 {
+		return nil
+	}
+	if g.Mode == MODE_DEFUSE {
+		bp := g.Def.Bomb.Pos
+		sort.SliceStable(list, func(i, j int) bool {
+			return list[i].Pos.Dist(bp) < list[j].Pos.Dist(bp)
+		})
+	}
+	if spectateIdx < 0 {
+		spectateIdx = 0
+	}
+	return list[spectateIdx%len(list)]
+}
+
+// cycleSpectate moves to the next (or previous) living actor to watch.
+func cycleSpectate(g *Game, p *Actor, dir int) {
+	list := g.SpectateList(p)
+	if len(list) == 0 {
+		return
+	}
+	spectateIdx = (spectateIdx + dir + len(list)) % len(list)
+}
+
+// wasDeadLast remembers the player was dead on the previous tick so the
+// spectate index can be reset to 0 on the frame they die.
+var wasDeadLast bool
+
+// updateSpectateInput handles the cycle controls while dead. Shared by the
+// offline and online update paths.
+func updateSpectateInput(g *Game, p *Actor) {
+	if p == nil || p.Alive {
+		wasDeadLast = false
+		spectateIdx = 0
+		return
+	}
+	if !wasDeadLast {
+		wasDeadLast = true
+		spectateIdx = 0 // start on the default seat
+	}
+	if paused || classPickOpen {
+		return
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyE) || inpututil.IsKeyJustPressed(ebiten.KeyRightBracket) {
+		cycleSpectate(g, p, 1)
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyQ) || inpututil.IsKeyJustPressed(ebiten.KeyLeftBracket) {
+		cycleSpectate(g, p, -1)
+	}
+}
+
 // hudCam is the camera used for the last render, so the HUD can project
 // world points (name tags) to screen space.
 var hudCam *Camera
@@ -1155,6 +1401,18 @@ func renderGame(g *Game) {
 	if !p.Alive {
 		cam.Pos.Z = p.Pos.Z + 0.5
 	}
+	// dead players ride a living actor's eyes instead of staring at their
+	// own corpse: defuse always, and any limited-lives match once out
+	spectateName = ""
+	canSpectate := g.Mode == MODE_DEFUSE || (g.Lives > 0 && (g.Mode == MODE_DM || g.Mode == MODE_TDM))
+	if !p.Alive && canSpectate {
+		if t := spectateTarget(g, p); t != nil {
+			cam.Pos = t.EyePos()
+			cam.Yaw = t.Yaw
+			cam.Pitch = t.Pitch
+			spectateName = t.Name
+		}
+	}
 	totalShake := viewShake
 	if totalShake > 1 {
 		totalShake = 1
@@ -1219,6 +1477,19 @@ func renderGame(g *Game) {
 			col = [3]byte{255, 80, 50}
 		}
 		drawSolidBox(cam, V3(gr.Pos.X-0.14, gr.Pos.Y-0.14, gr.Pos.Z-0.14), V3(gr.Pos.X+0.14, gr.Pos.Y+0.14, gr.Pos.Z+0.14), col)
+	}
+	if g.Mode == MODE_DEFUSE {
+		b := g.Def.Bomb
+		if b.State == BOMB_DROPPED || b.State == BOMB_PLANTED {
+			// the bomb is a physical object on the floor: a small blinking box
+			blink := int(uiTime*4)%2 == 0
+			col := [3]byte{255, 200, 70}
+			if b.State == BOMB_PLANTED && blink {
+				col = [3]byte{255, 70, 50}
+			}
+			drawSolidBox(cam, V3(b.Pos.X-0.24, b.Pos.Y-0.24, b.Pos.Z), V3(b.Pos.X+0.24, b.Pos.Y+0.24, b.Pos.Z+0.34), col)
+			drawSolidBox(cam, V3(b.Pos.X-0.12, b.Pos.Y-0.12, b.Pos.Z+0.34), V3(b.Pos.X+0.12, b.Pos.Y+0.12, b.Pos.Z+0.52), [3]byte{40, 40, 48})
+		}
 	}
 	// all textured geometry is queued: rasterize it now, then draw the
 	// depth-tested sprites and beams on top.
@@ -1349,13 +1620,13 @@ func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) { return SCRW, 
 func streakMilestone(n int) (string, bool) {
 	switch n {
 	case 3:
-		return "KILLING SPREE", true
+		return "BITING SPREE", true
 	case 5:
 		return "RAMPAGE", true
 	case 7:
 		return "UNSTOPPABLE", true
 	case 10:
-		return "GODLIKE", true
+		return "RAT GOD", true
 	case 15:
 		return "LEGENDARY", true
 	case 20:

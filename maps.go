@@ -27,6 +27,10 @@ var Maps = []MapInfo{
 	{"waves_bunker", MODE_WAVES, mapWavesBunker},
 
 	{"tdm", MODE_TDM, mapTDM},
+	{"defuse_street", MODE_DEFUSE, mapDefuseStreet},
+	{"defuse_market", MODE_DEFUSE, mapDefuseMarket},
+	{"defuse_docks", MODE_DEFUSE, mapDefuseDocks},
+	{"defuse_avenue", MODE_DEFUSE, mapDefuseAvenue},
 	{"tdm_arena", MODE_TDM, mapTDMArena},
 	{"tdm_bridge", MODE_TDM, mapTDMBridge},
 	{"tdm_yard", MODE_TDM, mapTDMYard},
@@ -56,6 +60,8 @@ func MapByName(name string) *MapInfo {
 // DefaultMapName returns the default map for a mode.
 func DefaultMapName(mode int) string {
 	switch mode {
+	case MODE_DEFUSE:
+		return "defuse_street"
 	case MODE_CTF:
 		return "ctf"
 	case MODE_WAVES:
@@ -73,14 +79,35 @@ func BuildMap(name string, mode int) *World {
 	mi := MapByName(name)
 	if mi == nil {
 		mi = MapByName(DefaultMapName(mode))
+	} else if mi.Mode != mode && (mode == MODE_DEFUSE || mi.Mode == MODE_DEFUSE) {
+		// defuse maps need bomb sites, and other maps have none
+		mi = MapByName(DefaultMapName(mode))
 	}
 	w := mi.Make()
+	w.MinZ = w.lowestFloor()
 	if w.RedBase == (Vec3{}) && w.BluBase == (Vec3{}) && len(w.Spawns) >= 2 {
 		w.RedBase = w.Spawns[0]
 		w.BluBase = w.Spawns[len(w.Spawns)-1]
 	}
 	return w
 }
+
+// lowestFloor returns the bottom of the lowest solid box in the map.
+func (w *World) lowestFloor() float64 {
+	if len(w.Boxes) == 0 {
+		return 0
+	}
+	lo := w.Boxes[0].Min.Z
+	for _, b := range w.Boxes[1:] {
+		if b.Min.Z < lo {
+			lo = b.Min.Z
+		}
+	}
+	return lo
+}
+
+// VoidZ is the height below which an actor has fallen out of the map.
+func (w *World) VoidZ() float64 { return w.MinZ - VoidDepth }
 
 // ---- shared helpers for the map builders ----
 

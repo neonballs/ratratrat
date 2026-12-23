@@ -31,6 +31,20 @@ type AIState struct {
 	Retreat    float64 // seconds left of running away
 	PrevJump   bool    // jump intent last tick (for fresh-press wall jumps)
 	WallTries  float64 // cooldown between deliberate wall-run attempts
+
+	// defuse mode
+	Site     int     // assigned bomb site (0 = A, 1 = B, -1 = none)
+	Camp     bool    // hold position and watch (defuse site anchors)
+	CampYaw  float64 // yaw to watch while camping
+	Hold     bool    // fight from here: do not push past the current spot
+	Scout    bool    // defender roamer: patrol for the bomb instead of anchoring
+	Role     int     // defuse role (DEFROLE_*)
+	Flank    float64 // +-1: which side of the target this bot works round to
+	Standoff float64 // preferred fighting distance for the current class
+	Path     []Vec3  // nav waypoints to Goal
+	PathI    int     // next waypoint index
+	PathGoal Vec3    // goal the path was computed for
+	PathT    float64 // seconds until the path is recomputed
 }
 
 // Skill is a bot difficulty profile.
@@ -110,6 +124,10 @@ type Actor struct {
 	WallRunJustStarted bool    // set on the tick a wallrun attaches
 	WallJumpedNow      bool    // set on the tick a wall jump happens (for the event)
 	PreMoveHSpd        float64 // horizontal speed before the last collision pass
+	Use                bool    // USE key held this tick (defuse: plant / defuse)
+	SlowT              float64 // (reserved) slow timer
+	LivesLeft          int     // respawns remaining in limited-lives modes
+	Out                bool    // eliminated: no more respawns this match
 	LandSpeed          float64 // downward speed at the moment of the last landing
 	Coyote             float64 // seconds of jump grace left after leaving the ground
 	JumpBuf            float64 // seconds a jump press stays buffered
@@ -341,6 +359,18 @@ func accelerate(v *Vec3, wishDir Vec3, wishSpeed, accel, dt float64) {
 	v.Y += wishDir.Y * acc
 }
 
+// clampHSpd scales the horizontal velocity down to at most max without
+// changing its direction.
+func clampHSpd(v *Vec3, max float64) {
+	sp := math.Hypot(v.X, v.Y)
+	if sp <= max || sp <= 0 {
+		return
+	}
+	k := max / sp
+	v.X *= k
+	v.Y *= k
+}
+
 func friction(v *Vec3, dt float64) {
 	sp := math.Hypot(v.X, v.Y)
 	if sp < 0.01 {
@@ -366,6 +396,7 @@ const (
 	SLIDE_FRICTION = 0.10 // fraction of normal ground friction while sliding
 	SLIDE_BOOST    = 1.45 // speed multiplier applied at the start of a slide
 	SLIDE_MIN_SPD  = 2.2  // below this, sliding gives no speed kick (still squashes)
+	SLIDE_MAX_SPD  = 30.0 // hard ceiling on horizontal speed while sliding
 	SLAM_SPEED     = 34.0 // downward speed of an air slam
 	COYOTE_TIME    = 0.11 // jump grace after walking off a ledge
 	JUMP_BUFFER    = 0.13 // a jump pressed this early before landing still fires
@@ -374,13 +405,14 @@ const (
 // startSlide begins a slide if the actor is on the ground and moving.
 // startSlide begins a ground slide if the actor is on the ground and moving.
 func (a *Actor) startSlide(dir Vec3) bool {
-	if a.Sliding || !a.OnGround || a.Slamming {
+	if a.Sliding || !a.OnGround || a.Slamming || a.SlideCD > 0 {
 		return false
 	}
 	sp := math.Hypot(a.Vel.X, a.Vel.Y)
 	a.Sliding = true
 	a.BodyH = SLIDE_HEIGHT
 	a.BodyR = SLIDE_RADIUS
+	a.SlideCD = SLIDE_COOLDOWN
 	// a speed kick only if we are actually moving (pressing slide while
 	// standing still just squashes you — no boost from nothing)
 	if sp >= SLIDE_MIN_SPD {
@@ -392,6 +424,8 @@ func (a *Actor) startSlide(dir Vec3) bool {
 		a.Vel.X += d.X * sp * (SLIDE_BOOST - 1)
 		a.Vel.Y += d.Y * sp * (SLIDE_BOOST - 1)
 	}
+	// hard ceiling: slide boosts never stack past SLIDE_MAX_SPD
+	clampHSpd(&a.Vel, SLIDE_MAX_SPD)
 	return true
 }
 
@@ -441,6 +475,12 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 	if a.SpeedMult > 0 {
 		maxSpd = MAXSPD * a.SpeedMult
 	}
+	if a.SlowT > 0 {
+		a.SlowT -= dt
+		if a.SlowT < 0 {
+			a.SlowT = 0
+		}
+	}
 	if a.SlideCD > 0 {
 		a.SlideCD -= dt
 	}
@@ -463,6 +503,9 @@ func StepActor(a *Actor, w *World, wishDir Vec3, jumpHeld bool, dt float64) {
 		}
 		friction(&a.Vel, fdt)
 		accelerate(&a.Vel, wishDir, maxSpd, 10, dt)
+		if a.Sliding {
+			clampHSpd(&a.Vel, SLIDE_MAX_SPD)
+		}
 		// no jumping out of a slide: let go of slide first
 		if a.JumpBuf > 0 && !a.Sliding {
 			a.Vel.Z = JUMPVEL
@@ -521,12 +564,16 @@ const (
 	WALLRUN_MAXSPD  = 14.0 // cap along the wall
 	WALLRUN_BOOST   = 1.25 // speed multiplier applied when you attach
 	WALLRUN_HARDMAX = 26.0 // wall-run speed ceiling (dash speed): the boost never exceeds max(base, this)
-	WALLRUN_JUMPUP  = 6.6  // upward velocity of a wall jump
+	WALLRUN_JUMPUP  = 8.4  // upward velocity of a wall jump
 	WALLRUN_JUMPOUT = 6.5  // push away from the wall on a wall jump
-	WALLRUN_ROLL    = 1.35 // model roll (radians) so the legs touch the wall
-	WALLRUN_GAP     = 0.06 // gap kept between the body and the wall
-	WALLRUN_VZ_KEEP = 0.15 // fraction of vertical speed kept on attach
-	WALLRUN_VZ_MAX  = 1.2  // vertical speed cap while wall running
+	// leaving a wall should feel like a launch: the faster you were running
+	// along the wall, the higher the jump carries you
+	WALLRUN_JUMPUP_SPD = 0.22 // extra upward velocity per unit of wall-run speed
+	WALLRUN_JUMPUP_MAX = 2.2  // cap on that extra upward velocity
+	WALLRUN_ROLL       = 1.35 // model roll (radians) so the legs touch the wall
+	WALLRUN_GAP        = 0.06 // gap kept between the body and the wall
+	WALLRUN_VZ_KEEP    = 0.15 // fraction of vertical speed kept on attach
+	WALLRUN_VZ_MAX     = 1.2  // vertical speed cap while wall running
 )
 
 // wallProbe looks for a vertical wall around an actor. It probes 8 horizontal
@@ -594,6 +641,8 @@ func wallrunStep(w *World, a *Actor, wishDir Vec3, jumpHeld bool, maxSpd, dt flo
 			}
 			sp = clamp(sp, WALLRUN_MINSPD, WALLRUN_MAXSPD)
 			out, up := WALLRUN_JUMPOUT, WALLRUN_JUMPUP
+			// speed carry: a fast run along the wall launches you higher
+			up += math.Min((sp-WALLRUN_MINSPD)*WALLRUN_JUMPUP_SPD, WALLRUN_JUMPUP_MAX)
 			// look-at-wall boost (Banana Shooter style wall boost)
 			facing := V3(math.Cos(a.Yaw), math.Sin(a.Yaw), 0)
 			if facing.Dot(vn) < -0.5 {

@@ -84,8 +84,34 @@ const (
 )
 
 func classPickLayout() (x0, y0 int) {
-	totalW := classCols*classBW + (classCols-1)*classGapX
+	return classPickLayoutN(classCols)
+}
+
+func classPickLayoutN(n int) (x0, y0 int) {
+	if n < 1 {
+		n = 1
+	}
+	if n > classCols {
+		n = classCols
+	}
+	totalW := n*classBW + (n-1)*classGapX
 	return (SCRW - totalW) / 2, 190
+}
+
+// classPickList returns the class indices the player may choose: every
+// class normally, or just their team's three in BOMB DEFUSE.
+func classPickList(g *Game) []int {
+	if g == nil || g.Player == nil {
+		return nil
+	}
+	if g.Mode == MODE_DEFUSE {
+		return g.PickableClasses(g.Player.Team)
+	}
+	out := make([]int, len(Classes))
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }
 
 func updateClassPick() {
@@ -97,18 +123,26 @@ func updateClassPick() {
 	p := g.Player
 
 	mx, my := ebiten.CursorPosition()
-	x0, y0 := classPickLayout()
+	list := classPickList(g)
+	cols := len(list)
+	if cols < 1 {
+		cols = 1
+	}
+	if cols > classCols {
+		cols = classCols
+	}
+	x0, y0 := classPickLayoutN(cols)
 	classHover = -1
-	for i := range Classes {
-		cx := x0 + (i%classCols)*(classBW+classGapX)
-		cy := y0 + (i/classCols)*(classBH+classGapY)
+	for i, ci := range list {
+		cx := x0 + (i%cols)*(classBW+classGapX)
+		cy := y0 + (i/cols)*(classBH+classGapY)
 		if mx >= cx && mx < cx+classBW && my >= cy && my < cy+classBH {
-			classHover = i
+			classHover = ci
 		}
 	}
 
 	pick := func(idx int) {
-		if idx < 0 || idx >= len(Classes) {
+		if idx < 0 || idx >= g.ClassCount() {
 			return
 		}
 		if p != nil {
@@ -127,8 +161,8 @@ func updateClassPick() {
 		ebiten.Key6, ebiten.Key7, ebiten.Key8, ebiten.Key9, ebiten.Key0,
 	}
 	for i, k := range keys {
-		if i < len(Classes) && inpututil.IsKeyJustPressed(k) {
-			pick(i)
+		if i < len(list) && inpututil.IsKeyJustPressed(k) {
+			pick(list[i])
 			return
 		}
 	}
@@ -157,12 +191,22 @@ func drawClassPick(screen *ebiten.Image) {
 	drawTextCentered(screen, sub, SCRW/2, 130, 1.6, color.RGBA{170, 170, 190, 255})
 
 	mx, my := ebiten.CursorPosition()
-	x0, y0 := classPickLayout()
-	for i, c := range Classes {
-		cx := x0 + (i%classCols)*(classBW+classGapX)
-		cy := y0 + (i/classCols)*(classBH+classGapY)
+	list := classPickList(gameInst)
+	cols := len(list)
+	if cols < 1 {
+		cols = 1
+	}
+	if cols > classCols {
+		cols = classCols
+	}
+	x0, y0 := classPickLayoutN(cols)
+	for li, ci := range list {
+		c := gameInst.ClassDefAt(ci)
+		i := li
+		cx := x0 + (i%cols)*(classBW+classGapX)
+		cy := y0 + (i/cols)*(classBH+classGapY)
 		hover := mx >= cx && mx < cx+classBW && my >= cy && my < cy+classBH
-		selected := gameInst != nil && gameInst.Player != nil && gameInst.Player.Class == i
+		selected := gameInst != nil && gameInst.Player != nil && gameInst.Player.Class == ci
 		bg := color.RGBA{18, 18, 30, 240}
 		bd := color.RGBA{70, 70, 96, 255}
 		if selected {
@@ -176,7 +220,7 @@ func drawClassPick(screen *ebiten.Image) {
 		fillRect(screen, cx, cy, classBW, classBH, bg)
 		strokeRect(screen, cx, cy, classBW, classBH, 2, bd)
 		// number badge
-		drawTextShadow(screen, itoa(i+1), cx+12, cy+8, 2, colAccent)
+		drawTextShadow(screen, itoa(li+1), cx+12, cy+8, 2, colAccent)
 		drawTextShadow(screen, c.Name, cx+12, cy+38, 1.8, color.RGBA{240, 240, 250, 255})
 		drawText(screen, c.Desc, cx+12, cy+64, 1.0, color.RGBA{160, 160, 180, 255})
 		// weapon + stats

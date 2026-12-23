@@ -25,6 +25,8 @@ type Config struct {
 	Darkness   float64
 	Fog        float64
 	ClassMode  bool
+	Orb        bool // jump orb ability (off by default)
+	Lives      int  // limited lives in DM/TDM (0 = unlimited)
 	Nametags   bool
 	Regen      bool
 	Map        string // map id ("random" = pick a random map for the mode)
@@ -42,7 +44,7 @@ func defaultConfig() Config {
 		Difficulty: "normal",
 		FragLimit:  15,
 		TickRate:   60,
-		SnapRate:   20,
+		SnapRate:   60,
 		Hostname:   "ratratrat server",
 		Flashlight: false,
 		Darkness:   0,
@@ -64,6 +66,8 @@ func modeFromString(s string) int {
 		return rr.MODE_WAVES
 	case "tdm":
 		return rr.MODE_TDM
+	case "defuse", "bomb", "bombdefuse":
+		return rr.MODE_DEFUSE
 	}
 	return rr.MODE_DM
 }
@@ -76,6 +80,8 @@ func modeToString(m int) string {
 		return "waves"
 	case rr.MODE_TDM:
 		return "tdm"
+	case rr.MODE_DEFUSE:
+		return "defuse"
 	}
 	return "dm"
 }
@@ -169,6 +175,12 @@ func loadConfig(path string) (Config, error) {
 			cfg.Nametags = !(v == "0" || v == "false" || v == "off" || v == "no")
 		case "classmode":
 			cfg.ClassMode = v == "1" || v == "true" || v == "on"
+		case "orb":
+			cfg.Orb = v == "1" || v == "true" || v == "on"
+		case "lives":
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 50 {
+				cfg.Lives = n
+			}
 		case "flashlight":
 			cfg.Flashlight = v == "1" || v == "true" || v == "on"
 		case "darkness":
@@ -205,6 +217,12 @@ func (c Config) Save(path string) error {
 		cm = "on"
 	}
 	fmt.Fprintf(&b, "classmode = %s\n", cm)
+	ob := "off"
+	if c.Orb {
+		ob = "on"
+	}
+	fmt.Fprintf(&b, "orb = %s\n", ob)
+	fmt.Fprintf(&b, "lives = %d\n", c.Lives)
 	nt := "on"
 	if !c.Nametags {
 		nt = "off"

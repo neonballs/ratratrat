@@ -29,7 +29,7 @@ func TestKillHitstopAndFlash(t *testing.T) {
 	if killFlash <= 0 {
 		t.Error("no kill flash on kill")
 	}
-	if killLabel != "KILL" {
+	if killLabel != "BITE" {
 		t.Errorf("kill label = %q", killLabel)
 	}
 	// a second quick kill upgrades the label
@@ -41,8 +41,8 @@ func TestKillHitstopAndFlash(t *testing.T) {
 			break
 		}
 	}
-	if killLabel != "DOUBLE KILL" {
-		t.Errorf("second kill label = %q, want DOUBLE KILL", killLabel)
+	if killLabel != "DOUBLE BITE" {
+		t.Errorf("second kill label = %q, want DOUBLE BITE", killLabel)
 	}
 	// the player dying is not a kill
 	killFlash = 0

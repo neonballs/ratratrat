@@ -486,6 +486,7 @@ var (
 
 func main() {
 	loadSettings()
+	syncMenuFromSettings()
 	applyResolution()
 	for _, a := range os.Args[1:] {
 		if a == "-fpslog" {
@@ -505,12 +506,18 @@ func main() {
 			mode = rr.MODE_WAVES
 		case "tdm":
 			mode = rr.MODE_TDM
+		case "defuse":
+			mode = rr.MODE_DEFUSE
 		}
 		out := "/tmp/ratratrat_shot.png"
 		if len(os.Args) > 3 {
 			out = os.Args[3]
 		}
-		headlessShot(out, mode, 40)
+		mapName := ""
+		if len(os.Args) > 4 {
+			mapName = os.Args[4]
+		}
+		headlessShotOn(out, mode, mapName, 40)
 		return
 	}
 	initFog()
@@ -518,7 +525,7 @@ func main() {
 	initSFX()
 	screenImg = ebiten.NewImage(SW, SH)
 	ebiten.SetWindowSize(SCRW, SCRH)
-	ebiten.SetWindowTitle("ratratrat")
+	ebiten.SetWindowTitle("RATRATRAT")
 	// Run the simulation/input at 120 Hz: mouse look and key presses are
 	// sampled twice per display frame, which halves input latency.
 	ebiten.SetTPS(120)

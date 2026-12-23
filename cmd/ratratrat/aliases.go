@@ -30,10 +30,22 @@ const (
 	SLIDE_HEIGHT = rr.SLIDE_HEIGHT
 	SLIDE_RADIUS = rr.SLIDE_RADIUS
 
-	MODE_DM    = rr.MODE_DM
-	MODE_CTF   = rr.MODE_CTF
-	MODE_WAVES = rr.MODE_WAVES
-	MODE_TDM   = rr.MODE_TDM
+	MODE_DM     = rr.MODE_DM
+	MODE_CTF    = rr.MODE_CTF
+	MODE_WAVES  = rr.MODE_WAVES
+	MODE_TDM    = rr.MODE_TDM
+	MODE_DEFUSE = rr.MODE_DEFUSE
+
+	DEF_FREEZE    = rr.DEF_FREEZE
+	DEF_LIVE      = rr.DEF_LIVE
+	DEF_OVER      = rr.DEF_OVER
+	DEF_ATK       = rr.DEF_ATK
+	DEF_DEF       = rr.DEF_DEF
+	BOMB_CARRIED  = rr.BOMB_CARRIED
+	BOMB_DROPPED  = rr.BOMB_DROPPED
+	BOMB_PLANTED  = rr.BOMB_PLANTED
+	BOMB_DEFUSED  = rr.BOMB_DEFUSED
+	BOMB_EXPLODED = rr.BOMB_EXPLODED
 
 	W_KNIFE          = rr.W_KNIFE
 	W_RAIL           = rr.W_RAIL
@@ -55,6 +67,7 @@ const (
 )
 
 var (
+	Dist2           = rr.Dist2
 	weapons         = rr.Weapons
 	Classes         = rr.Classes
 	StandardLoadout = rr.StandardLoadout
