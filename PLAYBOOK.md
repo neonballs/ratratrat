@@ -35,7 +35,7 @@ health and speed. Bomb Defuse always runs on classes.
 | Forward / Back / Left / Right | `W` / `S` / `A` / `D` |
 | Jump | `Space` |
 | Dash | `Shift` |
-| Slide | `C` |
+| Slide / wall slide | `C` (hold) |
 | Grenade | `G` |
 | Jump orb | `F` |
 | Flashlight | `T` |
@@ -60,7 +60,7 @@ Two modifiers alter health:
 
 - **Armour** (the Defuse BREACHER / SENTINEL class): incoming damage × **0.80**.
 - **Class multipliers**: `MaxHealth = 100 × Health`, where the class table sets
-  `Health` between 0.70 and 1.80.
+  `Health` between 0.70 and 2.20.
 
 ### 4. Movement — the actual mechanics
 
@@ -101,13 +101,15 @@ of distance in one tick, which is usually a surprise and sometimes a suicide.
 
 #### 4.4 Slide
 
-`C` while on the ground and moving faster than **2.2 m/s**:
+`C` is **hold-to-slide** — there is no fixed duration. While on the ground and
+moving faster than **2.2 m/s**:
 
-- squashes the body to **0.58 m** tall — you fit under low geometry and present
-  a smaller target;
+- squashes the body to **0.58 m** tall and **0.56 m** radius — you fit under
+  low geometry and present a smaller, wider target;
 - multiplies current speed by **1.45** (a speed *kick*, not a cap);
 - drops friction to **10%** of normal, so you keep the speed;
-- lasts until speed decays, and has a **0.85 s** cooldown.
+- hard ceiling of **30 m/s** horizontal while sliding;
+- has a **0.85 s** cooldown before you can slide again.
 
 Slide is a speed *generator* when entered at high speed (i.e. out of a bhop
 chain) and a speed *saver* when entered off a jump. Sliding down a staircase or
@@ -116,27 +118,67 @@ off a ledge is the standard way to convert height into horizontal speed.
 #### 4.5 Wall running and wall jumping
 
 Touching a wall in the air while moving along it engages a wall run: the actor
-accelerates along the wall's tangent up to a cap and gravity is strongly
-reduced. Jumping off the wall converts the run into a wall jump, with a bonus
-when your facing is angled into the wall (a "wall boost": roughly ×1.35 out,
-×1.12 up, ×1.15 along). Wall running is the fastest way across open rooms that
-have vertical surfaces on both sides — and the reason the new tunnels and
+accelerates along the wall's tangent and gravity drops to **10%**.
+
+| Wall-run value | Setting |
+|---|---|
+| Wall reach (how far it looks) | 1.15 m |
+| Minimum horizontal speed | 3.0 m/s |
+| Gravity | 10% of normal |
+| Acceleration along the wall | 20 m/s² |
+| Speed cap along the wall | 14 m/s |
+| Attach speed multiplier | ×1.25 |
+| Absolute ceiling (dash speed) | 26 m/s |
+| Vertical speed cap while running | 1.2 m/s |
+| Wall jump up / out | 8.4 m/s up, 6.5 m/s away |
+| Extra up per unit of run speed | +0.22, capped at +2.2 |
+
+Jumping off the wall converts the run into a wall jump, with a bonus when your
+facing is angled into the wall. Wall running is the fastest way across open
+rooms that have vertical surfaces on both sides — and the reason the tunnels and
 arches are not just cover but *routes*.
 
-#### 4.6 Slam
+#### 4.6 Wall slide (the wall hang)
+
+**Hold `C` while against a wall in the air.** This is the mechanic that makes
+vertical maps playable, and it is the one most worth learning.
+
+- Gravity drops to **5%** of normal and downward speed is capped at
+  **0.30 m/s** — you sink, slowly, like you are being lowered.
+- Horizontal speed is **shed at 70 m/s²** along a tangent that is *locked at
+  the moment you attach*. The slide can never turn around and accelerate you
+  backwards along the wall.
+- When the horizontal speed reaches zero **you do not fall off**. You hang
+  there, drifting down at 0.30 m/s, free to look around, aim and shoot. That is
+  the sniper perch: a wall, a slow descent, and a full field of view.
+- It ends only when you **let go of `C`**, **jump off** (a normal wall jump),
+  **push away from the wall** (wish direction into the wall), or **land**.
+  Walking away from the wall gives a small nudge off (0.7 m/s) and no boost.
+- Leaving the wall mid-slide sets `WallLeft`, so you cannot instantly re-stick
+  or grab a free wall-run boost on the way down.
+- A wall slide never triggers a slam. Slam only happens when you are genuinely
+  falling fast, not when you were riding a wall.
+
+The intended use: run or jump at a wall, hold `C`, let the horizontal bleed off,
+and you have a stable firing position a few metres off the ground with a
+straight-down escape. On the large maps it is how you reach high ground that
+used to be unreachable — and how you get out of it again.
+
+#### 4.7 Slam
 
 Falling from height and landing can trigger a slam: a ground impact that
-damages and knocks back nearby actors. It is a commitment — the recovery is a
-real cost.
+damages and knocks back nearby actors, entered at **34 m/s** downward. It is a
+commitment — the recovery is a real cost. A wall slide is the *opposite* of a
+slam: it converts a lethal fall into a controlled descent.
 
-#### 4.7 Jump orb
+#### 4.8 Jump orb
 
 With the orb ability enabled, `F` fires a slow orb (42 m/s, 4 s lifetime,
 0.55 s cooldown). On impact it pushes every actor within **11 m** away from the
 impact point with a strength falling off linearly to a minimum of 2 m/s, and it
 lifts them slightly. It does not discriminate by team. Uses: clearing a corner
-without exposing yourself, breaking a sniper's perch, knocking an enemy out of
-a slide, or self-propelling.
+without exposing yourself, breaking a sniper's perch (including someone hanging
+on a wall slide), knocking an enemy out of a slide, or self-propelling.
 
 ### 5. The weapon set
 
@@ -145,7 +187,7 @@ Numbers are from the weapon table; damage is per pellet unless noted.
 | Weapon | Cooldown | Damage | Pellets | Kind | Notes |
 |---|---|---|---|---|---|
 | KNIFE | 0.42 s | 101 | 1 | melee | kills a 100 HP body in one hit |
-| INSTAGIB (rail) | 2.0 s | 1000 | 1 | hitscan | one shot, one kill, long cooldown |
+| INSTAGIB (rail) | 2.0 s | 1000 | 1 | hitscan | one shot, one kill; streak-banked free shots (below) |
 | SHOTGUN | 0.85 s | 9 | 8 | spread | 72 max at point-blank |
 | MACHINEGUN | 0.085 s | 9 | 1 | hitscan | sustained, ~106 DPS, spread 0.035 |
 | DOUBLE BARREL | 1.85 s | 11 | 10 | burst of 2 | 110 max per blast, 0.16 s between shots |
@@ -155,6 +197,21 @@ Numbers are from the weapon table; damage is per pellet unless noted.
 | THROWING KNIVES | 0.22 s | 35 | 1 | projectile, 45 m/s | three-hit kill, no reload |
 | STICKY GRENADE | 0.80 s | 100 | 1 | projectile, 22 m/s | 6 m radius, sticks |
 | MOLOTOV | 0.90 s | 18 | 1 | projectile | 3.5 m fire area, area denial |
+| GATLING | 0.045 s | 7 | 1 | hitscan | spinning, scattered, enormous sustained output |
+
+**Instagib streak bank.** The rail is not just one shot per two seconds.
+Consecutive hits bank free shots:
+
+- hits 1–4 each bank one free shot (`RAIL_MAX_STREAK = 4`), and a banked shot
+  fires with only a **0.10 s** delay instead of the 2.0 s cooldown;
+- the HUD shows a **diamond-pip arc** and an `×N` counter for the bank;
+- a miss resets the streak while there are still pips;
+- at **max streak (4)** the state goes **golden**: misses consume the bank
+  *without* resetting it, hits refresh it, and golden only ends when the bank
+  reaches zero — then a fresh combo starts.
+
+So a good rail player does not trade shots. They land four, and then they have
+four fast shots to spend on a run.
 
 **Standard loadout** (no class mode): knife, rail, shotgun, machine gun.
 
@@ -165,7 +222,7 @@ same envelope the bots use:
 |---|---|---|
 | Point-blank | knife, double barrel | 0–8 m |
 | Close | shotgun | 4–9 m |
-| Mid | AR, MGUN, rocket, molotov, sticky | 12–18 m |
+| Mid | AR, MGUN, rocket, molotov, sticky, gatling | 12–18 m |
 | Long | rail, bow | 22–34 m |
 
 Fighting outside your envelope is the most common way to lose a duel you could
@@ -182,9 +239,16 @@ Three kinds, thrown on `G` with a **0.35 s** anti-spam delay:
 | FLASH | 24 m | blinds for up to 3.2 s, scaled by how much of the flash you saw (0.35–1.0) |
 | SMOKE | 6.5 m | 9 s smoke volume that blocks line of sight |
 
-Smoke blocks *line of sight for bots as well as players* — the bot perception
-code calls `smokeBlocks`. A smoke grenade is therefore a genuine tactical tool:
-it breaks the bot's ability to see you, not just your ability to see them.
+Smoke is a **raycast textured sphere**, not a flat sprite: from outside it is a
+dark grey membrane with a soft rim; from inside it is a full-screen translucent
+grey haze with grain, so you can still just make out the room and your own gun.
+Mechanically it blocks *line of sight for bots as well as players* — the bot
+perception code calls `smokeBlocks`. A smoke grenade is therefore a genuine
+tactical tool: it breaks the bot's ability to see you, not just your ability to
+see them.
+
+Being flash-blinded puts a **`FLASHED ×N`** counter next to your crosshair and
+plays a tick sound. `N` is how many flashes you are currently under.
 
 ### 7. Bots, and what they actually know
 
@@ -229,8 +293,18 @@ kept clear of spawns, bases and bomb sites. These are the *intended* cover: an
 arch gives you a two-sided lane to peek from, and a tunnel gives you a route
 that a shooter at the mouth has to come into.
 
-Defuse maps also contain bomb sites (A, B, and in some maps C), stairs, and
-raised blocks.
+Defuse maps also contain bomb sites (A, B, and in some maps C), **full-height
+roof staircases with watch decks**, and raised blocks. Stairs are excluded from
+the bot nav grid — bots path around them rather than up them, which is a real
+advantage for a human who can wall-slide onto a deck.
+
+| Mode | Maps |
+|---|---|
+| Deathmatch | `pit`, `towers`, `crossroads` |
+| Team Deathmatch | `tdm_arena`, `tdm_bridge`, `tdm_yard` |
+| Capture the Flag | `ctf`, `ctf_double`, `ctf_tunnels`, `ctf_bases` |
+| Waves | `waves`, `waves_court`, `waves_pillars`, `waves_bunker` |
+| Bomb Defuse | `defuse_street`, `defuse_market`, `defuse_docks`, `defuse_avenue` |
 
 ---
 
@@ -242,7 +316,8 @@ foundation for the per-mode sections.
 ### 9. The four habits
 
 **1. Never stop moving in the open.** Friction is your enemy; a stationary
-target is the easiest target. If you must stop, stop behind geometry.
+target is the easiest target. If you must stop, stop behind geometry — or on a
+wall, which is the one place you can stop that nobody expects.
 
 **2. Fight inside your weapon's envelope.** Before you take a fight, ask what
 range it is at and whether your gun works there. If it does not: use cover,
@@ -276,6 +351,10 @@ Two specific habits that pay for themselves:
 - **Slide into a room, not through the door.** A slide puts your head at 0.58 m
   for the moment the enemy is aiming at where a head usually is.
 
+And the one that is not about speed at all: **the wall slide is a firing
+position.** If you can see a wall, you can be three metres up it, hanging,
+aiming, and hard to hit, with the option to drop straight down or wall-jump out.
+
 ### 11. Class weight
 
 If the mode has classes, speed is not the only difference. A class's weight is
@@ -296,8 +375,7 @@ should not be the one holding a long lane.
 
 ### 12. Cover discipline
 
-The new cover system is the game telling you what it values. The rules it
-encodes:
+The cover system is the game telling you what it values. The rules it encodes:
 
 - **Being shot tells you where the shooter is** (for bots — and for you, if you
   are paying attention to the damage direction). Use that.
@@ -308,6 +386,8 @@ encodes:
   inside, you have the advantage on anyone who follows you in.
 - **An arch is a two-sided lane.** It gives you a left and a right peek; use
   both.
+- **Up is cover too.** A wall slide puts you above the sightline everyone else
+  is checking. If a lane has a wall, the lane has a second storey.
 
 ### 13. Grenade and orb doctrine
 
@@ -318,8 +398,8 @@ encodes:
 - **Frag** clears a tunnel mouth, a bomb site, or a doorway you do not want to
   walk through.
 - **Orb** is a shove, not a grenade. Use it to knock someone out of position
-  (a sniper off a perch, a defender off the bomb) and to give yourself a
-  vertical boost.
+  (a sniper off a perch, a wall-hanger off their wall, a defender off the bomb)
+  and to give yourself a vertical boost.
 
 ### 14. Reading the HUD and the nametags
 
@@ -357,15 +437,21 @@ to you if you let it.
    quarters player — move through cover, not across open floor. If you have the
    rail, you are a long-lane player — hold sightlines and do not push into
    rooms.
-5. **Respect the rail cooldown.** 2.0 s is an eternity. If you hear or see a
-   rail shot that missed, you have a two-second window to close or cross.
+5. **Respect the rail cooldown — unless the bank is full.** 2.0 s is an
+   eternity, and a missed shot with an empty bank is a two-second window to
+   close or cross. A rail player sitting on four pips is a different animal:
+   assume they can fire again in a tenth of a second.
 6. **Do not chase wounded targets into the open.** They regenerate; you do not
    get a refund for the risk.
+7. **On `crossroads` and the bigger maps, get off the floor.** The wall slide
+   turns any wall into a perch. Hang, look, shoot, drop.
 
-**Class mode in DM.** All ten classes are available: RUNNER, HEAVY, SNIPER,
-ROCKETEER, ARCHER, ASSAULT, KNIFER, DEMO, PYRO, GUNNER. The weight rule (§11)
-applies. A KNIFER (speed 1.30) is a bhop class; a HEAVY (speed 0.75, 180 HP) is
-a wall that walks.
+**Class mode in DM.** All twelve classes are available: RUNNER, HEAVY, SNIPER,
+ROCKETEER, ARCHER, ASSAULT, KNIFER, DEMO, PYRO, GUNNER, JUGGERNAUT. The weight
+rule (§11) applies. A JUGGERNAUT (speed 0.55, 220 HP, gatling) is the slowest
+thing in the game — it cannot run from a rail, so it has to pre-hold a corner
+and spin up on whoever comes around it. A KNIFER (speed 1.30) is a bhop class;
+a HEAVY (speed 0.75, 180 HP) is a wall that walks.
 
 ---
 
@@ -401,6 +487,8 @@ information you can act on**.
 class set, so any composition is possible. A balanced team wants: one long-lane
 weapon (SNIPER or ARCHER), two mid-range (ASSAULT, HEAVY), one close (RUNNER,
 GUNNER, KNIFER), and one area-denial (ROCKETEER, DEMO, PYRO).
+
+**Maps.** `tdm_arena`, `tdm_bridge`, `tdm_yard`.
 
 ---
 
@@ -475,10 +563,13 @@ resources that matter are space, chokes, and area damage.
    start the next wave at half health; wait the 3 s.
 7. **Save grenades for the wave, not the straggler.** A single bot left at the
    end of a wave is knife/rail work.
+8. **The wall hang is a panic button.** When the ring closes, go up a wall —
+   bots do not follow you up a slide, and from a hang you can pick the nearest
+   one off at your leisure.
 
-**Maps.** `waves`, `waves_court`, and their variants — all small, all built
-around a central defensive position. Learn where the tunnels sit relative to
-the centre; that is your fallback line.
+**Maps.** `waves`, `waves_court`, `waves_pillars`, `waves_bunker` — all small,
+all built around a central defensive position. Learn where the tunnels sit
+relative to the centre; that is your fallback line.
 
 ---
 
@@ -490,41 +581,47 @@ This is the most structured mode and the one where tactics dominate.
 
 - **Teams.** Attackers (team 0, usually spawning at RedBase) and defenders
   (team 1, at BluBase).
-- **Classes are mandatory.** Each side has four roles: SCOUT, SNIPER, SUPPORT,
-  BREACHER (attackers) / SCOUT, SNIPER, SUPPORT, SENTINEL (defenders).
+- **Classes are mandatory.** Each side picks from **five** roles:
+  SCOUT, SNIPER, SUPPORT, BREACHER, JUGGERNAUT (attackers) /
+  SCOUT, SNIPER, SUPPORT, SENTINEL, BASTION (defenders). JUGGERNAUT and BASTION
+  are unarmoured but very slow and carry the gatling (210 HP, 0.55× speed).
 - **Freeze time:** 3.0 s at round start. Nobody moves.
 - **Round time:** 100 s to plant. If the bomb is not planted by then, the
   round is lost by the attackers.
 - **Plant:** hold `E` inside a bomb site (radius **5.0 m**) for **3.0 s**.
-  The SUPPORT class plants faster.
+  The SUPPORT class plants **1.6× faster**.
 - **Fuse:** 35.0 s from plant to detonation. Once planted, the round is a race.
 - **Defuse:** hold `E` on the bomb for **5.0 s**. The defender SUPPORT class
-  defuses faster.
+  defuses **1.6× faster**.
 - **Explosion:** 16 m radius, 260 damage at the centre. Being near a planted
   bomb when it detonates is fatal regardless of class.
 - **Death is final for the round.** There is no respawn timer. A dead player
-  spectates a living teammate (the one closest to the bomb).
+  spectates a living teammate (the one closest to the bomb); clicking cycles
+  the spectate target.
 - **Round win conditions:** attackers win by detonation, by eliminating all
   defenders, or by the defenders failing to defuse in time. Defenders win by
   defusing, by eliminating all attackers, or by the timer expiring with no
   plant.
-- **Match:** a series of rounds; a team frag limit can also end the match
-  (`DefFragLim`).
+- **Match:** a series of rounds. A team frag limit can also end the match
+  (`DefFragLim`, default **20**, adjustable on the setup screen).
 
 #### 19.2 The classes, as they actually are
 
-| Class | Side | Weapon | Health | Speed | Ability |
-|---|---|---|---|---|---|
-| SCOUT | both | ASSAULT RIFLE | 0.70 | 1.35 | — (glass rusher / fast rotator) |
-| SNIPER | both | INSTAGIB | 0.80 | 0.92 | SPOT — long-range eyes, calls out |
-| SUPPORT | both | MACHINEGUN | 1.05 | 0.95 | PLANT / DEFUSE faster, heals nearby teammates |
-| BREACHER | ATK | SHOTGUN | 1.45 | 0.80 | ARMOUR — takes 20% less damage |
-| SENTINEL | DEF | DOUBLE BARREL | 1.45 | 0.80 | ARMOUR — takes 20% less damage |
+| Class | Side | Weapon | Health × | Speed × | Preferred range | Ability |
+|---|---|---|---|---|---|---|
+| SCOUT | both | ASSAULT RIFLE | 0.70 | 1.35 | 14 | — (glass rusher / fast rotator) |
+| SNIPER | both | INSTAGIB | 0.80 | 0.92 | 30 | SPOT — calls out targets out to 90 m |
+| SUPPORT | both | MACHINEGUN | 1.05 | 0.95 | 16 | PLANT / DEFUSE 1.6× faster; heals teammates 7 HP/s inside 7 m |
+| BREACHER | ATK | SHOTGUN | 1.45 | 0.80 | 7 | ARMOUR — takes 20% less damage |
+| SENTINEL | DEF | DOUBLE BARREL | 1.45 | 0.80 | 8 | ARMOUR — takes 20% less damage |
+| JUGGERNAUT | ATK | GATLING | 2.10 | 0.55 | 10 | — (unarmoured, enormous health, spinning gatling) |
+| BASTION | DEF | GATLING | 2.10 | 0.55 | 10 | — (unarmoured, enormous health, spinning gatling) |
 
 The spread is deliberately wide: a SCOUT has 70 HP and moves 35% faster; a
-BREACHER has 145 HP, moves 20% slower, and shrugs off a fifth of every hit.
-**Nobody is average.** And per §11, the slow classes cannot bhop or dash their
-way out of being slow.
+BREACHER has 145 HP, moves 20% slower, and shrugs off a fifth of every hit; a
+JUGGERNAUT has 210 HP, moves at just over half speed, and is unarmoured — its
+health is its armour, and it cannot run from anything. **Nobody is average.**
+And per §11, the slow classes cannot bhop or dash their way out of being slow.
 
 #### 19.3 Attacker strategy
 
@@ -547,18 +644,22 @@ way out of being slow.
 7. **If the plant is denied, reset and rotate.** Do not feed the same site
    three times. A failed push that costs two attackers is a lost round; a
    retreat that costs nothing is a free second attempt.
+8. **The watch decks are yours.** The roof staircases on the defuse maps are
+   excluded from the bot nav grid. A human who takes a deck — on foot or by
+   wall slide — has a sightline the bots do not path to contest.
 
 #### 19.4 Defender strategy
 
 1. **Anchor first, rotate second.** Each site wants one anchor. The SCOUT
    rotates; the SNIPER holds the long lane. A defender who leaves their site to
    chase a contact has opened it.
-2. **Do not peek the same angle twice.** Attackers now infer your position from
+2. **Do not peek the same angle twice.** Attackers infer your position from
    damage and share it with their team. After one exchange from a spot, move.
 3. **Retake is a coordinated push.** If the bomb is planted, you have 35 s. Go
-   in from two angles with the BREACHER/SENTINEL first — 145 HP and 20% damage
-   reduction is what it is for. Do not trickle in one at a time; a 1v1 on the
-   bomb is a coin flip you do not need to take.
+   in from two angles with the SENTINEL or BASTION first — 145 HP and 20%
+   damage reduction, or 210 HP and a gatling, is what they are for. Do not
+   trickle in one at a time; a 1v1 on the bomb is a coin flip you do not need
+   to take.
 4. **Defuse from the safe side.** 5.0 s on `E` is longer than the plant. Kill
    the attackers first, or have a teammate cover you while you defuse. The
    SUPPORT defuses faster — let them do it if they are alive.
@@ -602,6 +703,7 @@ one who has to break the stalemate.
 | DEMO | STICKY GRENADE | 1.10 | 1.00 | 15 |
 | PYRO | MOLOTOV | 1.10 | 1.10 | 14 |
 | GUNNER | DOUBLE BARREL | 0.95 | 1.10 | 8 |
+| JUGGERNAUT | GATLING | 2.20 | 0.55 | 10 |
 
 ### 21. Constants worth memorising
 
@@ -612,22 +714,32 @@ one who has to break the stalemate.
 | Base max ground speed | 7.4 m/s |
 | Dash impulse / cooldown | 19 m/s / 0.75 s |
 | Slide boost / min speed / cooldown | ×1.45 / 2.2 m/s / 0.85 s |
-| Slide body height | 0.58 m |
+| Slide body height / radius | 0.58 m / 0.56 m |
+| Slide speed ceiling | 30 m/s |
+| Wall-run reach / min speed | 1.15 m / 3.0 m/s |
+| Wall-run gravity / cap | 10% / 14 m/s |
+| Wall jump up / out | 8.4 / 6.5 m/s |
+| Wall-slide gravity / fall cap | 5% / 0.30 m/s |
+| Wall-slide horizontal decel | 70 m/s² |
+| Slam entry speed | 34 m/s |
 | Health regen delay / rate | 3.0 s / 22 HP/s |
 | Grenade throw delay | 0.35 s |
 | Orb cooldown / radius | 0.55 s / 11 m |
 | Flash radius / max blind | 24 m / 3.2 s |
 | Smoke radius / lifetime | 6.5 m / 9 s |
+| Instagib max streak / free-shot delay | 4 / 0.10 s |
 | Defuse freeze / round / fuse | 3.0 / 100 / 35 s |
-| Plant / defuse time | 3.0 / 5.0 s |
+| Plant / defuse time | 3.0 / 5.0 s (SUPPORT ×1.6 faster) |
 | Bomb site radius | 5.0 m |
 | Bomb blast radius / damage | 16 m / 260 |
+| Support heal range / rate | 7 m / 7 HP/s |
+| Sniper spot range | 90 m |
 | CTF capture radius | 1.0 m |
-| Default frag limit | 15 (CTF captures: 5) |
+| Default frag limit | 15 (CTF captures: 5, Defuse match: 20) |
 
 ### 22. A ten-point checklist
 
-1. Am I moving? (If not, why not?)
+1. Am I moving? (If not, why not — and is there a wall to hang on?)
 2. Is this fight inside my weapon's envelope?
 3. Do I know where the shooter is, or am I guessing?
 4. Is there a wall between me and the thing that is killing me?
